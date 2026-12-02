@@ -17,7 +17,7 @@ pub const MODES: [(&str, &str); 5] = [
     ("deep", "strong reasoning, selective independent review"),
     ("manual", "explicit provider and model selection"),
 ];
-pub const COMMANDS: [(&str, &str, &str); 34] = [
+pub const COMMANDS: [(&str, &str, &str); 37] = [
     ("/help", "", "Keyboard shortcuts and commands"),
     ("/model", "[name|auto]", "Choose the model for the lead provider"),
     ("/effort", "[level|auto]", "Choose reasoning effort"),
@@ -30,6 +30,9 @@ pub const COMMANDS: [(&str, &str, &str); 34] = [
     ("/diff", "[task-id]", "Diff of the last verified branch, or working tree"),
     ("/usage", "", "Reported token usage per provider and in total"),
     ("/resume", "[task-id]", "Resume or inspect a previous session"),
+    ("/restart", "TASK", "Start a fresh task with a stopped task's objective"),
+    ("/migrate", "TASK", "Upgrade a compatible older checkpoint and resume it"),
+    ("/diagnose", "[auto|on|off]", "Read-only diagnostic with tools only (no frontier call)"),
     ("/interrupt", "[node]", "Interrupt one worker (or all) without quitting"),
     ("/files", "[path ...]", "Set the paths workers may edit"),
     ("/verify", "[command]", "Set the independent verification command"),
@@ -125,6 +128,9 @@ pub struct Settings {
     pub budget: Option<String>,
     pub claude: Vec<String>,
     pub local_first: bool,
+    pub diagnostic: Option<String>,
+    /// One-shot flag for the next resume: "restart" or "migrate".
+    pub resume_as: Option<&'static str>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -244,14 +250,18 @@ pub fn agentic_report(t: &Value) -> String {
     if let Some(u) = t["unpublished"].as_str() {
         s.push_str(&format!("{}\n\n", u));
     }
-    let error = t["error"].as_str().unwrap_or("");
-    let advice = if error.contains("budget") { "Recovery: `/limits tokens=N`, then `/resume` this task." }
-        else if error.contains("Claude Code") { "Recovery: complete the assignment above, then `/resume`." }
-        else if error.contains("--dirty") { "Recovery: `/dirty snapshot` or `/dirty committed`, then send the objective again." }
-        else if error.contains("HEAD changed") { "Recovery: the verified patch is kept; start a new task at the current HEAD." }
-        else if error.contains("verification failed") { "Recovery: read the log above, then `/resume`." }
-        else { "" };
-    if !advice.is_empty() { s.push_str(&format!("{}\n\n", advice)); }
+    if let Some(steps) = t["recovery"].as_array().filter(|a| !a.is_empty()) {
+        s.push_str("**Recovery**\n\n");
+        for step in steps { s.push_str(&format!("- `{}`\n", step.as_str().unwrap_or(""))); }
+        s.push('\n');
+    }
+    if matches!(t["status"].as_str(), Some("verified" | "reported" | "paused" | "failed")) {
+        if let Some(map) = t["contributions"].as_object() {
+            s.push_str("**Providers**\n\n");
+            for (name, why) in map { s.push_str(&format!("- {}: {}\n", name, why.as_str().unwrap_or(""))); }
+            s.push('\n');
+        }
+    }
     s
 }
 
@@ -648,7 +658,7 @@ impl App {
             let mut text = e.to_string();
             let low = e.to_lowercase();
             if e.contains("--dirty") { text.push_str("\n\n`/dirty snapshot` or `/dirty committed`, then send the objective again."); }
-            if v["limited"].as_bool().unwrap_or(false) || low.contains("rate") || low.contains("limit") || low.contains("cooling") {
+            if v["limited"].as_bool().unwrap_or(false) || low.contains("rate limit") || low.contains("rate-limit") || low.contains("cooling") {
                 text.push_str("\n\nThe provider reported a limit; AutoRouter will not bypass it. Task state is checkpointed.\n- Continue independent work with another provider: `/provider local`\n- Hand a subtask to your own Claude Code session: `/handoff NODE`\n- Resume when the allowance returns: `/resume`");
             } else if low.contains("no authorized") || low.contains("no authorized provider") {
                 text.push_str("\n\nNo provider can execute automatically. Check `/providers`; Qwen can be started with `/local start`. For Claude Code use `/handoff`.");
@@ -727,6 +737,8 @@ impl App {
         if let Some(v) = &s.budget { req["budget"] = json!(v); }
         if !s.claude.is_empty() { req["claude"] = json!(s.claude); }
         if s.local_first { req["local_first"] = json!(true); }
+        if let Some(d) = &s.diagnostic { req["diagnostic"] = json!(d); }
+        if let Some(flag) = self.settings.resume_as.take() { if resume.is_some() { req[flag] = json!(true); } }
         if let Some(g) = &s.graph { req["graph"] = json!(g); }
         if let Some(r) = resume { req["resume"] = json!(r); req["retry"] = json!(true); }
         self.running = true;
@@ -906,6 +918,13 @@ impl App {
                 }
             }
             "/resume" => if arg.is_empty() { self.req("history", json!({"limit": 30}), Pending::History(true)); } else { self.start_run("", Some(arg)); },
+            "/restart" | "/migrate" => if arg.is_empty() { self.notice(Kind::Error, "Recovery", "Name the task: `/restart TASK` or `/migrate TASK` (see `/resume` for the list)"); }
+                else if self.running { self.note("a task is running — /interrupt it first"); }
+                else { self.settings.resume_as = Some(if cmd == "/restart" { "restart" } else { "migrate" }); self.start_run("", Some(arg)); },
+            "/diagnose" => if ["auto", "on", "off", ""].contains(&arg) {
+                self.settings.diagnostic = match arg { "on" | "off" => Some(arg.into()), "auto" => None, _ => self.settings.diagnostic.clone() };
+                self.note(&format!("read-only diagnostic: {}", self.settings.diagnostic.clone().unwrap_or_else(|| "auto".into())));
+            } else { self.notice(Kind::Error, "Diagnose", "Use auto, on or off"); },
             "/interrupt" => if arg.is_empty() { if self.active_nodes().len() > 1 { self.open_interrupt_picker() } else { self.interrupt(None) } } else { self.interrupt(Some(arg)) },
             "/files" => { self.settings.files = arg.split_whitespace().map(String::from).collect(); self.note(&format!("workers may edit: {}", if self.settings.files.is_empty() { "nothing (read-only)".into() } else { self.settings.files.join(", ") })); }
             "/verify" => { self.settings.verify = if arg.is_empty() { None } else { Some(arg.into()) }; }

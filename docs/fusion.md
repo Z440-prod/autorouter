@@ -155,7 +155,8 @@ Measured with Qwen3.5-2B Q8_0 on six small hand-written fixes (`docs/evidence/lo
 verified**, 8–13 s per attempt. No frontier-token saving has been measured.
 
 ### Terminal interface
-`/workspace /repo /toolchain /check /dirty /budget /agentic /publication`.
+`/workspace /repo /toolchain /check /dirty /budget /agentic /publication /diagnose /restart /migrate`.
+Recovery, read-only diagnostics and toolchain preflight: [fusion-v541.md](fusion-v541.md).
 
 ### Measured limits
 Live multi-turn Codex tasks measured under V5.3 reported about 99k–124k tokens, so Auto (100,000) can checkpoint

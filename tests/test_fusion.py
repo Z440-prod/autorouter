@@ -165,7 +165,7 @@ class FusionTests(unittest.TestCase):
             Run(self.repo, directory, store, state, adapters, statuses, lambda *_: None).execute()
         self.assertEqual(state["status"], "reported")
         self.assertEqual(state["agreement"]["shared_source_quotes"], 1)
-        self.assertEqual(totals(state["attempts"])["reported_tokens"], {"input": 22, "output": 10, "cached": 2})
+        self.assertEqual(totals(state["attempts"])["reported_tokens"], {"input": 22, "output": 10, "cached": 2, "uncached": 20})
 
     def test_verifier_cannot_access_home_environment_or_gitdir(self):
         self.sandbox()

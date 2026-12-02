@@ -80,9 +80,15 @@ def phase_available(state, role, reservation, account):
     policy = state.get("policy", {})
     attempts = [a for a in state["attempts"] if PHASE.get(a["role"]) == phase]
     defaults = {"planning": 1, "review": 3, "repair": 1}
-    calls = policy.get("phase_calls", {}).get(phase, defaults.get(phase, state["limits"]["calls"]))
+    calls = policy.get("phase_calls", {}).get(phase)
+    counted = len(attempts)
+    if calls is None:
+        # Default phase call limits restart with each operator-authorized retry; otherwise one interrupted
+        # attempt would block its phase forever. The task's total call and token limits still bound everything.
+        calls = defaults.get(phase, state["limits"]["calls"])
+        counted = sum(PHASE.get(a["role"]) == phase for a in state["attempts"][state.get("phase_epoch", 0):])
     tokens = policy.get("phase_tokens", {}).get(phase, state["limits"]["tokens"])
-    return len(attempts) < calls and sum(account(a) for a in attempts) + reservation <= tokens
+    return counted < calls and sum(account(a) for a in attempts) + reservation <= tokens
 
 
 def select_strategy(mode, explicit, collaboration, files, graph, providers, task, policy, budget, groups=None, objective_bytes=0):

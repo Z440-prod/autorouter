@@ -16,11 +16,12 @@ import time
 
 from . import __version__, local_service
 from .fusion import task_path, totals
-from .fusion_cli import (MODES, OBJECTIVE_DEFAULT, OBJECTIVE_HARD, PROVIDERS, STRATEGIES, config, connection, directory_store, parser,
-                         provider_status, report, run_task)
+from .fusion_cli import (MODES, OBJECTIVE_DEFAULT, OBJECTIVE_HARD, PROVIDERS, STRATEGIES, config, connection, directory_store,
+                         next_steps, parser, provider_status, report, run_task)
+from .fusion_preflight import contributions
 from .fusion_git import repository
 from .memory import SECRET
-from .providers import STREAM_KINDS, ProviderError
+from .providers import STREAM_KINDS, ProviderError, native_binary
 
 INTEGRATION = {
     "openai": "Codex App Server (official client, ChatGPT login)",
@@ -76,7 +77,9 @@ class Service:
                 "unpublished": state.get("unpublished"), "uncommitted": {"main": state.get("uncommitted"), **{n: r.get("uncommitted")
                                                                     for n, r in state.get("repos", {}).items()}},
                 "dirty_mode": state.get("dirty_mode"), "budget": state.get("budget"), "claude": state.get("claude"),
-                "local_first": state.get("local_first_result"), "root": str(repository()), "changed": (state.get("integration") or {}).get("changed")}
+                "local_first": state.get("local_first_result"), "recovery": next_steps(state),
+                "contributions": contributions(state, bool(native_binary("claude"))),
+                "read_only": state.get("read_only"), "root": str(repository()), "changed": (state.get("integration") or {}).get("changed")}
 
     def emitter(self):
         def emit(state, kind, details):
@@ -96,7 +99,7 @@ class Service:
         argv = ["run", "--quiet", "--mode", req.get("mode", "auto")]
         for flag, key in (("--provider", "provider"), ("--model", "model"), ("--effort", "effort"),
                           ("--strategy", "strategy"), ("--review", "review"), ("--agent", "agent"),
-                          ("--dirty", "dirty"), ("--budget", "budget")):
+                          ("--dirty", "dirty"), ("--budget", "budget"), ("--diagnostic", "diagnostic")):
             if req.get(key):
                 argv += [flag, str(req[key])]
         for path in req.get("files", []):
@@ -107,7 +110,8 @@ class Service:
             argv += ["--verify", command]
         for flag, key in (("--memory", "memory"), ("--collaborate", "collaborate"), ("--plan-only", "plan_only"),
                           ("--share-relevant", "share_relevant"), ("--allow-paid", "allow_paid"),
-                          ("--retry-incomplete", "retry"), ("--repair", "repair")):
+                          ("--retry-incomplete", "retry"), ("--repair", "repair"), ("--restart", "restart"),
+                          ("--migrate", "migrate"), ("--read-only", "read_only")):
             if req.get(key):
                 argv.append(flag)
         for flag, key in (("--repo", "repos"), ("--toolchain", "toolchains"), ("--verify-in", "verify_in"),
@@ -204,9 +208,8 @@ class Service:
     def ensure_local(self, req):
         """Start the optional local worker only when this task could route to it; never twice, never a download."""
         cfg = config()[1]
-        wants = req.get("provider") == "local" or (not req.get("provider") and cfg.get("local") and (
-            req.get("mode") in {"eco", "turbo", "deep"} or req.get("collaborate")))
-        if not wants or req.get("resume") or "local" in cfg.get("disabled", []):
+        wants = req.get("provider") == "local" or (not req.get("provider") and not req.get("mock") and cfg.get("local"))
+        if not wants or (req.get("resume") and not req.get("restart")) or "local" in cfg.get("disabled", []):
             return
         st = local_service.status()
         if st["state"] == "ready":

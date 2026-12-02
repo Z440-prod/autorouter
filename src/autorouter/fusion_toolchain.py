@@ -128,6 +128,8 @@ def profiles():
 
 
 def one(spec):
+    if spec == "none":
+        return Toolchain()  # the operator's explicit choice of system tools only
     match = re.fullmatch(r"rust(?::([A-Za-z0-9._-]+))?", spec)
     if match:
         return rust_toolchain(match[1])
@@ -151,7 +153,7 @@ def save_profile(name, specs):
         raise ValueError("Profile names are short lowercase words (not 'rust')")
     data = profiles()
     if specs:
-        stored = [s if re.fullmatch(r"rust(:[A-Za-z0-9._-]+)?", s) else str(Path(s).expanduser().absolute())
+        stored = [s if re.fullmatch(r"none|rust(:[A-Za-z0-9._-]+)?", s) else str(Path(s).expanduser().absolute())
                   for s in specs]
         resolve(stored)  # validate now; mounts are validated again every time they are used
         data[name] = stored

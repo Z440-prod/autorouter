@@ -12,6 +12,8 @@ AutoRouter gives coding agents a shared way to retrieve project decisions, inspe
 
 ## AutoRouter Fusion 5.4
 
+5.4.1 fixes budget and checkpoint recovery and adds zero-inference diagnostics: [details](docs/fusion-v541.md).
+
 A terminal harness for engineering tasks on real repositories: Codex agentic turns through mediated tools,
 user-run Claude Code subtasks, an optional local model, and independent verification in Bubblewrap.
 
@@ -20,7 +22,7 @@ user-run Claude Code subtasks, an optional local model, and independent verifica
 Needs git, Python 3.11+, [bubblewrap](https://github.com/containers/bubblewrap), and Rust (for the full-screen interface).
 
 ```sh
-git clone --branch v5.4.0 --depth 1 https://github.com/Z440-prod/autorouter.git
+git clone --branch v5.4.1 --depth 1 https://github.com/Z440-prod/autorouter.git
 cd autorouter && ./install.sh
 ```
 

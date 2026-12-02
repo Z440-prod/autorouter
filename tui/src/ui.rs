@@ -612,15 +612,15 @@ fn draw_overlay(f: &mut Frame, app: &mut App, area: Rect) {
                 Some(t) => {
                     lines.push(Line::from(Span::styled(format!(" task {} · {}", short(&t["id"]), t["status"].as_str().unwrap_or("")), bold())));
                     lines.push(Line::default());
-                    lines.push(Line::from(Span::styled(format!(" {:<24}{:>9}{:>9}{:>9}{:>7}{:>9}", "provider", "input", "output", "cached", "calls", "seconds"), dim())));
+                    lines.push(Line::from(Span::styled(format!(" {:<24}{:>9}{:>9}{:>9}{:>9}{:>7}{:>9}", "provider", "input", "uncached", "cached", "output", "calls", "seconds"), dim())));
                     for p in PROVIDERS.iter().chain(["mock"].iter()) {
                         let u = &t["usage"][*p];
                         if u.is_null() { continue; }
                         let k = |x: &str| tokens(&u["reported_tokens"][x]);
-                        lines.push(Line::from(format!(" {:<24}{:>9}{:>9}{:>9}{:>7}{:>9}", name_of(p), k("input"), k("output"), k("cached"), u["calls"], u["seconds"].as_f64().map(fmt_dur).unwrap_or_default())));
+                        lines.push(Line::from(format!(" {:<24}{:>9}{:>9}{:>9}{:>9}{:>7}{:>9}", name_of(p), k("input"), k("uncached"), k("cached"), k("output"), u["calls"], u["seconds"].as_f64().map(fmt_dur).unwrap_or_default())));
                     }
                     let u = &t["usage_total"];
-                    lines.push(Line::from(Span::styled(format!(" {:<24}{:>9}{:>9}{:>9}{:>7}{:>9}", "TOTAL (system)", tokens(&u["reported_tokens"]["input"]), tokens(&u["reported_tokens"]["output"]), tokens(&u["reported_tokens"]["cached"]), u["calls"], u["seconds"].as_f64().map(fmt_dur).unwrap_or_default()), bold())));
+                    lines.push(Line::from(Span::styled(format!(" {:<24}{:>9}{:>9}{:>9}{:>9}{:>7}{:>9}", "TOTAL (system)", tokens(&u["reported_tokens"]["input"]), tokens(&u["reported_tokens"]["uncached"]), tokens(&u["reported_tokens"]["cached"]), tokens(&u["reported_tokens"]["output"]), u["calls"], u["seconds"].as_f64().map(fmt_dur).unwrap_or_default()), bold())));
                     lines.push(Line::default());
                     lines.push(Line::from(Span::styled(format!(" calls with token reports: {} of {} · paid cost: none (no paid inference)", u["calls_with_token_usage"], u["calls"]), dim())));
                     lines.push(Line::from(Span::styled(" Budget: ".to_string() + &format!("{} tokens · {} calls · {}s", t["limits"]["tokens"], t["limits"]["calls"], t["limits"]["seconds"]), dim())));

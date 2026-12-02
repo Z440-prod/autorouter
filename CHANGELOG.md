@@ -1,5 +1,14 @@
 # Changelog
 
+## 5.4.1 (2026-12-02)
+
+- Fixed: raising the token limit could not recover a task stopped in planning (`plan phase budget exhausted`).
+- Fixed: checkpoints from older orchestration were resumed with their obsolete strategy; now `/restart` or `/migrate`.
+- Fixed: read-only objectives got an implementation phase; pure diagnostics now use no frontier call.
+- Preflight for missing toolchains and dependencies before inference; `/toolchain suggested`.
+- Separate uncached/cached/output accounting, recovery actions and per-provider contribution reasons.
+- Details and limits: `docs/fusion-v541.md`.
+
 ## 5.4.0 (2026-12-02)
 
 - Read-only, operator-named toolchains (virtualenvs, Rust and offline Cargo caches, directories, saved profiles).

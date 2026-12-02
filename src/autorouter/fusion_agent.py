@@ -121,6 +121,7 @@ class Workbench:
         self.withheld = set()
         self.writable, self.rules = set(writable), list(rules)
         self.max_calls, self.calls, self.read_only = max_calls, 0, False
+        self.output_limit = MAX_OUTPUT
         self.notify = lambda text: None
         self.exhausted = lambda: False
         self.store = self.directory / "agent-overlay.json"
@@ -438,7 +439,7 @@ class Workbench:
             try:
                 if handler is None:
                     raise ValueError("Unknown tool")
-                ok, text = True, clip(handler(**args))
+                ok, text = True, clip(handler(**args), self.output_limit)
             except (ValueError, TypeError, KeyError, OSError, RuntimeError, UnicodeError,
                     subprocess.SubprocessError) as error:
                 ok, text = False, clip(str(error) or type(error).__name__, 600)

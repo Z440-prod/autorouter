@@ -12,8 +12,9 @@ import subprocess
 import sys
 import time
 
-from . import fusion_toolchain, fusion_workspace
-from .fusion import AGENT_LIMITS, BUDGETS, CLAUDE_ROLES, Run, lock, new_state, source_context, task_path, totals
+from . import fusion_preflight, fusion_toolchain, fusion_workspace
+from .fusion import (AGENT_LIMITS, BUDGETS, CLAUDE_ROLES, Run, accounted, lock, new_state, scoped, source_context,
+                     task_intent, task_path, totals)
 from .fusion_git import repository, ref, verification_argv
 from .hosts import atomic
 from .memory import SECRET
@@ -106,6 +107,11 @@ def parser():
     run.add_argument("--resume", metavar="TASK")
     run.add_argument("--retry-incomplete", action="store_true")
     run.add_argument("--repair", action="store_true", help="Request one repair of a failed verified candidate")
+    run.add_argument("--restart", action="store_true", help="With --resume: start a fresh task with the same objective")
+    run.add_argument("--migrate", action="store_true", help="With --resume: upgrade a compatible older checkpoint")
+    run.add_argument("--read-only", action="store_true", help="Never plan or accept source changes")
+    run.add_argument("--diagnostic", choices=("auto", "on", "off"), default="auto",
+                     help="Read-only inspection and tests with deterministic tools only (no frontier call)")
     run.add_argument("--split", action="store_true")
     run.add_argument("--quiet", action="store_true")
     run.add_argument("--toolchain", action="append", default=[], metavar="[REPO=]SPEC",
@@ -289,8 +295,15 @@ def connection(options, path, cfg):
     return {"provider": name, "state": "disconnected" if options.action == "disconnect" else "configured"}
 
 
+def next_steps(state):
+    used = sum(accounted(a) for a in state["attempts"] if a["provider"] != "local")
+    return fusion_preflight.recovery(state, used)
+
+
 def report(state):
     redacted = {k: v for k, v in state.items() if k not in {"knowledge", "graph"}}
+    redacted["recovery"] = next_steps(state)
+    redacted["contributions"] = fusion_preflight.contributions(state, bool(native_binary("claude")))
     redacted["usage"] = {p: totals([a for a in state["attempts"] if a["provider"] == p])
                          for p in set(a["provider"] for a in state["attempts"])}
     redacted["usage_total"] = totals(state["attempts"])
@@ -386,6 +399,13 @@ def print_result(result):
         print(f"Note: {count} uncommitted paths in {name} were not visible to this task")
     if result.get("unpublished"):
         print(result["unpublished"])
+    tokens = result["usage_total"]["reported_tokens"]
+    print("Reported tokens: " + ", ".join(f"{k} {tokens[k] if tokens[k] is not None else 'unknown'}"
+                                          for k in ("uncached", "cached", "output")))
+    for name, text in result.get("contributions", {}).items():
+        print(printable(f"{name}: {text}"))
+    for step in result.get("recovery", []):
+        print(printable("next: " + step))
     print("Details via autorouter status --task " + result["id"])
 
 
@@ -446,15 +466,36 @@ def directory_store(root):
     return FusionStore(directory / "tasks.sqlite")
 
 
-def resume_state(state, options):
+def resume_state(state, options, root=None):
     flags = getattr(options, "provided", set())
+    previous = state["limits"]["tokens"]
     for argument, key in {
         "max-calls": "calls", "max-seconds": "seconds", "max-tokens": "tokens", "max-output": "output",
         "request-seconds": "request_seconds", "jobs": "jobs", "context-bytes": "context_bytes",
     }.items():
         if "--" + argument in flags:
             state["limits"][key] = getattr(options, argument.replace("-", "_"))
-    if options.provider and options.provider != state["lead"]:
+    if "--budget" in flags and "--max-tokens" not in flags and options.budget in BUDGETS:
+        state["limits"]["tokens"] = BUDGETS[options.budget]
+    limit = state["limits"]["tokens"]
+    if limit != previous:
+        # Consumed usage is untouched; explicit per-phase token caps keep their share of the task budget.
+        phases = state.get("policy", {}).get("phase_tokens", {})
+        for phase, value in phases.items():
+            phases[phase] = value * limit // previous
+    used = sum(accounted(a) for a in state["attempts"] if a["provider"] != "local")
+    if options.retry_incomplete and state.get("strategy") != "diagnostic" and used >= limit:
+        raise ValueError(f"The task already used {used} reported tokens of {limit}; resume with "
+                         f"--max-tokens {used + 50_000} or more (/limits tokens={used + 50_000})")
+    if root is not None and (options.toolchain or not state.get("toolchains")):
+        specs = options.toolchain or [f"{n}={s}" for n, items in fusion_workspace.load(root)["toolchains"].items()
+                                      for s in items]
+        if specs:
+            chosen = scoped(specs, state.get("repos", {}))
+            for items in chosen.values():
+                fusion_toolchain.resolve(items)
+            state["toolchains"] = chosen
+    if options.provider and options.provider != state["lead"] and state.get("strategy") != "diagnostic":
         if not options.retry_incomplete:
             raise ValueError("Changing providers requires --retry-incomplete")
         state["lead"] = options.provider
@@ -487,6 +528,7 @@ def resume_state(state, options):
         state["route"]["resumed_strategy"] = options.strategy
         state["strategy"] = options.strategy
     if options.retry_incomplete:
+        state["phase_epoch"] = len(state["attempts"])
         state.pop("error", None)
         for a in state["attempts"]:
             if a["status"] in {"active", "received"}:
@@ -546,18 +588,54 @@ def apply_budget(options, objective):
         options.max_tokens = BUDGETS[profile]
 
 
+def restart_options(root, store, options):
+    """Fresh-run options carrying the old task's objective and grants; anything given now takes precedence."""
+    old = store.get(options.resume)
+    if old["status"] in {"verified", "reported", "superseded"}:
+        raise ValueError(f"Task {old['id']} is {old['status']}; there is nothing to restart")
+    flags = getattr(options, "provided", set())
+    fresh = argparse.Namespace(**vars(options))
+    fresh.resume, fresh.restart, fresh.retry_incomplete, fresh.repair, fresh.migrate = None, False, False, False, False
+    fresh.prompt, fresh.spec = [old["objective"]], []
+    size = len(old["objective"].encode())
+    fresh.max_objective = max(fresh.max_objective, size)
+    fresh.context_bytes = max(fresh.context_bytes, size + 16_384)
+    fresh.file = fresh.file or old.get("files", [])
+    fresh.context = fresh.context or old.get("explicit_context", [])
+    fresh.verify = fresh.verify or old.get("verify", [])
+    fresh.repo = fresh.repo or [f"{n}={r['path']}" for n, r in old.get("repos", {}).items()]
+    fresh.toolchain = fresh.toolchain or [f"{n}={s}" for n, items in old.get("toolchains", {}).items() for s in items]
+    fresh.claude = fresh.claude or old.get("claude", [])
+    if fresh.dirty == "ask" and old.get("dirty_mode") in {"snapshot", "committed"}:
+        fresh.dirty = old["dirty_mode"]
+    if "--max-tokens" not in flags and old.get("files"):
+        fresh.max_tokens = old["limits"]["tokens"]
+        fresh.provided = flags | {"--max-tokens"}
+    fresh.workspace = True
+    return fresh, old
+
+
 def run_task(root, store, cfg, options):
     with ExitStack() as stack:
+        replaced = None
+        if getattr(options, "restart", False):
+            if not options.resume:
+                raise ValueError("Use --restart with --resume TASK")
+            stack.enter_context(lock(task_path(root, options.resume) / "task.lock"))
+            options, replaced = restart_options(root, store, options)
         if options.resume:
             directory = task_path(root, options.resume)
             stack.enter_context(lock(directory / "task.lock"))
             state = store.get(options.resume)
             if state["status"] in {"verified", "reported"}:
                 return report(state)
+            if state["status"] == "superseded":
+                raise ValueError(f"Task {state['id']} was restarted as {state['superseded_by']}; resume that one")
+            fusion_preflight.require_compatible(state, options)
             if ref(root) != state.get("head", state["base"]):
                 raise ValueError("Repository HEAD changed since the checkpoint")
             options.transport = state["transport"]
-            resume_state(state, options)
+            resume_state(state, options, root)
             options.request_seconds = state["limits"]["request_seconds"]
             needs_providers = not state["nodes"] or any(
                 n["status"] in {"pending", "running", "blocked"} for n in state["nodes"].values())
@@ -587,14 +665,21 @@ def run_task(root, store, cfg, options):
             if getattr(options, "workspace", False):
                 apply_workspace(root, options)
             apply_budget(options, objective)
-            options.eligible_writers = candidates(options, cfg, include_review=False) if objective else []
-            names = candidates(options, cfg) if objective else []
+            frontier = bool(objective) and not task_intent(objective, options)[1]
+            options.eligible_writers = candidates(options, cfg, include_review=False) if frontier else []
+            names = candidates(options, cfg) if frontier else []
             adapters, statuses = discover(stack, names, options, cfg)
             state = new_state(root, objective, options, adapters, statuses, store)
             directory = task_path(root, state["id"])
             stack.enter_context(lock(directory / "task.lock"))
             state["created"] = time.time()
+            if replaced:
+                state["restarted_from"] = {"task": replaced["id"], "reported_tokens":
+                                           totals(replaced["attempts"])["reported_tokens"]}
             store.save(state, "created", {"route": state["route"]})
+            if replaced:
+                replaced.update(status="superseded", superseded_by=state["id"])
+                store.save(replaced, "superseded", {"by": state["id"]})
         knowledge = ()
         if adapters and (state["memory"] or state["skills"]):
             knowledge = source_context(root, adapters, state["objective"][:240], state["skills"],

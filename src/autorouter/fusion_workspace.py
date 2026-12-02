@@ -103,6 +103,10 @@ def update(root, action, name="main", values=()):
     elif action in ("toolchain", "verify"):
         if name != "main" and name not in data["repos"]:
             raise ValueError(f"Register repository {name} first")
+        if action == "toolchain" and list(values) == ["suggested"]:
+            values = fusion_toolchain.discover(data["repos"].get(name, root))
+            if not values:
+                raise ValueError(f"No toolchain is suggested for {name}")
         if action == "toolchain" and values:
             fusion_toolchain.resolve(values)
         section = "toolchains" if action == "toolchain" else "verify"
