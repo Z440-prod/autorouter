@@ -1,0 +1,28 @@
+# 80x24 · help
+# terminal 80x24 · coloured cells 637 · distinct colours 4
+┌────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                      ○ Codex  ◌ Claude  ○ Qwen  │
+│ ┌ Shortcuts and commands · ↑/↓ PgUp/PgDn scroll · Esc closes ────────────────┐ │
+│ │ Enter                             send                                     │ │
+│ │ Alt+Enter · Ctrl+J · trailing \   new line (bracketed paste is always kept │ │
+│ │ Shift+Tab                         cycle execution mode                     │.│
+│ │ Ctrl+P                            command palette                          │ │
+│ │ Ctrl+K / Ctrl+E                   model / reasoning effort                 │ │
+│ │ Ctrl+A                            agents: three provider panels (1/2/3 focu│ │
+│ │ Ctrl+T                            expanded task graph and activity         │ │
+│ │ Ctrl+G                            diff viewer (n/p next/prev file)         │ │
+│ │ Ctrl+R                            sessions / resume                        │ │
+│ │ Ctrl+N                            provider connections                     │ │
+│ │ Ctrl+X                            interrupt one worker                     │ │
+│ │ Ctrl+C                            interrupt all workers; twice to quit when│ │
+│ │ Ctrl+O                            expand/collapse last tool output         │ │
+│ │ Ctrl+B                            toggle sidebar                           │ │
+│ │ PgUp/PgDn · wheel                 scroll conversation                      │ │
+│ │ Ctrl+U / Ctrl+W                   delete to line start / word              │ │
+│ │ Ctrl+L                            clear view                               │ │
+│ │                                                                            │ │
+│ │ /help                                     Keyboard shortcuts and commands  │ │
+│─│ /model     [name|auto]                    Choose the model for the lead pro│─│
+│›└──────────────────────────────────────────────────────────────── ↓ 24 more ─┘ │
+│ Enter send · / commands · Ctrl+P palette · F1 help                             │
+└────────────────────────────────────────────────────────────────────────────────┘

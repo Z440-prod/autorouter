@@ -1,0 +1,24 @@
+# 80x24 · resized during execution
+# terminal 60x20 · coloured cells 173 · distinct colours 6
+┌────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main  ○ Codex  ◌ Claude  ○ Qwen  │
+│ › Make a.py and b.py satisfy the tests                     │
+│                                                            │
+│ ◆ Fusion 527e057d · running                                │
+│   Strategy parallel · lead mock · mode turbo               │
+│                                                            │
+│   Why: source operator graph                               │
+│                                                            │
+│   ◐ a mock running                                         │
+│   ○ b – pending                                            │
+│                                                            │
+│                                                            │
+│                                                            │
+│                                                            │
+│                                                            │
+│                                                            │
+│ ⠦ working · 3s elapsed · 0/2 subtasks staged · Mock on a   │
+│── mode TURBO · lead mock · edit 2 · verify `python3 -m unit│
+│›                                                           │
+│ Ctrl+X interrupt worker · Ctrl+C interrupt… tokens unknown │
+└────────────────────────────────────────────────────────────┘

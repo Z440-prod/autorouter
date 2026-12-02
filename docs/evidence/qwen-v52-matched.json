@@ -1,0 +1,389 @@
+{
+ "classification": {
+  "n": 23,
+  "labels_added": 15,
+  "effort_raised_eco": 0,
+  "effort_raised_auto": 0,
+  "mean_latency_s": 0.616,
+  "tasks": [
+   {
+    "task": "dbg-off-by-one",
+    "added": "bugfix",
+    "effort": {
+     "eco": [
+      "low",
+      "low"
+     ],
+     "auto": [
+      "low",
+      "low"
+     ]
+    },
+    "latency_s": 0.776
+   },
+   {
+    "task": "dbg-mutable-default",
+    "added": "bugfix",
+    "effort": {
+     "eco": [
+      "low",
+      "low"
+     ],
+     "auto": [
+      "low",
+      "low"
+     ]
+    },
+    "latency_s": 0.625
+   },
+   {
+    "task": "dbg-integer-division",
+    "added": "implementation",
+    "effort": {
+     "eco": [
+      "low",
+      "low"
+     ],
+     "auto": [
+      "low",
+      "low"
+     ]
+    },
+    "latency_s": 0.568
+   },
+   {
+    "task": "dbg-stable-sort",
+    "added": "backend",
+    "effort": {
+     "eco": [
+      "low",
+      "low"
+     ],
+     "auto": [
+      "low",
+      "low"
+     ]
+    },
+    "latency_s": 0.568
+   },
+   {
+    "task": "dbg-cross-file",
+    "added": null,
+    "effort": {
+     "eco": [
+      "low",
+      "low"
+     ],
+     "auto": [
+      "low",
+      "low"
+     ]
+    },
+    "latency_s": 0.642
+   },
+   {
+    "task": "feat-slugify",
+    "added": null,
+    "effort": {
+     "eco": [
+      "low",
+      "low"
+     ],
+     "auto": [
+      "low",
+      "low"
+     ]
+    },
+    "latency_s": 0.609
+   },
+   {
+    "task": "feat-lru",
+    "added": null,
+    "effort": {
+     "eco": [
+      "low",
+      "low"
+     ],
+     "auto": [
+      "low",
+      "low"
+     ]
+    },
+    "latency_s": 0.604
+   },
+   {
+    "task": "feat-cli-flag",
+    "added": "documentation",
+    "effort": {
+     "eco": [
+      "low",
+      "low"
+     ],
+     "auto": [
+      "low",
+      "low"
+     ]
+    },
+    "latency_s": 0.608
+   },
+   {
+    "task": "feat-two-file",
+    "added": null,
+    "effort": {
+     "eco": [
+      "low",
+      "low"
+     ],
+     "auto": [
+      "low",
+      "low"
+     ]
+    },
+    "latency_s": 0.549
+   },
+   {
+    "task": "feat-retry",
+    "added": "bugfix",
+    "effort": {
+     "eco": [
+      "low",
+      "low"
+     ],
+     "auto": [
+      "low",
+      "low"
+     ]
+    },
+    "latency_s": 0.632
+   },
+   {
+    "task": "ref-extract-function",
+    "added": null,
+    "effort": {
+     "eco": [
+      "low",
+      "low"
+     ],
+     "auto": [
+      "low",
+      "low"
+     ]
+    },
+    "latency_s": 0.642
+   },
+   {
+    "task": "ref-dedupe",
+    "added": "refactoring",
+    "effort": {
+     "eco": [
+      "low",
+      "low"
+     ],
+     "auto": [
+      "low",
+      "low"
+     ]
+    },
+    "latency_s": 0.629
+   },
+   {
+    "task": "ref-class-to-dataclass",
+    "added": "implementation",
+    "effort": {
+     "eco": [
+      "low",
+      "low"
+     ],
+     "auto": [
+      "low",
+      "low"
+     ]
+    },
+    "latency_s": 0.615
+   },
+   {
+    "task": "cmp-find-rate",
+    "added": "backend",
+    "effort": {
+     "eco": [
+      "low",
+      "low"
+     ],
+     "auto": [
+      "low",
+      "low"
+     ]
+    },
+    "latency_s": 0.616
+   },
+   {
+    "task": "cmp-call-chain",
+    "added": "documentation",
+    "effort": {
+     "eco": [
+      "low",
+      "low"
+     ],
+     "auto": [
+      "low",
+      "low"
+     ]
+    },
+    "latency_s": 0.659
+   },
+   {
+    "task": "cmp-config-source",
+    "added": "backend",
+    "effort": {
+     "eco": [
+      "low",
+      "low"
+     ],
+     "auto": [
+      "low",
+      "low"
+     ]
+    },
+    "latency_s": 0.612
+   },
+   {
+    "task": "doc-docstrings",
+    "added": "documentation",
+    "effort": {
+     "eco": [
+      "low",
+      "low"
+     ],
+     "auto": [
+      "low",
+      "low"
+     ]
+    },
+    "latency_s": 0.597
+   },
+   {
+    "task": "doc-readme-usage",
+    "added": null,
+    "effort": {
+     "eco": [
+      "low",
+      "low"
+     ],
+     "auto": [
+      "low",
+      "low"
+     ]
+    },
+    "latency_s": 0.602
+   },
+   {
+    "task": "rs-fix-overflow",
+    "added": "bugfix",
+    "effort": {
+     "eco": [
+      "low",
+      "low"
+     ],
+     "auto": [
+      "low",
+      "low"
+     ]
+    },
+    "latency_s": 0.57
+   },
+   {
+    "task": "rs-feature-parse",
+    "added": null,
+    "effort": {
+     "eco": [
+      "low",
+      "low"
+     ],
+     "auto": [
+      "low",
+      "low"
+     ]
+    },
+    "latency_s": 0.563
+   },
+   {
+    "task": "rs-refactor-iter",
+    "added": null,
+    "effort": {
+     "eco": [
+      "low",
+      "low"
+     ],
+     "auto": [
+      "low",
+      "low"
+     ]
+    },
+    "latency_s": 0.636
+   },
+   {
+    "task": "term-exit-codes",
+    "added": "testing",
+    "effort": {
+     "eco": [
+      "low",
+      "low"
+     ],
+     "auto": [
+      "low",
+      "low"
+     ]
+    },
+    "latency_s": 0.609
+   },
+   {
+    "task": "term-quote-safe",
+    "added": "terminal",
+    "effort": {
+     "eco": [
+      "low",
+      "low"
+     ],
+     "auto": [
+      "low",
+      "low"
+     ]
+    },
+    "latency_s": 0.635
+   }
+  ]
+ },
+ "retrieval": {
+  "revision": "438052d3ca5f81b651fd7f2a5794fc64a2a270e7",
+  "arms": {
+   "V5.1 (path words, no graph)": {
+    "n": 20,
+    "hit_at_1": 0,
+    "hit_at_4": 0,
+    "mean_top4_file_bytes": 3737,
+    "mean_latency_s": 0.001
+   },
+   "V5.2 relevant_context": {
+    "n": 20,
+    "hit_at_1": 3,
+    "hit_at_4": 10,
+    "mean_top4_file_bytes": 32636,
+    "mean_latency_s": 0.02
+   },
+   "deterministic index rank": {
+    "n": 20,
+    "hit_at_1": 4,
+    "hit_at_4": 11,
+    "mean_top4_file_bytes": 37187,
+    "mean_latency_s": 0.002
+   },
+   "index rank + Qwen re-rank": {
+    "n": 20,
+    "hit_at_1": 7,
+    "hit_at_4": 11,
+    "mean_top4_file_bytes": 37088,
+    "mean_latency_s": 1.501
+   }
+  }
+ }
+}

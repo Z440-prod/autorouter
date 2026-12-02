@@ -1,0 +1,34 @@
+# 100x30 · slash completion
+# terminal 100x30 · coloured cells 1018 · distinct colours 6
+┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                                          ○ Codex  ◌ Claude  ○ Qwen  │
+│                                                                │ Providers  ────────────────────── │
+│  ◆ AutoRouter Fusion  4.1.0                                    │ ○ OpenAI Codex  signed out        │
+│  One engineering environment for Codex, Claude Code and local Q│   model not reported              │
+│  Describe an objective; Fusion routes, delegates and verifies …│   none · idle                     │
+│                                                                │   no calls yet                    │
+│  ○ OpenAI Codex          signed out      unknown · not rep…    │ ◌ Anthropic Claude Code  native se│
+│      Run `codex login` in another terminal, then /providers …  │   model not reported              │
+│  ◌ Anthropic Claude Code native session  via MCP · usage n…    │   none · idle                     │
+│      Native only: /handoff NODE, then /fusion-task in your C…  │ ○ Local Qwen  offline             │
+│  ○ Local Qwen            offline         unknown · start w…    │   model not reported              │
+│      Offline. /local start launches the configured worker.     │   none · idle                     │
+│                                                                │   no calls yet                    │
+│  Enter     send objective                                      │                                   │
+│  Alt+Enter new line (paste keeps everything)                   │ Task graph  ───────────────────── │
+│  /         commands                                            │ no task yet                       │
+│  Shift+Tab cycle mode: eco · auto · turbo · deep · manual      │                                   │
+│  Ctrl+P    command palette                                     │ Activity  ─────────────────────── │
+│  Ctrl+A    provider panels side by side                        │ no activity yet                   │
+│  F1        all shortcuts                                       │                                   │
+│                                                                │                                   │
+│                                                                │                                   │
+│                                                                │                                   │
+│                                                                │                                   │
+│ /model     [name|auto]                Choose the model for the lead pro                            │
+│ /mode      [eco|auto|turbo|deep|manual] Choose execution mode                                      │
+│ /memory    [query]                    Search shared project memory (Obs                            │
+│── mode AUTO · lead auto ───────────────────────────────────────────────────────────────────────────│
+│› /m                                                                                                │
+│ Enter send · Alt+Enter newline · / commands · Shift+Tab mode · Ctrl+P palette · Ctrl+K model · Ctr…│
+└────────────────────────────────────────────────────────────────────────────────────────────────────┘

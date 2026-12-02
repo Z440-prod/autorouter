@@ -1,0 +1,54 @@
+# 160x50 · resized back during execution
+# terminal 160x50 · coloured cells 797 · distinct colours 7
+┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                                                                    ○ Codex signed out  ◌ Claude native session  ○ Qwen offline  │
+│ › Make a.py and b.py satisfy the tests                                                                           │ Providers  ──────────────────────────────── │
+│                                                                                                                  │ ○ OpenAI Codex  signed out                  │
+│ ◆ Fusion 5e95fe8c · running                                                                                      │   model not reported                        │
+│   Strategy parallel · lead mock · mode turbo                                                                     │   none · idle                               │
+│                                                                                                                  │   no calls yet                              │
+│   Why: source operator graph                                                                                     │   limit not reported                        │
+│                                                                                                                  │ ◌ Anthropic Claude Code  native session     │
+│   ◐ a mock running                                                                                               │   model not reported                        │
+│   ○ b – pending                                                                                                  │   none · idle                               │
+│                                                                                                                  │   no calls yet                              │
+│ ℹ Reasoning summary · a (provider-supplied display text)                                                         │   limit not observable (use /status in Clau…│
+│   Fixture reasoning summary                                                                                      │ ○ Local Qwen  offline                       │
+│                                                                                                                  │   model not reported                        │
+│ ◆ a · provider stream                                                                                            │   none · idle                               │
+│   Set a.py                                                                                                       │   no calls yet                              │
+│                                                                                                                  │   limit none (local)                        │
+│                                                                                                                  │                                             │
+│                                                                                                                  │ Task graph  ─────────────────────────────── │
+│                                                                                                                  │ 5e95fe8c parallel · running                 │
+│                                                                                                                  │ ◐ a mock running                            │
+│                                                                                                                  │     edits a.py                              │
+│                                                                                                                  │ ○ b – pending                               │
+│                                                                                                                  │     edits b.py                              │
+│                                                                                                                  │ verification 0/1 passed                     │
+│                                                                                                                  │                                             │
+│                                                                                                                  │ Activity  ───────────────────────────────── │
+│                                                                                                                  │ 17:18 task started                          │
+│                                                                                                                  │ 17:18 plan ready · 2 subtasks               │
+│                                                                                                                  │ 17:18 mock reserved for a · fixture / defau…│
+│                                                                                                                  │ 17:18 a started                             │
+│                                                                                                                  │                                             │
+│                                                                                                                  │                                             │
+│                                                                                                                  │                                             │
+│                                                                                                                  │                                             │
+│                                                                                                                  │                                             │
+│                                                                                                                  │                                             │
+│                                                                                                                  │                                             │
+│                                                                                                                  │                                             │
+│                                                                                                                  │                                             │
+│                                                                                                                  │                                             │
+│                                                                                                                  │                                             │
+│                                                                                                                  │                                             │
+│                                                                                                                  │                                             │
+│                                                                                                                  │                                             │
+│                                                                                                                  │                                             │
+│ ⠦ working · 4s elapsed · 0/2 subtasks staged · Mock on a                                                                                                       │
+│── mode TURBO · lead mock · edit 2 · verify `python3 -m unittest -q` · OFFLINE FIXTURE ─────────────────────────────────────────────────────────────────────────│
+│›                                                                                                                                                               │
+│ Ctrl+X interrupt worker · Ctrl+C interrupt all · Ctrl+T task graph · Ctrl+A agents                                                             tokens unknown  │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘

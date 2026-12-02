@@ -1,0 +1,54 @@
+# 160x50 · session resumed to a verified result
+# terminal 160x50 · coloured cells 1026 · distinct colours 7
+┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                                                                    ○ Codex signed out  ◌ Claude native session  ○ Qwen offline  │
+│   Why: source operator graph                                                                                     │ Providers  ──────────────────────────────── │
+│                                                                                                                  │ ○ OpenAI Codex  signed out                  │
+│   ◌ a mock blocked cancel requested by operator                                                                  │   model not reported                        │
+│   ✓ b mock done Set b.py to its expected value                                                                   │   none · idle                               │
+│                                                                                                                  │   no calls yet                              │
+│   Stopped: Unfinished subtasks are checkpointed                                                                  │   limit not reported                        │
+│                                                                                                                  │ ◌ Anthropic Claude Code  native session     │
+│ ℹ Reasoning summary · a (provider-supplied display text)                                                         │   model not reported                        │
+│   Fixture reasoning summary                                                                                      │   none · idle                               │
+│                                                                                                                  │   no calls yet                              │
+│ ◆ a · provider stream                                                                                            │   limit not observable (use /status in Clau…│
+│   Set a.py to its expected value                                                                                 │ ○ Local Qwen  offline                       │
+│                                                                                                                  │   model not reported                        │
+│ ℹ Reasoning summary · b (provider-supplied display text)                                                         │   none · idle                               │
+│   Fixture reasoning summary                                                                                      │   no calls yet                              │
+│                                                                                                                  │   limit none (local)                        │
+│ ◆ b · provider stream                                                                                            │                                             │
+│   Set b.py to its expected value                                                                                 │ Task graph  ─────────────────────────────── │
+│                                                                                                                  │ 5e95fe8c parallel · verified                │
+│ ✕ Task did not complete                                                                                          │ ✓ a mock done                               │
+│   Unfinished subtasks are checkpointed                                                                           │     edits a.py                              │
+│                                                                                                                  │ ✓ b mock done                               │
+│   The task is paused and checkpointed — /resume continues it.                                                    │     edits b.py                              │
+│                                                                                                                  │ verification 1/1 passed                     │
+│ › /resume 5e95fe8c3d6b4b7bbccb1d75                                                                               │                                             │
+│                                                                                                                  │ Activity  ───────────────────────────────── │
+│ ◆ Fusion 5e95fe8c · verified                                                                                     │ 17:19 task started                          │
+│   Strategy parallel · lead mock · mode turbo                                                                     │ 17:19 mock reserved for a · fixture / defau…│
+│                                                                                                                  │ 17:19 a started                             │
+│   Why: source operator graph                                                                                     │ 17:19 a: files a.py                         │
+│                                                                                                                  │ 17:19 a returned a result                   │
+│   ✓ a mock done Set a.py to its expected value                                                                   │ 17:19 a staged in isolated worktree         │
+│   ✓ b mock done Set b.py to its expected value                                                                   │ 17:19 integrating compatible changes        │
+│                                                                                                                  │ 17:19 integration staged                    │
+│   ✓ verification python3 -m unittest -q exit 0                                                                   │ 17:19 independent verification running      │
+│                                                                                                                  │ 17:19 independent verification finished     │
+│   Verified local branch autorouter/fusion/5e95fe8c3d6b4b7bbccb1d75 — /diff to review.                            │ 17:19 verified branch refs/heads/autorouter…│
+│                                                                                                                  │ 17:19 finished · verified                   │
+│ ℹ Reasoning summary · a (provider-supplied display text)                                                         │                                             │
+│   Fixture reasoning summary                                                                                      │                                             │
+│                                                                                                                  │                                             │
+│ ◆ a · provider stream                                                                                            │                                             │
+│   Set a.py to its expected value                                                                                 │                                             │
+│                                                                                                                  │                                             │
+│ ▸ verification · $ python3 -m unittest -q · exit 0 · Ctrl+O expands                                              │                                             │
+│                                                                                                                  │                                             │
+│── mode TURBO · lead mock · edit 2 · verify `python3 -m unittest -q` · OFFLINE FIXTURE ─────────────────────────────────────────────────────────────────────────│
+│›                                                                                                                                                               │
+│ verified branch refs/heads/autorouter/fusion/5e95fe8c3d6b4b7bbccb1d75                                                                          tokens unknown  │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘

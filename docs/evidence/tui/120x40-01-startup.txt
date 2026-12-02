@@ -1,0 +1,44 @@
+# 120x40 · startup screen
+# terminal 120x40 · coloured cells 1174 · distinct colours 6
+┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                            ○ Codex signed out  ◌ Claude native session  ○ Qwen offline  │
+│                                                                              │ Providers  ──────────────────────────── │
+│  ◆ AutoRouter Fusion  4.1.0                                                  │ ○ OpenAI Codex  signed out              │
+│  One engineering environment for Codex, Claude Code and local Qwen.          │   model not reported                    │
+│  Describe an objective; Fusion routes, delegates and verifies it independent…│   none · idle                           │
+│                                                                              │   no calls yet                          │
+│  ○ OpenAI Codex          signed out      unknown · not reported              │   limit not reported                    │
+│      Run `codex login` in another terminal, then /providers → re-check.      │ ◌ Anthropic Claude Code  native session │
+│  ◌ Anthropic Claude Code native session  via MCP · usage not observable      │   model not reported                    │
+│      Native only: /handoff NODE, then /fusion-task in your Claude session.   │   none · idle                           │
+│  ○ Local Qwen            offline         unknown · start with /local sta…    │   no calls yet                          │
+│      Offline. /local start launches the configured worker.                   │   limit not observable (use /status in …│
+│                                                                              │ ○ Local Qwen  offline                   │
+│  Enter     send objective                                                    │   model not reported                    │
+│  Alt+Enter new line (paste keeps everything)                                 │   none · idle                           │
+│  /         commands                                                          │   no calls yet                          │
+│  Shift+Tab cycle mode: eco · auto · turbo · deep · manual                    │   limit none (local)                    │
+│  Ctrl+P    command palette                                                   │                                         │
+│  Ctrl+A    provider panels side by side                                      │ Task graph  ─────────────────────────── │
+│  F1        all shortcuts                                                     │ no task yet                             │
+│                                                                              │                                         │
+│                                                                              │ Activity  ───────────────────────────── │
+│                                                                              │ no activity yet                         │
+│                                                                              │                                         │
+│                                                                              │                                         │
+│                                                                              │                                         │
+│                                                                              │                                         │
+│                                                                              │                                         │
+│                                                                              │                                         │
+│                                                                              │                                         │
+│                                                                              │                                         │
+│                                                                              │                                         │
+│                                                                              │                                         │
+│                                                                              │                                         │
+│                                                                              │                                         │
+│                                                                              │                                         │
+│                                                                              │                                         │
+│── mode AUTO · lead auto ───────────────────────────────────────────────────────────────────────────────────────────────│
+│›                                                                                                                       │
+│ Enter send · Alt+Enter newline · / commands · Shift+Tab mode · Ctrl+P palette · Ctrl+K model · Ctrl+A agents · F1 help │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘

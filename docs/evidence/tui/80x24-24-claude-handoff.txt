@@ -1,0 +1,28 @@
+# 80x24 · native Claude handoff awaiting user authorization
+# terminal 80x24 · coloured cells 160 · distinct colours 5
+┌────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                      ○ Codex  ◌ Claude  ○ Qwen  │
+│   truncates.                                                                   │
+│                                                                                │
+│ › Prepare a plan for a.py and b.py                                             │
+│                                                                                │
+│ ◆ Fusion 638909f8 · planned                                                    │
+│   Strategy parallel · lead mock · mode turbo                                   │
+│                                                                                │
+│   Why: source operator graph                                                   │
+│                                                                                │
+│   ○ a – pending                                                                │
+│   ○ b – pending                                                                │
+│                                                                                │
+│ ◆ Native Claude handoff                                                        │
+│   Subtask a is now awaiting a user-authorized Claude Code session. Nothing runs│
+│   automatically.                                                               │
+│                                                                                │
+│   In your own Claude Code session, run /fusion-task (or /fusion-status) — the  │
+│   shared Fusion MCP server hands it this task, and /fusion-submit returns the  │
+│   result.                                                                      │
+│                                                                                │
+│── mode TURBO · lead mock · edit 2 · verify `python3 -m unittest -q` · OFFLINE F│
+│›                                                                               │
+│ plan-only off                                                  tokens unknown  │
+└────────────────────────────────────────────────────────────────────────────────┘

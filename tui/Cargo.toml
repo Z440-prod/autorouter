@@ -1,0 +1,23 @@
+[package]
+name = "autorouter-tui"
+version = "5.4.0"
+edition = "2021"
+description = "AutoRouter Fusion terminal frontend"
+license = "Apache-2.0"
+
+[[bin]]
+name = "autorouter-tui"
+path = "src/main.rs"
+
+[dependencies]
+ratatui = "0.30"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+unicode-width = "0.2"
+pulldown-cmark = { version = "0.12", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

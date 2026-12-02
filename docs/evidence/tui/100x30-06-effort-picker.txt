@@ -1,0 +1,34 @@
+# 100x30 · effort picker
+# terminal 100x30 · coloured cells 769 · distinct colours 6
+┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                                          ○ Codex  ◌ Claude  ○ Qwen  │
+│                                                                │ Providers  ────────────────────── │
+│  ◆ AutoRouter Fusion  4.1.0                                    │ ○ OpenAI Codex  signed out        │
+│  One engineering environment for Codex, Claude Code and local Q│   model not reported              │
+│  Describe an objective; Fusion routes, delegates and verifies …│   none · idle                     │
+│                                                                │   no calls yet                    │
+│  ○ OpenAI Codex          signed out      unknown · not rep…    │ ◌ Anthropic Claude Code  native se│
+│      Run `codex login` in another terminal, then /providers …  │   model not reported              │
+│  ◌ Anthropic Claude Code native session  via MCP · usage n…    │   none · idle                     │
+│      ┌ Reasoning effort (must be advertised by the model) ──────────────────────────────────┐      │
+│  ○ Lo│filter ›                                                                              │      │
+│      │                                                                                      │      │
+│      │ auto                              router chooses                                     │      │
+│  Ente│ none                                                                                 │      │
+│  Alt+│ minimal                                                                              │───── │
+│  /   │ low                                                                                  │      │
+│  Shif│ medium                                                                               │      │
+│  Ctrl│ high                                                                                 │───── │
+│  Ctrl│ xhigh                                                                                │      │
+│  F1  │ max                                                                                  │      │
+│      └──────────────────────────────────────────────────────────────────────────────────────┘      │
+│                                                                │                                   │
+│                                                                │                                   │
+│                                                                │                                   │
+│                                                                │                                   │
+│                                                                │                                   │
+│                                                                │                                   │
+│── mode ECO · lead auto ────────────────────────────────────────────────────────────────────────────│
+│›                                                                                                   │
+│ Enter send · Alt+Enter newline · / commands · Shift+Tab mode · Ctrl+P palette · Ctrl+K model · Ctr…│
+└────────────────────────────────────────────────────────────────────────────────────────────────────┘

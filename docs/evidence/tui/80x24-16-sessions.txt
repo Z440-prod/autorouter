@@ -1,0 +1,28 @@
+# 80x24 · session history
+# terminal 80x24 · coloured cells 338 · distinct colours 5
+┌────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                      ○ Codex  ◌ Claude  ○ Qwen  │
+│                                                                                │
+│   Stopped: Unfinished subtasks are checkpointed                                │
+│                                                                                │
+│ ℹ Reasoning summary · a (provider-supplied display text)                       │
+│   Fixture reasoning summary                                                    │
+│                                                                                │
+│ ◆ a · provider stream                                                          │
+│   Set a.py to its expected value                                               │
+│ ┌ Sessions — Enter resumes unfinished tasks, inspects finished ones ─────────┐ │
+│ │filter ›                                                                    │ │
+│ │                                                                            │ │
+│ │ 527e057d paused    parallel       Make a.py and b.py satisfy the tests     │ │
+│ │                                                                            │ │
+│ └────────────────────────────────────────────────────────────────────────────┘ │
+│                                                                                │
+│ ✕ Task did not complete                                                        │
+│   Unfinished subtasks are checkpointed                                         │
+│                                                                                │
+│   The task is paused and checkpointed — /resume continues it.                  │
+│                                                                                │
+│── mode TURBO · lead mock · edit 2 · verify `python3 -m unittest -q` · OFFLINE F│
+│›                                                                               │
+│ Enter send · / commands · Ctrl+P palette · F1 help             tokens unknown  │
+└────────────────────────────────────────────────────────────────────────────────┘

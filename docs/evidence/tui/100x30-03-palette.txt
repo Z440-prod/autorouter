@@ -1,0 +1,34 @@
+# 100x30 · command palette
+# terminal 100x30 · coloured cells 1072 · distinct colours 6
+┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                                          ○ Codex  ◌ Claude  ○ Qwen  │
+│                                                                │ Providers  ────────────────────── │
+│  ◆ Au┌ Command palette ─────────────────────────────────────────────────────────────────────┐      │
+│  One │filter ›                                                                              │      │
+│  Desc│                                                                                      │      │
+│      │ /help                             Keyboard shortcuts and commands                    │      │
+│  ○ Op│ /model [name|auto]                Choose the model for the lead provider             │ive se│
+│      │ /effort [level|auto]              Choose reasoning effort                            │      │
+│  ◌ An│ /mode [eco|auto|turbo|deep|manual]Choose execution mode                              │      │
+│      │ /provider [openai|anthropic|local…Pin the lead provider (needed for manual)          │      │
+│  ○ Lo│ /providers                        Provider connection management                     │      │
+│      │ /agents                           Provider panels side by side                       │      │
+│      │ /tasks                            Expanded task graph and live activity              │      │
+│  Ente│ /memory [query]                   Search shared project memory (Obsidian)            │      │
+│  Alt+│ /diff [task-id]                   Diff of the last verified branch, or working tree  │───── │
+│  /   │ /usage                            Reported token usage per provider and in total     │      │
+│  Shif│ /resume [task-id]                 Resume or inspect a previous session               │      │
+│  Ctrl│ /interrupt [node]                 Interrupt one worker (or all) without quitting     │───── │
+│  Ctrl│ /files [path ...]                 Set the paths workers may edit                     │      │
+│  F1  │ /verify [command]                 Set the independent verification command           │      │
+│      │ /plan                             Toggle plan-only (no execution)                    │      │
+│      │ /collab                           Toggle collaboration between providers             │      │
+│      │ /local [start|stop|status|bench]  Manage the local Qwen worker                       │      │
+│      │ /handoff [node]                   Assign a subtask to a native Claude Code session   │      │
+│      │ /spec [path ...]                  Attach specification files to the objective (kep…  │      │
+│      │ /limits [objective=N context=N to…Show or set size and budget limits                 │      │
+│      │ /fixture FIXTURE [GRAPH]          Offline mock provider (no inference)               │      │
+│── mod└──────────────────────────────────────────────────────────────────────────────────────┘──────│
+│›                                                                                                   │
+│ Enter send · Alt+Enter newline · / commands · Shift+Tab mode · Ctrl+P palette · Ctrl+K model · Ctr…│
+└────────────────────────────────────────────────────────────────────────────────────────────────────┘

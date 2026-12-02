@@ -1,0 +1,34 @@
+# 100x30 · help
+# terminal 100x30 · coloured cells 901 · distinct colours 6
+┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                                          ○ Codex  ◌ Claude  ○ Qwen  │
+│        ┌ Shortcuts and commands · ↑/↓ PgUp/PgDn scroll · Esc closes ──────────────────────┐─────── │
+│  ◆ Auto│ Enter                             send                                           │        │
+│  One en│ Alt+Enter · Ctrl+J · trailing \   new line (bracketed paste is always kept verbat│        │
+│  Descri│ Shift+Tab                         cycle execution mode                           │        │
+│        │ Ctrl+P                            command palette                                │        │
+│  ○ Open│ Ctrl+K / Ctrl+E                   model / reasoning effort                       │ative se│
+│      Ru│ Ctrl+A                            agents: three provider panels (1/2/3 focus, 0 a│        │
+│  ◌ Anth│ Ctrl+T                            expanded task graph and activity               │        │
+│      Na│ Ctrl+G                            diff viewer (n/p next/prev file)               │        │
+│  ○ Loca│ Ctrl+R                            sessions / resume                              │        │
+│      Of│ Ctrl+N                            provider connections                           │        │
+│        │ Ctrl+X                            interrupt one worker                           │        │
+│  Enter │ Ctrl+C                            interrupt all workers; twice to quit when idle │        │
+│  Alt+En│ Ctrl+O                            expand/collapse last tool output               │─────── │
+│  /     │ Ctrl+B                            toggle sidebar                                 │        │
+│  Shift+│ PgUp/PgDn · wheel                 scroll conversation                            │        │
+│  Ctrl+P│ Ctrl+U / Ctrl+W                   delete to line start / word                    │─────── │
+│  Ctrl+A│ Ctrl+L                            clear view                                     │        │
+│  F1    │                                                                                  │        │
+│        │ /help                                     Keyboard shortcuts and commands        │        │
+│        │ /model     [name|auto]                    Choose the model for the lead provider │        │
+│        │ /effort    [level|auto]                   Choose reasoning effort                │        │
+│        │ /mode      [eco|auto|turbo|deep|manual]   Choose execution mode                  │        │
+│        │ /provider  [openai|anthropic|local|auto]  Pin the lead provider (needed for manua│        │
+│        │ /providers                                Provider connection management         │        │
+│        │ /agents                                   Provider panels side by side           │        │
+│── mode │ /tasks                                    Expanded task graph and live activity  │────────│
+│›       └────────────────────────────────────────────────────────────────────── ↓ 18 more ─┘        │
+│ Enter send · Alt+Enter newline · / commands · Shift+Tab mode · Ctrl+P palette · Ctrl+K model · Ctr…│
+└────────────────────────────────────────────────────────────────────────────────────────────────────┘

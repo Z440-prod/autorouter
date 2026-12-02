@@ -1,0 +1,62 @@
+{
+ "tasks": [
+  "cmp-find-rate",
+  "dbg-cross-file",
+  "dbg-stable-sort",
+  "doc-readme-usage",
+  "feat-lru",
+  "feat-retry",
+  "ref-extract-function",
+  "term-exit-codes"
+ ],
+ "n": 8,
+ "arms": {
+  "A": {
+   "oracle_passed": 8,
+   "fusion_published": null,
+   "input": 1062422,
+   "output": 8674,
+   "cached_part_of_input": 914176,
+   "uncached_plus_output": 156920,
+   "wall_seconds": 269.6
+  },
+  "B": {
+   "oracle_passed": 8,
+   "fusion_published": 7,
+   "input": 56952,
+   "output": 2317,
+   "cached_part_of_input": 0,
+   "uncached_plus_output": 59269,
+   "wall_seconds": 84.3
+  },
+  "C": {
+   "oracle_passed": 8,
+   "fusion_published": 7,
+   "input": 55749,
+   "output": 1333,
+   "cached_part_of_input": 19968,
+   "uncached_plus_output": 37114,
+   "wall_seconds": 56.8
+  },
+  "D": {
+   "oracle_passed": 8,
+   "fusion_published": 7,
+   "input": 56945,
+   "output": 2363,
+   "cached_part_of_input": 5248,
+   "uncached_plus_output": 54060,
+   "wall_seconds": 83.9
+  }
+ },
+ "simulated_qwen_first_then_C": {
+  "solved_locally": [
+   "cmp-find-rate",
+   "dbg-stable-sort"
+  ],
+  "frontier_tokens": 42913,
+  "arm_C_frontier_tokens": 57082,
+  "oracle_passed": 8,
+  "local_wall_seconds_added": 100.2,
+  "caveat": "assumes the acceptance command is as strong as the oracle; the product does not escalate automatically"
+ }
+}

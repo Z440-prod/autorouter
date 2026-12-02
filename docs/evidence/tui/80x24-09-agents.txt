@@ -1,0 +1,28 @@
+# 80x24 · provider panels side by side
+# terminal 80x24 · coloured cells 581 · distinct colours 6
+┌────────────────────────────────────────────────────────────────────────────────┐
+│┌ Agents · ←/→ or 1 2 3 focus · 0 all · Esc closes ────────────────────────────┐│
+││○ OpenAI Codex           │◌ Anthropic Claude Code  │○ Local Qwen              ││
+││──────────────────────── │──────────────────────── │────────────────────────  ││
+││status     signed out    │status     native        │status     offline —      ││
+││model      unknown       │           session       │           worker not     ││
+││effort     unknown       │model      unknown       │           running        ││
+││task       none          │effort     unknown       │model      unknown        ││
+││state      idle          │task       none          │effort     unknown        ││
+││allowance  not reported  │state      idle          │task       none           ││
+││tokens     no calls yet  │allowance  not           │state      idle           ││
+││elapsed    –             │           observable    │allowance  none (local)   ││
+││rate limit unknown       │           (use /status  │tokens     no calls yet   ││
+││via        Codex App     │           in Claude     │elapsed    –              ││
+││           Server        │           Code)         │via        llama.cpp      ││
+││           (official     │tokens     no calls yet  │           loopback /v1   ││
+││           client,       │elapsed    –             │           (managed       ││
+││           ChatGPT       │rate limit unknown       │           optional       ││
+││           login)        │via        Native Claude │           worker)        ││
+││                         │           Code session  │config     threads auto   ││
+││Run `codex login` in     │           via MCP +     │           · ctx 8192 ·   ││
+││another terminal, then   │           skills; API   │           idle stop      ││
+││/providers → re-check.   │           only with     │           600s           ││
+││                         │           explicit paid │                          ││
+│└──────────────────────────────────────────────────────────────────────────────┘│
+└────────────────────────────────────────────────────────────────────────────────┘

@@ -1,0 +1,54 @@
+# 160x50 · native Claude handoff awaiting user authorization
+# terminal 160x50 · coloured cells 938 · distinct colours 7
+┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                                                                      ○ Codex signed out  ◌ Claude awaiting you  ○ Qwen offline  │
+│                                                                                                                  │ Providers  ──────────────────────────────── │
+│   ✓ verification python3 -m unittest -q exit 0                                                                   │ ○ OpenAI Codex  signed out                  │
+│                                                                                                                  │   model not reported                        │
+│   Verified local branch autorouter/fusion/5e95fe8c3d6b4b7bbccb1d75 — /diff to review.                            │   none · idle                               │
+│                                                                                                                  │   no calls yet                              │
+│ ℹ Reasoning summary · a (provider-supplied display text)                                                         │   limit not reported                        │
+│   Fixture reasoning summary                                                                                      │ ◌ Anthropic Claude Code  awaiting you       │
+│                                                                                                                  │   model not reported                        │
+│ ◆ a · provider stream                                                                                            │   a · awaiting user-authorized session      │
+│   Set a.py to its expected value                                                                                 │   no calls yet                              │
+│                                                                                                                  │   limit not observable (use /status in Clau…│
+│ ▸ verification · $ python3 -m unittest -q · exit 0 · Ctrl+O expands                                              │ ○ Local Qwen  offline                       │
+│                                                                                                                  │   model not reported                        │
+│ ✕ Unknown command                                                                                                │   none · idle                               │
+│   /bogus — press F1 or Ctrl+P to list commands                                                                   │   no calls yet                              │
+│                                                                                                                  │   limit none (local)                        │
+│ ℹ Limits                                                                                                         │                                             │
+│   objective 100 bytes (hard cap 1048576) · context 48000 bytes (hard cap 1000000) · tokens 40000                 │ Task graph  ─────────────────────────────── │
+│                                                                                                                  │ 2b4ccd53 parallel · planned                 │
+│   The backend rejects a prompt that does not fit these together; it never truncates.                             │ ○ a – pending                               │
+│                                                                                                                  │     edits a.py                              │
+│ ✕ Prompt too large                                                                                               │ ○ b – pending                               │
+│   500 bytes exceeds the objective limit of 100 bytes. Your draft is kept in the composer; nothing was truncated  │     edits b.py                              │
+│   or sent. Raise it with /limits objective=N (hard cap 1048576) or attach the document with /spec PATH.          │ verification 0/1 passed                     │
+│                                                                                                                  │ ◌ claude native · a · awaiting-user         │
+│ ℹ Limits                                                                                                         │                                             │
+│   objective 262144 bytes (hard cap 1048576) · context 48000 bytes (hard cap 1000000) · tokens 40000              │ Activity  ───────────────────────────────── │
+│                                                                                                                  │ 17:19 task started                          │
+│   The backend rejects a prompt that does not fit these together; it never truncates.                             │ 17:19 plan ready · 2 subtasks               │
+│                                                                                                                  │ 17:19 finished · planned                    │
+│ › Prepare a plan for a.py and b.py                                                                               │                                             │
+│                                                                                                                  │                                             │
+│ ◆ Fusion 2b4ccd53 · planned                                                                                      │                                             │
+│   Strategy parallel · lead mock · mode turbo                                                                     │                                             │
+│                                                                                                                  │                                             │
+│   Why: source operator graph                                                                                     │                                             │
+│                                                                                                                  │                                             │
+│   ○ a – pending                                                                                                  │                                             │
+│   ○ b – pending                                                                                                  │                                             │
+│                                                                                                                  │                                             │
+│ ◆ Native Claude handoff                                                                                          │                                             │
+│   Subtask a is now awaiting a user-authorized Claude Code session. Nothing runs automatically.                   │                                             │
+│                                                                                                                  │                                             │
+│   In your own Claude Code session, run /fusion-task (or /fusion-status) — the shared Fusion MCP server hands it  │                                             │
+│   this task, and /fusion-submit returns the result.                                                              │                                             │
+│                                                                                                                  │                                             │
+│── mode TURBO · lead mock · edit 2 · verify `python3 -m unittest -q` · OFFLINE FIXTURE ─────────────────────────────────────────────────────────────────────────│
+│›                                                                                                                                                               │
+│ plan-only off                                                                                                                                  tokens unknown  │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘

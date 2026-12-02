@@ -1,0 +1,28 @@
+# 80x24 · usage
+# terminal 80x24 · coloured cells 490 · distinct colours 5
+┌────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                      ○ Codex  ◌ Claude  ○ Qwen  │
+│   Strategy parallel · lead mock · mode turbo                                   │
+│                                                                                │
+│ ┌ Usage · reported by providers only · Esc closes ───────────────────────────┐ │
+│ │ task 527e057d · verified                                                   │ │
+│ │                                                                            │ │
+│ │ provider                    input   output   cached  calls  seconds        │ │
+│ │ Mock                      unknown  unknown  unknown3      16s              │ │
+│ │ TOTAL (system)            unknown  unknown  unknown3      16s              │ │
+│ │                                                                            │ │
+│ │ calls with token reports: 0 of 3 · paid cost: none (no paid inference)     │ │
+│ │ Budget: 40000 tokens · 6 calls · 450s                                      │ │
+│ │ Claude subscription usage is not observable; use /status inside Claude Code│ │
+│ │                                                                            │ │
+│ │                                                                            │ │
+│ │                                                                            │ │
+│ │                                                                            │ │
+│ │                                                                            │ │
+│ │                                                                            │ │
+│ │                                                                            │ │
+│ └────────────────────────────────────────────────────────────────────────────┘ │
+│── mode TURBO · lead mock · edit 2 · verify `python3 -m unittest -q` · OFFLINE F│
+│›                                                                               │
+│ verified branch refs/heads/autorouter/fusion/527e057dfd7d4411a… tokens unknown │
+└────────────────────────────────────────────────────────────────────────────────┘

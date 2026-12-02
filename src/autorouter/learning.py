@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import sqlite3
+from statistics import median
 import subprocess
 import time
 from uuid import UUID
@@ -29,9 +30,10 @@ def turn_metrics(session, turn):
     if source.is_symlink() or not source.resolve().is_relative_to(root):
         raise ValueError("Invalid native rollout path")
     metrics = {"models": [], "model_source": "initial-settings", "tools": [],
-               "skills": [], "sampling_calls": 0, "usage": {}}
+               "skills": [], "sampling_calls": 0, "tool_calls": 0, "usage": {}}
     elapsed = None
     active = False
+    tool_intervals = []
     with source.open() as events:
         for line in events:
             row = json.loads(line)
@@ -47,6 +49,14 @@ def turn_metrics(session, turn):
                 metrics["usage"] = data.get("turn_token_usage", {})
             if kind == "event_msg" and data.get("turn_id") == turn and event == "task_complete":
                 elapsed = data.get("duration_ms")
+                metrics["time_to_first_token_ms"] = data.get("time_to_first_token_ms")
+                metrics["outcome"] = "error" if data.get("error") else "completed"
+            if kind == "event_msg" and event == "item_completed" and data.get("turn_id") == turn:
+                item = data.get("item") or {}
+                start, end = data.get("started_at_ms"), data.get("completed_at_ms")
+                if (item.get("type") in {"CommandExecution", "McpToolCall", "DynamicToolCall", "FileChange"}
+                        and isinstance(start, int) and isinstance(end, int) and end >= start):
+                    tool_intervals.append((start, end))
             if active and kind == "response_item":
                 if event == "configuration_update":
                     config = data.get("update", data)
@@ -54,6 +64,7 @@ def turn_metrics(session, turn):
                     if isinstance(model, str):
                         metrics["models"].append([model, config.get("reasoning_effort")])
                 if event in ("function_call", "custom_tool_call") and isinstance(data.get("name"), str):
+                    metrics["tool_calls"] += 1
                     tools = metrics["tools"]
                     if len(tools) < 24 and data["name"] not in tools:
                         tools.append(data["name"][:80])
@@ -68,12 +79,38 @@ def turn_metrics(session, turn):
             int(row["classification_ms"]) for row in routes
             if row.get("classification_ms", "").isdigit()
         ]
+        latencies = sorted(metrics["classification_ms"])
+        metrics["routing_performance"] = {
+            "applied_classifications": len(latencies),
+            "reused_decisions": sum(row["event"] == "route_reused" for row in routes),
+            "classification_p50_ms": median(latencies) if latencies else None,
+            "classification_p95_ms": latencies[(95 * len(latencies) + 99) // 100 - 1] if latencies else None,
+        }
         if samples:
             metrics["models"] = [[row["model"], row.get("effort")] for row in samples]
             metrics["model_source"] = "native-sampling-log"
             metrics["handoffs"] = sum(a[0] != b[0] for a, b in zip(metrics["models"], metrics["models"][1:]))
     except (OSError, sqlite3.Error):
         pass
+    if tool_intervals:
+        tool_intervals.sort()
+        start, end = tool_intervals[0]
+        busy, longest = 0, 0
+        for next_start, next_end in tool_intervals:
+            longest = max(longest, next_end - next_start)
+            if next_start > end:
+                busy += end - start
+                start = next_start
+            end = max(end, next_end)
+        metrics["observed_tool_busy_ms"] = busy + end - start
+        metrics["longest_observed_tool_ms"] = longest
+        metrics["tool_time_samples"] = len(tool_intervals)
+    used = metrics["usage"]
+    tokens, cached = used.get("input_tokens"), used.get("cached_input_tokens")
+    if isinstance(tokens, int) and isinstance(cached, int) and 0 <= cached <= tokens:
+        metrics["uncached_input_tokens"] = tokens - cached
+        if tokens:
+            metrics["input_cache_hit_fraction"] = round(cached / tokens, 4)
     metrics["elapsed_ms"] = elapsed
     return metrics
 

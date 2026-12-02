@@ -1,0 +1,28 @@
+# 80x24 · oversize prompt error names /limits and /spec
+# terminal 80x24 · coloured cells 155 · distinct colours 5
+┌────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                      ○ Codex  ◌ Claude  ○ Qwen  │
+│ ▸ verification · $ python3 -m unittest -q · exit 0 · Ctrl+O expands            │
+│                                                                                │
+│ ✕ Unknown command                                                              │
+│   /bogus — press F1 or Ctrl+P to list commands                                 │
+│                                                                                │
+│ ℹ Limits                                                                       │
+│   objective 100 bytes (hard cap 1048576) · context 48000 bytes (hard cap       │
+│   1000000) · tokens 40000                                                      │
+│                                                                                │
+│   The backend rejects a prompt that does not fit these together; it never      │
+│   truncates.                                                                   │
+│                                                                                │
+│ ✕ Prompt too large                                                             │
+│   500 bytes exceeds the objective limit of 100 bytes. Your draft is kept in the│
+│   composer; nothing was truncated or sent. Raise it with /limits objective=N   │
+│   (hard cap 1048576) or attach the document with /spec PATH.                   │
+│                                                                                │
+│── mode TURBO · lead mock · edit 2 · verify `python3 -m unittest -q` · OFFLINE F│
+│  yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy │
+│  yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy │
+│  yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy │
+│  yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy                                        │
+│ Enter send · / commands · Ctrl+P palette · F1 help             tokens unknown  │
+└────────────────────────────────────────────────────────────────────────────────┘

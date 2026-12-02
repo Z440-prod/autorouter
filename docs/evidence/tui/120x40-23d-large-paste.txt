@@ -1,0 +1,44 @@
+# 120x40 · 80KB multiline paste
+# terminal 120x40 · coloured cells 577 · distinct colours 6
+┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                            ○ Codex signed out  ◌ Claude native session  ○ Qwen offline  │
+│ ◆ a · provider stream                                                        │ Providers  ──────────────────────────── │
+│   Set a.py to its expected value                                             │ ○ OpenAI Codex  signed out              │
+│                                                                              │   model not reported                    │
+│ ▸ verification · $ python3 -m unittest -q · exit 0 · Ctrl+O expands          │   none · idle                           │
+│                                                                              │   no calls yet                          │
+│ ✕ Unknown command                                                            │ ◌ Anthropic Claude Code  native session │
+│   /bogus — press F1 or Ctrl+P to list commands                               │   model not reported                    │
+│                                                                              │   none · idle                           │
+│ ℹ Limits                                                                     │ ○ Local Qwen  offline                   │
+│   objective 100 bytes (hard cap 1048576) · context 48000 bytes (hard cap     │   model not reported                    │
+│   1000000) · tokens 40000                                                    │   none · idle                           │
+│                                                                              │   no calls yet                          │
+│   The backend rejects a prompt that does not fit these together; it never    │                                         │
+│   truncates.                                                                 │ Task graph  ─────────────────────────── │
+│                                                                              │ 4dec3b1f parallel · verified            │
+│ ✕ Prompt too large                                                           │ ✓ a mock done                           │
+│   500 bytes exceeds the objective limit of 100 bytes. Your draft is kept in  │     edits a.py                          │
+│   the composer; nothing was truncated or sent. Raise it with /limits         │ ✓ b mock done                           │
+│   objective=N (hard cap 1048576) or attach the document with /spec PATH.     │     edits b.py                          │
+│                                                                              │ verification 1/1 passed                 │
+│ ℹ Limits                                                                     │                                         │
+│   objective 262144 bytes (hard cap 1048576) · context 48000 bytes (hard cap  │ Activity  ───────────────────────────── │
+│   1000000) · tokens 40000                                                    │ 17:18 integration staged                │
+│                                                                              │ 17:18 independent verification running  │
+│   The backend rejects a prompt that does not fit these together; it never    │ 17:18 independent verification finished │
+│   truncates.                                                                 │ 17:18 verified branch refs/heads/autoro…│
+│                                                                              │ 17:18 finished · verified               │
+│── 81000 bytes · 1501 lines · mode TURBO · lead mock · edit 2 · verify `python3 -m unittest -q` · OFFLINE FIXTURE ──────│
+│  line of a long specification pasted into the composer                                                                 │
+│  line of a long specification pasted into the composer                                                                 │
+│  line of a long specification pasted into the composer                                                                 │
+│  line of a long specification pasted into the composer                                                                 │
+│  line of a long specification pasted into the composer                                                                 │
+│  line of a long specification pasted into the composer                                                                 │
+│  line of a long specification pasted into the composer                                                                 │
+│  line of a long specification pasted into the composer                                                                 │
+│  line of a long specification pasted into the composer                                                                 │
+│                                                                                                                        │
+│ Enter send · Alt+Enter newline · / commands · Shift+Tab mode · Ctrl+P palette · Ctrl+K model · Ctrl+A … tokens unknown │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘

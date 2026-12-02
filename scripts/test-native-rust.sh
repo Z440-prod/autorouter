@@ -5,6 +5,8 @@ source "$HOME/.cargo/env"
 export PATH="$HOME/Projects/AutoRouter/.venv/bin:$PATH"
 export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 RUST_MIN_STACK=33554432 RUST_TEST_THREADS=3
 export INSTA_UPDATE=no
+# An interactive AutoRouter session may export launch flags into this shell.
+unset AUTOROUTER_ENABLED AUTOROUTER_PIN_MODEL AUTOROUTER_PIN_EFFORT AUTOROUTER_PULSE_OFF
 build_root="$HOME/.local/share/autorouter-build"
 source_root="${AUTOROUTER_SOURCE:-$HOME/Projects/codex-autorouter}"
 if [[ -d "$build_root/sysroot" ]]; then

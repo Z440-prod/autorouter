@@ -1,0 +1,34 @@
+# 100x30 · provider panels side by side
+# terminal 100x30 · coloured cells 772 · distinct colours 6
+┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│┌ Agents · ←/→ or 1 2 3 focus · 0 all · Esc closes ────────────────────────────────────────────────┐│
+││○ OpenAI Codex                  │◌ Anthropic Claude Code        │○ Local Qwen                     ││
+││─────────────────────────────── │────────────────────────────── │───────────────────────────────  ││
+││status     signed out           │status     native session      │status     offline — worker not  ││
+││model      unknown              │model      unknown             │           running               ││
+││effort     unknown              │effort     unknown             │model      unknown               ││
+││task       none                 │task       none                │effort     unknown               ││
+││state      idle                 │state      idle                │task       none                  ││
+││allowance  not reported         │allowance  not observable (use │state      idle                  ││
+││tokens     no calls yet         │           /status in Claude   │allowance  none (local)          ││
+││elapsed    –                    │           Code)               │tokens     no calls yet          ││
+││rate limit unknown              │tokens     no calls yet        │elapsed    –                     ││
+││via        Codex App Server     │elapsed    –                   │via        llama.cpp loopback    ││
+││           (official client,    │rate limit unknown             │           /v1 (managed          ││
+││           ChatGPT login)       │via        Native Claude Code  │           optional worker)      ││
+││                                │           session via MCP +   │config     threads auto · ctx    ││
+││Run `codex login` in another    │           skills; API only    │           8192 · idle stop      ││
+││terminal, then /providers →     │           with explicit paid  │           600s                  ││
+││re-check.                       │           opt-in              │                                 ││
+││                                │                               │Offline. /local start launches   ││
+││activity                        │Native only: /handoff NODE,    │the configured worker.           ││
+││                                │then /fusion-task in your      │                                 ││
+││                                │Claude session.                │activity                         ││
+││                                │                               │                                 ││
+││                                │activity                       │                                 ││
+││                                │                               │                                 ││
+││                                │                               │                                 ││
+││                                │                               │                                 ││
+││                                │                               │                                 ││
+│└──────────────────────────────────────────────────────────────────────────────────────────────────┘│
+└────────────────────────────────────────────────────────────────────────────────────────────────────┘

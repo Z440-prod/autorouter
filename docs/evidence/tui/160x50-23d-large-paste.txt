@@ -1,0 +1,54 @@
+# 160x50 · 80KB multiline paste
+# terminal 160x50 · coloured cells 923 · distinct colours 6
+┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                                                                    ○ Codex signed out  ◌ Claude native session  ○ Qwen offline  │
+│ ◆ Fusion 5e95fe8c · verified                                                                                     │ Providers  ──────────────────────────────── │
+│   Strategy parallel · lead mock · mode turbo                                                                     │ ○ OpenAI Codex  signed out                  │
+│                                                                                                                  │   model not reported                        │
+│   Why: source operator graph                                                                                     │   none · idle                               │
+│                                                                                                                  │   no calls yet                              │
+│   ✓ a mock done Set a.py to its expected value                                                                   │   limit not reported                        │
+│   ✓ b mock done Set b.py to its expected value                                                                   │ ◌ Anthropic Claude Code  native session     │
+│                                                                                                                  │   model not reported                        │
+│   ✓ verification python3 -m unittest -q exit 0                                                                   │   none · idle                               │
+│                                                                                                                  │   no calls yet                              │
+│   Verified local branch autorouter/fusion/5e95fe8c3d6b4b7bbccb1d75 — /diff to review.                            │   limit not observable (use /status in Clau…│
+│                                                                                                                  │ ○ Local Qwen  offline                       │
+│ ℹ Reasoning summary · a (provider-supplied display text)                                                         │   model not reported                        │
+│   Fixture reasoning summary                                                                                      │   none · idle                               │
+│                                                                                                                  │   no calls yet                              │
+│ ◆ a · provider stream                                                                                            │   limit none (local)                        │
+│   Set a.py to its expected value                                                                                 │                                             │
+│                                                                                                                  │ Task graph  ─────────────────────────────── │
+│ ▸ verification · $ python3 -m unittest -q · exit 0 · Ctrl+O expands                                              │ 5e95fe8c parallel · verified                │
+│                                                                                                                  │ ✓ a mock done                               │
+│ ✕ Unknown command                                                                                                │     edits a.py                              │
+│   /bogus — press F1 or Ctrl+P to list commands                                                                   │ ✓ b mock done                               │
+│                                                                                                                  │     edits b.py                              │
+│ ℹ Limits                                                                                                         │ verification 1/1 passed                     │
+│   objective 100 bytes (hard cap 1048576) · context 48000 bytes (hard cap 1000000) · tokens 40000                 │                                             │
+│                                                                                                                  │ Activity  ───────────────────────────────── │
+│   The backend rejects a prompt that does not fit these together; it never truncates.                             │ 17:19 mock reserved for a · fixture / defau…│
+│                                                                                                                  │ 17:19 a started                             │
+│ ✕ Prompt too large                                                                                               │ 17:19 a: files a.py                         │
+│   500 bytes exceeds the objective limit of 100 bytes. Your draft is kept in the composer; nothing was truncated  │ 17:19 a returned a result                   │
+│   or sent. Raise it with /limits objective=N (hard cap 1048576) or attach the document with /spec PATH.          │ 17:19 a staged in isolated worktree         │
+│                                                                                                                  │ 17:19 integrating compatible changes        │
+│ ℹ Limits                                                                                                         │ 17:19 integration staged                    │
+│   objective 262144 bytes (hard cap 1048576) · context 48000 bytes (hard cap 1000000) · tokens 40000              │ 17:19 independent verification running      │
+│                                                                                                                  │ 17:19 independent verification finished     │
+│   The backend rejects a prompt that does not fit these together; it never truncates.                             │ 17:19 verified branch refs/heads/autorouter…│
+│                                                                                                                  │ 17:19 finished · verified                   │
+│── 81000 bytes · 1501 lines · mode TURBO · lead mock · edit 2 · verify `python3 -m unittest -q` · OFFLINE FIXTURE ──────────────────────────────────────────────│
+│  line of a long specification pasted into the composer                                                                                                         │
+│  line of a long specification pasted into the composer                                                                                                         │
+│  line of a long specification pasted into the composer                                                                                                         │
+│  line of a long specification pasted into the composer                                                                                                         │
+│  line of a long specification pasted into the composer                                                                                                         │
+│  line of a long specification pasted into the composer                                                                                                         │
+│  line of a long specification pasted into the composer                                                                                                         │
+│  line of a long specification pasted into the composer                                                                                                         │
+│  line of a long specification pasted into the composer                                                                                                         │
+│                                                                                                                                                                │
+│ Enter send · Alt+Enter newline · / commands · Shift+Tab mode · Ctrl+P palette · Ctrl+K model · Ctrl+A agents · F1 help                         tokens unknown  │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘

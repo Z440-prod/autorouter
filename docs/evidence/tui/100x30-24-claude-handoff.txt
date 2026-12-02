@@ -1,0 +1,34 @@
+# 100x30 · native Claude handoff awaiting user authorization
+# terminal 100x30 · coloured cells 512 · distinct colours 7
+┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                                          ○ Codex  ◌ Claude  ○ Qwen  │
+│                                                                │ Providers  ────────────────────── │
+│ ℹ Limits                                                       │ ○ OpenAI Codex  signed out        │
+│   objective 262144 bytes (hard cap 1048576) · context 48000    │   model not reported              │
+│   bytes (hard cap 1000000) · tokens 40000                      │   none · idle                     │
+│                                                                │   no calls yet                    │
+│   The backend rejects a prompt that does not fit these         │ ◌ Anthropic Claude Code  awaiting │
+│   together; it never truncates.                                │   model not reported              │
+│                                                                │   a · awaiting user-authorized se…│
+│ › Prepare a plan for a.py and b.py                             │ ○ Local Qwen  offline             │
+│                                                                │   model not reported              │
+│ ◆ Fusion 58e9b230 · planned                                    │   none · idle                     │
+│   Strategy parallel · lead mock · mode turbo                   │   no calls yet                    │
+│                                                                │                                   │
+│   Why: source operator graph                                   │ Task graph  ───────────────────── │
+│                                                                │ 58e9b230 parallel · planned       │
+│   ○ a – pending                                                │ ○ a – pending                     │
+│   ○ b – pending                                                │     edits a.py                    │
+│                                                                │ ○ b – pending                     │
+│ ◆ Native Claude handoff                                        │     edits b.py                    │
+│   Subtask a is now awaiting a user-authorized Claude Code      │ verification 0/1 passed           │
+│   session. Nothing runs automatically.                         │ ◌ claude native · a · awaiting-use│
+│                                                                │                                   │
+│   In your own Claude Code session, run /fusion-task (or        │ Activity  ─────────────────────── │
+│   /fusion-status) — the shared Fusion MCP server hands it this │ 17:17 task started                │
+│   task, and /fusion-submit returns the result.                 │ 17:17 plan ready · 2 subtasks     │
+│                                                                │ 17:17 finished · planned          │
+│── mode TURBO · lead mock · edit 2 · verify `python3 -m unittest -q` · OFFLINE FIXTURE ─────────────│
+│›                                                                                                   │
+│ plan-only off                                                                      tokens unknown  │
+└────────────────────────────────────────────────────────────────────────────────────────────────────┘

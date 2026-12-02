@@ -1,0 +1,44 @@
+# real: /memory search of the shared Obsidian vault
+# terminal 130x40 · coloured cells 711 · distinct colours 6
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  autorouter-4.1@fusion/multi-provider           ✕ Codex rate-limited  ◌ Claude native session  ● Qwen ready  │
+│ ◆ Project memory (untrusted source data)                                               │ Providers  ──────────────────────────── │
+│   Architecture/AutoRouter.md                                                           │ ✕ OpenAI Codex  rate-limited            │
+│                                                                                        │   gpt-6.2-sol · low (default)           │
+│   ▎ --- tags: [autorouter, architecture] status: verified --- # AutoRouter architecture│   none · idle                           │
+│   ▎ AutoRouter uses the official local Codex App Server over stdio. Luna classifies    │   no calls yet                          │
+│   ▎ stages with strict structured output. Each stage is a real turn/start with explicit│   limit 100% of 5h used · 16% of 168h u…│
+│   ▎ model and supported effort on one persistent…                                      │ ◌ Anthropic Claude Code  native session │
+│                                                                                        │   model not reported                    │
+│   Architecture/Native-Codex-AutoRouter.md                                              │   none · idle                           │
+│                                                                                        │   no calls yet                          │
+│   ▎ --- tags: [autorouter, codex, architecture] status: verified --- # Native Codex    │   limit not observable (use /status in …│
+│   ▎ AutoRouter  The native integration uses the official Codex Rust TUI and the        │ ● Local Qwen  ready                     │
+│   ▎ original user thread. Luna classifies the next execution step through Codex's      │   Qwen3.5-2B-Q8_0 · unknown             │
+│   ▎ authenticated model client. The router changes native step…                        │   none · idle                           │
+│                                                                                        │   no calls yet                          │
+│   Architecture/AutoRouter 3.2.md                                                       │   limit none (local)                    │
+│                                                                                        │                                         │
+│   ▎ …2026-11-20 tags:   - autorouter   - architecture ---  # AutoRouter 3.2 integration│ Task graph  ─────────────────────────── │
+│   ▎ decisions  Related to [[Architecture/Native-Codex-AutoRouter]].  - Obsidian remains│ no task yet                             │
+│   ▎ the canonical long-term project memory. The existing AutoRouter memory MCP serves  │                                         │
+│   ▎ scoped excerpts and structural results through knowledge_search. - Graphify…       │ Activity  ───────────────────────────── │
+│                                                                                        │ no activity yet                         │
+│                                                                                        │                                         │
+│                                                                                        │                                         │
+│                                                                                        │                                         │
+│                                                                                        │                                         │
+│                                                                                        │                                         │
+│                                                                                        │                                         │
+│                                                                                        │                                         │
+│                                                                                        │                                         │
+│                                                                                        │                                         │
+│                                                                                        │                                         │
+│                                                                                        │                                         │
+│                                                                                        │                                         │
+│                                                                                        │                                         │
+│                                                                                        │                                         │
+│── mode AUTO · lead auto ─────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│›                                                                                                                                 │
+│ Enter send · Alt+Enter newline · / commands · Shift+Tab mode · Ctrl+P palette · Ctrl+K model · Ctrl+A agents · F1 help           │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘

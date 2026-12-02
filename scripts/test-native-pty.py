@@ -16,6 +16,8 @@ p.add_argument('--deny-approval', action='store_true')
 p.add_argument('--bare', action='store_true')
 p.add_argument('--autorouter', action='store_true', help='Activate routing on a staged native binary')
 p.add_argument('--model')
+p.add_argument('--config', action='append', default=[])
+p.add_argument('--columns', type=int, default=130)
 p.add_argument('--effort')
 p.add_argument('--cancel-after', type=float)
 p.add_argument('--cwd', default=str(Path(__file__).resolve().parents[1] / 'examples/ledger'))
@@ -25,6 +27,8 @@ runtime = Path(a.log).resolve().with_suffix('.runtime')
 args = ['--no-alt-screen', '-C', a.cwd, '-c', 'log_dir=' + json.dumps(str(runtime))]
 if a.bare:
     args = []
+for value in a.config:
+    args += ['-c', value]
 if a.sandbox:
     args += ['-s', a.sandbox, '-a', 'on-request']
 if a.model:
@@ -63,7 +67,7 @@ with open(a.log, 'w') as log:
 
     wait_for('state=idle:app=codex')
     time.sleep(3)
-    child.setwinsize(42, 130)
+    child.setwinsize(42, a.columns)
     for prompt in a.prompt:
         child.send('\x1b[200~' + prompt + '\x1b[201~')
         time.sleep(0.5)
@@ -81,6 +85,8 @@ with open(a.log, 'w') as log:
             wait_for('state=done:app=codex', timeout=300)
         time.sleep(1)
     if not a.bare:
+        child.send('\x1b')  # Dismiss a rate-limit notice before exercising the editor.
+        time.sleep(0.3)
         child.send('/status')
         time.sleep(0.5)
         child.send('\r')

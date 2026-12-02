@@ -1783,10 +1783,10 @@ index c026595f61..4fd7648833 100644
              ..StartThreadOptions::new(config.clone())
 diff --git a/codex-rs/core/src/session/autorouter.rs b/codex-rs/core/src/session/autorouter.rs
 new file mode 100644
-index 0000000000..9d3450d8f8
+index 0000000000..492eb4484e
 --- /dev/null
 +++ b/codex-rs/core/src/session/autorouter.rs
-@@ -0,0 +1,1030 @@
+@@ -0,0 +1,1215 @@
 +//! Optional Luna routing at completed sampling/tool boundaries; history stays in Codex.
 +use super::*;
 +use crate::client_common::{Prompt, ResponseEvent};
@@ -1957,6 +1957,7 @@ index 0000000000..9d3450d8f8
 +struct RoutingState {
 +    failed: AtomicBool,
 +    history: std::sync::Mutex<Vec<(String, String)>>,
++    approved_scope: std::sync::Mutex<Option<(String, u64, usize)>>,
 +}
 +
 +#[derive(Default)]
@@ -2269,6 +2270,100 @@ index 0000000000..9d3450d8f8
 +    Some((decision.model, effort))
 +}
 +
++// A repeat of the same successful built-in read-only discovery call adds no routing evidence.
++fn repeated_discovery(items: &[&ResponseItem]) -> bool {
++    let [
++        ResponseItem::FunctionCallOutput {
++            call_id: Some(end),
++            output: last,
++            ..
++        },
++        ResponseItem::FunctionCall {
++            call_id,
++            namespace: None,
++            name,
++            arguments,
++            ..
++        },
++        ResponseItem::FunctionCallOutput {
++            call_id: Some(prior_end),
++            output: prior,
++            ..
++        },
++        ResponseItem::FunctionCall {
++            call_id: prior_call,
++            namespace: None,
++            name: prior_name,
++            arguments: prior_args,
++            ..
++        },
++    ] = items
++    else {
++        return false;
++    };
++    matches!(
++        name.as_str(),
++        "list_mcp_resources" | "list_mcp_resource_templates"
++    ) && name == prior_name
++        && arguments == prior_args
++        && call_id == end
++        && prior_call == prior_end
++        && call_id != prior_call
++        && last.success != Some(false)
++        && last == prior
++}
++
++fn reusable_scope(
++    approved: Option<&(String, u64, usize)>,
++    scope: &str,
++    history_version: u64,
++    history_len: usize,
++    repeat: bool,
++) -> bool {
++    approved.is_some_and(|(key, version, count)| {
++        key == scope
++            && *version == history_version
++            && (history_len == *count || (*count + 2 == history_len && repeat))
++    })
++}
++
++async fn routing_scope(
++    sess: &Session,
++    turn: &TurnContext,
++    models: &[ModelPreset],
++    verified: &BTreeMap<String, String>,
++    pinned: (bool, bool),
++) -> Option<String> {
++    if turn.initial_environments.environments.len() != 1 {
++        return None;
++    }
++    let environment = turn.initial_environments.primary()?;
++    let dynamic_tools = sess.dynamic_tools().await;
++    Some(format!(
++        "{:?}",
++        (
++            environment.cwd(),
++            turn.permission_profile(),
++            turn.approval_policy(),
++            turn.granted_permissions(&environment.selection.environment_id),
++            models,
++            verified,
++            pinned,
++            turn.disabled_plugin_ids.as_slice(),
++            (
++                &turn.active_host_plugin_identities,
++                turn.code_mode_available,
++                dynamic_tools
++            ),
++        )
++    ))
++}
++
++fn routing_key(scope: &str, turn: &TurnContext) -> String {
++    let settings = turn.next_step_settings.load_full();
++    format!("{scope} {:?}", (settings.selected(), &settings.model_info))
++}
++
 +pub(super) async fn route(
 +    sess: &Arc<Session>,
 +    turn: &Arc<TurnContext>,
@@ -2310,6 +2405,38 @@ index 0000000000..9d3450d8f8
 +    if state.failed.load(Ordering::Relaxed) {
 +        return Ok(());
 +    }
++    let start = Instant::now();
++    let manager = &sess.services.models_manager;
++    let catalog = manager
++        .model_catalog_with_origins(RefreshStrategy::InMemory, turn.config.http_client_factory())
++        .await;
++    observe_catalog(sess, &catalog);
++    let models = eligible_models(sess, catalog);
++    let verified = verified_defaults(turn).await;
++    let mut approved_history = None;
++    let scope = routing_scope(sess, turn, &models, &verified, (model_pin, effort_pin)).await;
++    if let Some(scope) = &scope {
++        let key = routing_key(scope, turn);
++        let history = sess.clone_history().await;
++        let len = history.raw_items().len();
++        let version = history.history_version();
++        let tail = history.raw_items().rev().take(4).collect::<Vec<_>>();
++        approved_history = Some((version, len));
++        let mut previous = state.approved_scope.lock().expect("routing scope");
++        if reusable_scope(
++            previous.as_ref(),
++            &key,
++            version,
++            len,
++            repeated_discovery(&tail),
++        ) {
++            *previous = Some((key, version, len));
++            tracing::info!(target: "autorouter", thread = %sess.thread_id(), turn = %turn.sub_id,
++                "routing decision reused");
++            return Ok(());
++        }
++        *previous = None;
++    }
 +    status(
 +        sess,
 +        turn,
@@ -2319,14 +2446,6 @@ index 0000000000..9d3450d8f8
 +        ),
 +    )
 +    .await;
-+    let start = Instant::now();
-+    let manager = &sess.services.models_manager;
-+    let catalog = manager
-+        .model_catalog_with_origins(RefreshStrategy::InMemory, turn.config.http_client_factory())
-+        .await;
-+    observe_catalog(sess, &catalog);
-+    let models = eligible_models(sess, catalog);
-+    let verified = verified_defaults(turn).await;
 +    let Some(dispatcher) = classifier(&models, &verified) else {
 +        status(
 +            sess,
@@ -2459,6 +2578,11 @@ index 0000000000..9d3450d8f8
 +                .push((destination, decision.stage.clone()));
 +
 +            let selected = turn.next_step_settings.load_full();
++            if let (Some((version, len)), Some(scope)) = (approved_history, scope) {
++                // Cache the inputs Luna saw even if permissions or tools change while it runs.
++                let key = routing_key(&scope, turn);
++                *state.approved_scope.lock().expect("routing scope") = Some((key, version, len));
++            }
 +            let effective = selected
 +                .effective_reasoning_effort()
 +                .map(|e| e.to_string())
@@ -2483,6 +2607,7 @@ index 0000000000..9d3450d8f8
 +                turn,
 +                json!({
 +                    "model": selected.model_info.slug,
++                    "stage": decision.stage,
 +                    "effort": selected.effective_reasoning_effort(),
 +                    "status": format!("AutoRouter {mode} | {switched}{} | {} ({effective}) | {} | Code Mode {code_mode}{workflow}",
 +                        selected.model_info.slug, decision.tier, decision.stage)
@@ -2817,6 +2942,66 @@ index 0000000000..9d3450d8f8
 +        );
 +    }
 +}
++
++#[cfg(test)]
++#[test]
++fn autorouter_performance_reuse_requires_unchanged_scope_and_evidence() {
++    let previous = ("project/permissions/tools/catalog".to_string(), 2, 12);
++    let scope = &previous.0;
++    assert!(reusable_scope(Some(&previous), scope, 2, 12, false));
++    assert!(reusable_scope(Some(&previous), scope, 2, 14, true));
++    assert!(!reusable_scope(Some(&previous), scope, 2, 14, false));
++    assert!(!reusable_scope(Some(&previous), scope, 3, 12, false));
++    assert!(!reusable_scope(
++        Some(&previous),
++        "new permissions",
++        2,
++        12,
++        true
++    ));
++    assert!(!reusable_scope(Some(&previous), scope, 2, 11, true));
++    assert!(!reusable_scope(None, scope, 2, 12, true));
++}
++
++#[cfg(test)]
++#[test]
++fn autorouter_performance_repeat_requires_paired_outputs() {
++    let call = |id: &str| -> ResponseItem {
++        serde_json::from_value(serde_json::json!({
++            "type": "function_call", "call_id": id,
++            "name": "list_mcp_resources", "arguments": "{}"
++        }))
++        .unwrap()
++    };
++    let output = |id: Option<&str>, payload: &str| -> ResponseItem {
++        serde_json::from_value(serde_json::json!({
++            "type": "function_call_output", "call_id": id, "output": payload
++        }))
++        .unwrap()
++    };
++    let prior_call = call("prior");
++    let prior = output(Some("prior"), "resources");
++    let next_call = call("next");
++    let next = output(Some("next"), "resources");
++    assert!(repeated_discovery(&[
++        &next,
++        &next_call,
++        &prior,
++        &prior_call
++    ]));
++    for mismatch in [
++        output(None, "resources"),
++        output(Some("prior"), "resources"),
++        output(Some("next"), "changed"),
++    ] {
++        assert!(!repeated_discovery(&[
++            &mismatch,
++            &next_call,
++            &prior,
++            &prior_call
++        ]));
++    }
++}
 diff --git a/codex-rs/core/src/session/handlers.rs b/codex-rs/core/src/session/handlers.rs
 index 746ff4f220..565af49a48 100644
 --- a/codex-rs/core/src/session/handlers.rs
@@ -2956,6 +3141,77 @@ index 4623a50c08..f951fb154a 100644
      let (settings, task_name) = prepare(session, step_context, call_id, request).await?;
      let request = SpawnRequest {
          caller: session.thread_id,
+diff --git a/codex-rs/core/src/tools/code_mode/artifact.rs b/codex-rs/core/src/tools/code_mode/artifact.rs
+new file mode 100644
+index 0000000000..a38a5a311b
+--- /dev/null
++++ b/codex-rs/core/src/tools/code_mode/artifact.rs
+@@ -0,0 +1,65 @@
++//! Private tool journal. An unfinished entry is evidence, never a replay instruction.
++use std::io;
++use std::io::Write;
++use std::path::Path;
++use std::path::PathBuf;
++
++use serde_json::Value;
++
++pub(crate) fn directory(
++    home: &Path,
++    thread: codex_protocol::ThreadId,
++    id: &str,
++) -> Option<PathBuf> {
++    let id = id.strip_prefix("exec-")?;
++    let uuid = uuid::Uuid::parse_str(id).ok()?;
++    Some(
++        home.join("autorouter")
++            .join("tool-artifacts")
++            .join(thread.to_string())
++            .join(uuid.to_string()),
++    )
++}
++
++pub(super) fn begin(path: &Path, record: &Value) -> io::Result<()> {
++    let mut builder = std::fs::DirBuilder::new();
++    builder.recursive(true);
++    #[cfg(unix)]
++    {
++        use std::os::unix::fs::DirBuilderExt;
++        builder.mode(0o700);
++    }
++    builder.create(path.parent().ok_or(io::ErrorKind::InvalidInput)?)?;
++    builder.recursive(false);
++    builder.create(path)?;
++    persist(path, "started.json", record)
++}
++
++pub(super) fn persist(path: &Path, name: &str, record: &Value) -> io::Result<()> {
++    let mut file = tempfile::NamedTempFile::new_in(path)?;
++    serde_json::to_writer(file.as_file_mut(), record)?;
++    file.write_all(b"\n")?;
++    file.as_file().sync_all()?;
++    file.persist_noclobber(path.join(name))
++        .map_err(|error| error.error)?;
++    #[cfg(unix)]
++    std::fs::File::open(path)?.sync_all()?;
++    Ok(())
++}
++
++#[cfg(test)]
++#[test]
++fn interrupted_records_survive_without_claiming_completion() {
++    let home = tempfile::tempdir().unwrap();
++    let path = home.path().join("thread/call");
++    begin(&path, &serde_json::json!({"tool": "exec_command"})).unwrap();
++    assert!(path.join("started.json").is_file());
++    assert!(!path.join("result.json").exists());
++    assert!(begin(&path, &serde_json::json!({})).is_err());
++    persist(&path, "result.json", &serde_json::json!({"exit_code": 7})).unwrap();
++    assert_eq!(
++        serde_json::from_slice::<Value>(&std::fs::read(path.join("result.json")).unwrap()).unwrap()
++            ["exit_code"],
++        7
++    );
++}
 diff --git a/codex-rs/core/src/tools/code_mode/delegate.rs b/codex-rs/core/src/tools/code_mode/delegate.rs
 index 9e4429a4b1..feed4fff1e 100644
 --- a/codex-rs/core/src/tools/code_mode/delegate.rs
@@ -3925,46 +4181,1050 @@ index a4a84ec23e..e490a808c5 100644
 +    );
 +}
 diff --git a/codex-rs/tui/src/chatwidget.rs b/codex-rs/tui/src/chatwidget.rs
-index e748352efd..72ebbe8eac 100644
+index e748352efd..df97c7b08a 100644
 --- a/codex-rs/tui/src/chatwidget.rs
 +++ b/codex-rs/tui/src/chatwidget.rs
-@@ -764,6 +764,7 @@ pub(crate) struct ChatWidget {
+@@ -346,6 +346,7 @@ mod luna_reserve_model;
+ mod luna_reserve_return;
+ mod security_setup;
+ pub(crate) use backend_banners::AutomaticModelSwitchReason;
++mod autorouter_pulse;
+ mod protocol;
+ pub(crate) use protocol::final_agent_message;
+ pub(crate) use protocol::needs_agent_message;
+@@ -764,6 +765,9 @@ pub(crate) struct ChatWidget {
      // Cached project-root display name keyed by cwd for status/title rendering.
      status_line_project_root_name_cache: Option<CachedProjectRootName>,
      // Cached git branch name for the status line (None if unknown).
 +    autorouter_status: Option<String>,
++    autorouter_stage: Option<String>,
++    autorouter_pulse: Option<autorouter_pulse::Pulse>,
      status_line_branch: Option<String>,
      // CWD used to resolve the cached branch; change resets branch state.
      status_line_branch_cwd: Option<PathBuf>,
+diff --git a/codex-rs/tui/src/chatwidget/autorouter_pulse.rs b/codex-rs/tui/src/chatwidget/autorouter_pulse.rs
+new file mode 100644
+index 0000000000..9eb0118c15
+--- /dev/null
++++ b/codex-rs/tui/src/chatwidget/autorouter_pulse.rs
+@@ -0,0 +1,777 @@
++//! Local projection of the native app-server event stream.
++use std::collections::{HashMap, HashSet};
++use std::path::{Path, PathBuf};
++use std::time::{Duration, Instant};
++
++use codex_app_server_protocol::{
++    CommandAction, CommandExecutionStatus, PatchApplyStatus, ThreadItemPayload, TurnStatus,
++};
++use codex_protocol::plan_tool::{StepStatus, UpdatePlanArgs};
++use serde::{Deserialize, Serialize};
++
++const MAX_STEPS: usize = 24;
++const MAX_RECEIPTS: usize = 1024;
++
++#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
++enum Evidence {
++    Read,
++    Edit,
++    Test,
++}
++
++impl Evidence {
++    fn of_step(step: &str) -> Option<Self> {
++        // These labels declare scope. Only a matching runtime receipt supplies evidence.
++        let first = step
++            .split(|ch: char| !ch.is_ascii_alphabetic())
++            .find(|s| !s.is_empty())?;
++        match first.to_ascii_lowercase().as_str() {
++            "inspect" | "read" | "explore" | "trace" => Some(Self::Read),
++            "edit" | "implement" | "fix" | "patch" | "update" => Some(Self::Edit),
++            "test" | "verify" | "validate" => Some(Self::Test),
++            "run" if step.to_ascii_lowercase().contains("test") => Some(Self::Test),
++            _ => None,
++        }
++    }
++
++    fn weight(self) -> usize {
++        match self {
++            Self::Read => 1,
++            Self::Edit => 3,
++            Self::Test => 2,
++        }
++    }
++
++    fn label(self) -> &'static str {
++        match self {
++            Self::Read => "Inspection",
++            Self::Edit => "File changes",
++            Self::Test => "Test verification",
++        }
++    }
++}
++
++fn test_command(command: &str) -> bool {
++    // shortcut: only direct commands with an unambiguous exit code, extend with typed test events.
++    if !command
++        .chars()
++        .all(|ch| ch.is_ascii_alphanumeric() || " _-./=:".contains(ch))
++    {
++        return false;
++    }
++    let words: Vec<_> = command.split_whitespace().take(4).collect();
++    matches!(
++        words.as_slice(),
++        ["cargo" | "npm" | "pnpm" | "go", "test", ..]
++            | ["pytest", ..]
++            | ["python" | "python3", "-m", "pytest" | "unittest", ..]
++    )
++}
++
++#[derive(Debug, Serialize)]
++struct Milestone {
++    name: &'static str,
++    weight: usize,
++    state: &'static str,
++}
++
++#[derive(Clone, Debug, Serialize, Deserialize)]
++struct Sample {
++    scope: Vec<Evidence>,
++    model: String,
++    seconds: u64,
++}
++
++#[derive(Debug, Serialize)]
++struct Eta {
++    range_seconds: [u64; 2],
++    median_seconds: u64,
++    confidence: &'static str,
++    observations: usize,
++}
++
++#[derive(Debug, Serialize)]
++struct Snapshot<'a> {
++    task: &'a str,
++    thread: &'a str,
++    status: &'static str,
++    model: &'a str,
++    speed: &'a str,
++    stage: &'a str,
++    elapsed_seconds: u64,
++    tool_duration_ms_sum: u64,
++    approval_wait_seconds: u64,
++    retries: usize,
++    updated_at: i64,
++    percentage: Option<usize>,
++    eta: Option<Eta>,
++    eta_state: &'static str,
++    scope_changed: bool,
++    milestones: Vec<Milestone>,
++}
++
++#[derive(Debug)]
++pub(super) struct Pulse {
++    root: Option<PathBuf>,
++    thread: String,
++    turn: String,
++    started: Instant,
++    last_event: Instant,
++    status: &'static str,
++    model: String,
++    plan: Vec<(String, Option<Evidence>, bool)>,
++    scoped: bool,
++    changed: bool,
++    pending: HashSet<String>,
++    seen: HashSet<String>,
++    evidence: HashMap<Evidence, usize>,
++    failed_tests: HashSet<String>,
++    samples: Vec<Sample>,
++    retry_count: usize,
++    waiting_since: Option<Instant>,
++    waiting: Duration,
++    hold: Option<&'static str>,
++    stopped_at: Option<Instant>,
++    finished_model: Option<String>,
++    observed_ms: u64,
++}
++
++fn root() -> Option<PathBuf> {
++    let base = std::env::var_os("AUTOROUTER_HOME")
++        .filter(|path| !path.is_empty())
++        .map(PathBuf::from)
++        .or_else(|| dirs::home_dir().map(|home| home.join(".local/state/autorouter")))?;
++    Some(base.join("pulse"))
++}
++
++fn load_samples(root: &Path) -> Vec<Sample> {
++    let mut entries = std::fs::read_dir(root.join("history"))
++        .into_iter()
++        .flatten()
++        .flatten()
++        .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "json"))
++        .filter_map(|entry| {
++            let meta = entry.metadata().ok()?;
++            (meta.is_file() && meta.len() <= 32_768)
++                .then_some((meta.modified().ok()?, entry.path()))
++        })
++        .collect::<Vec<_>>();
++    entries.sort_unstable_by(|a, b| b.0.cmp(&a.0));
++    entries
++        .into_iter()
++        .take(32)
++        .flat_map(|(_, path)| {
++            std::fs::read(path)
++                .ok()
++                .and_then(|data| serde_json::from_slice::<Vec<Sample>>(&data).ok())
++                .unwrap_or_default()
++                .into_iter()
++                .rev()
++                .take(32)
++        })
++        .collect()
++}
++
++fn write_json(path: &Path, value: &impl Serialize) -> std::io::Result<()> {
++    let parent = path.parent().ok_or(std::io::ErrorKind::InvalidInput)?;
++    std::fs::create_dir_all(parent)?;
++    let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
++    serde_json::to_writer(temporary.as_file_mut(), value)?;
++    temporary.persist(path)?;
++    Ok(())
++}
++
++impl Pulse {
++    pub(super) fn new(thread: &str, turn: &str, started_at: Option<i64>, model: &str) -> Self {
++        let root = (uuid::Uuid::parse_str(thread).is_ok() && uuid::Uuid::parse_str(turn).is_ok())
++            .then(root)
++            .flatten();
++        let samples = root.as_deref().map(load_samples).unwrap_or_default();
++        let now = Instant::now();
++        let elapsed = started_at.map_or(0, |at| chrono::Utc::now().timestamp().saturating_sub(at));
++        let started = now
++            .checked_sub(Duration::from_secs(elapsed.try_into().unwrap_or_default()))
++            .unwrap_or(now);
++        Self {
++            root,
++            thread: thread.into(),
++            turn: turn.into(),
++            started,
++            last_event: now,
++            status: "Starting",
++            model: model.into(),
++            plan: Vec::new(),
++            scoped: false,
++            changed: false,
++            pending: HashSet::new(),
++            seen: HashSet::new(),
++            evidence: HashMap::new(),
++            failed_tests: HashSet::new(),
++            samples,
++            retry_count: 0,
++            waiting_since: None,
++            waiting: Duration::ZERO,
++            hold: None,
++            stopped_at: None,
++            finished_model: None,
++            observed_ms: 0,
++        }
++    }
++
++    pub(super) fn matches(&self, thread: &str, turn: &str) -> bool {
++        self.thread == thread && self.turn == turn
++    }
++
++    pub(super) fn belongs_to(&self, thread: &str) -> bool {
++        self.thread == thread
++    }
++
++    pub(super) fn hold(&mut self, hold: Option<&'static str>) -> bool {
++        let changed = self.hold != hold;
++        self.hold = hold;
++        changed
++    }
++
++    fn active(&self) -> bool {
++        !matches!(self.status, "Completed" | "Failed" | "Cancelled")
++    }
++
++    pub(super) fn plan(&mut self, update: &UpdatePlanArgs) {
++        if !self.active() {
++            return;
++        }
++        let plan: Vec<_> = update
++            .plan
++            .iter()
++            .take(MAX_STEPS)
++            .map(|item| {
++                (
++                    item.step.chars().take(256).collect(),
++                    Evidence::of_step(&item.step),
++                    matches!(item.status, StepStatus::Completed),
++                )
++            })
++            .collect();
++        let reopened = self
++            .plan
++            .iter()
++            .filter_map(|(name, kind, checked)| {
++                (*checked && !plan.iter().any(|(next, _, done)| next == name && *done))
++                    .then_some(*kind)
++                    .flatten()
++            })
++            .collect::<Vec<_>>();
++        for kind in &reopened {
++            self.evidence.remove(kind);
++        }
++        self.changed |= !reopened.is_empty()
++            || (!self.plan.is_empty()
++                && self.plan.iter().map(|s| &s.0).ne(plan.iter().map(|s| &s.0)));
++        self.scoped = !plan.is_empty() && update.plan.len() <= MAX_STEPS;
++        self.plan = plan;
++        self.last_event = Instant::now();
++        self.status = "Planning";
++    }
++
++    pub(super) fn observe(&mut self, item: &ThreadItemPayload, finished: bool) -> bool {
++        if !self.active() || self.seen.len() >= MAX_RECEIPTS || self.seen.contains(item.id()) {
++            return false;
++        }
++        let (kind, success, label) = match item {
++            ThreadItemPayload::CommandExecution {
++                command,
++                command_actions,
++                status,
++                exit_code,
++                aggregated_output,
++                duration_ms,
++                ..
++            } => {
++                let test = match command_actions.as_slice() {
++                    [CommandAction::Unknown { command: action }] if test_command(action) => {
++                        Some(action)
++                    }
++                    _ if test_command(command) => Some(command),
++                    _ => None,
++                };
++                let kind = if test.is_some() {
++                    Some(Evidence::Test)
++                } else if !command_actions.is_empty()
++                    && command_actions
++                        .iter()
++                        .all(|a| !matches!(a, CommandAction::Unknown { .. }))
++                {
++                    Some(Evidence::Read)
++                } else {
++                    None
++                };
++                let label = match kind {
++                    Some(Evidence::Read) => "Exploring",
++                    Some(Evidence::Test) => "Running tests",
++                    _ => "Running tools",
++                };
++                if finished {
++                    self.observed_ms = self.observed_ms.saturating_add(
++                        duration_ms
++                            .unwrap_or_default()
++                            .try_into()
++                            .unwrap_or_default(),
++                    );
++                }
++                let no_tests = kind == Some(Evidence::Test)
++                    && aggregated_output
++                        .as_deref()
++                        .is_some_and(|out| out.contains("Ran 0 tests"));
++                let success = *status == CommandExecutionStatus::Completed
++                    && *exit_code == Some(0)
++                    && !no_tests;
++                if finished && let Some(test) = test {
++                    let key = test.split_whitespace().collect::<Vec<_>>().join(" ");
++                    if success {
++                        self.failed_tests.remove(&key);
++                    } else {
++                        self.failed_tests.insert(key);
++                    }
++                }
++                (kind, success, label)
++            }
++            ThreadItemPayload::FileChange { status, .. } => (
++                Some(Evidence::Edit),
++                *status == PatchApplyStatus::Completed,
++                "Implementing",
++            ),
++            ThreadItemPayload::McpToolCall { .. }
++            | ThreadItemPayload::DynamicToolCall { .. }
++            | ThreadItemPayload::WebSearch(_)
++            | ThreadItemPayload::CollabAgentToolCall { .. } => (None, false, "Running tools"),
++            ThreadItemPayload::EnteredReviewMode { .. } => {
++                self.status = "Reviewing";
++                self.last_event = Instant::now();
++                return true;
++            }
++            _ => return false,
++        };
++        if finished {
++            self.pending.remove(item.id());
++            self.seen.insert(item.id().to_owned());
++            if let Some(kind) = kind {
++                if success {
++                    *self.evidence.entry(kind).or_default() += 1;
++                }
++                if (kind == Evidence::Test && !success) || (kind == Evidence::Edit && success) {
++                    self.evidence.remove(&Evidence::Test);
++                }
++                if !success {
++                    self.retry_count += 1;
++                }
++            }
++        } else {
++            if self.pending.len() >= MAX_RECEIPTS || !self.pending.insert(item.id().to_owned()) {
++                return false;
++            }
++            self.status = label;
++        }
++        self.last_event = Instant::now();
++        if finished && self.pending.is_empty() {
++            self.status = if kind.is_some() && !success {
++                "Recovering"
++            } else {
++                "Working"
++            };
++        }
++        true
++    }
++
++    pub(super) fn retry(&mut self) {
++        if self.active() {
++            self.retry_count += 1;
++            self.status = "Recovering";
++            self.last_event = Instant::now();
++        }
++    }
++
++    pub(super) fn approval(&mut self, pending: bool) -> bool {
++        let changed = pending != self.waiting_since.is_some();
++        if pending && self.active() {
++            self.waiting_since.get_or_insert_with(Instant::now);
++        } else if let Some(at) = self.waiting_since.take() {
++            self.waiting += at.elapsed();
++        }
++        changed
++    }
++
++    pub(super) fn finish(&mut self, status: TurnStatus, model: &str) {
++        if !self.active() {
++            return;
++        }
++        self.approval(false);
++        self.status = match status {
++            TurnStatus::Completed => "Completed",
++            TurnStatus::Failed => "Failed",
++            TurnStatus::Interrupted => "Cancelled",
++            TurnStatus::InProgress => return,
++        };
++        self.stopped_at = Some(Instant::now());
++        self.finished_model = Some(model.to_owned());
++        self.hold = None;
++        if self.snapshot(model, "standard", None).percentage == Some(100)
++            && self.model == model
++            && self.retry_count == 0
++            && self.waiting.is_zero()
++            && let Some(root) = &self.root
++            && let Some(scope) = self.scope()
++        {
++            let path = root.join("history").join(format!("{}.json", self.thread));
++            let mut samples: Vec<Sample> = std::fs::read(&path)
++                .ok()
++                .and_then(|data| serde_json::from_slice(&data).ok())
++                .unwrap_or_default();
++            if samples.len() >= 32 {
++                samples.drain(..=samples.len() - 32);
++            }
++            samples.push(Sample {
++                scope,
++                model: model.into(),
++                seconds: self.started.elapsed().as_secs(),
++            });
++            if let Err(error) = write_json(&path, &samples) {
++                tracing::debug!(%error, "AutoRouter Pulse timing history unavailable");
++            }
++        }
++    }
++
++    fn scope(&self) -> Option<Vec<Evidence>> {
++        self.scoped
++            .then(|| self.plan.iter().map(|step| step.1).collect())
++            .flatten()
++    }
++
++    fn snapshot<'a>(
++        &'a self,
++        model: &'a str,
++        speed: &'a str,
++        stage: Option<&'a str>,
++    ) -> Snapshot<'a> {
++        let mut receipts = self.evidence.clone();
++        let mut total = 0;
++        let mut done = 0;
++        let milestones = self
++            .plan
++            .iter()
++            .map(|(_, evidence, checked)| {
++                let weight = evidence.map_or(0, Evidence::weight);
++                total += weight;
++                let verified = *checked
++                    && (*evidence != Some(Evidence::Test) || self.failed_tests.is_empty())
++                    && evidence
++                        .and_then(|kind| receipts.get_mut(&kind))
++                        .is_some_and(|count| {
++                            if *count == 0 {
++                                false
++                            } else {
++                                *count -= 1;
++                                true
++                            }
++                        });
++                if verified {
++                    done += weight;
++                }
++                Milestone {
++                    name: evidence.map_or("Unclassified plan step", Evidence::label),
++                    weight,
++                    state: if verified { "completed" } else { "pending" },
++                }
++            })
++            .collect();
++        let percentage = (self.scoped
++            && total > 0
++            && self.plan.iter().all(|step| step.1.is_some())
++            && (done < total || self.status == "Completed"))
++            .then(|| 100 * done / total);
++        let waiting = self.waiting_since.is_some();
++        let elapsed = self
++            .stopped_at
++            .unwrap_or_else(Instant::now)
++            .duration_since(self.started);
++        let stalled = self.active()
++            && !waiting
++            && self.hold.is_none()
++            && self.pending.is_empty()
++            && self.last_event.elapsed() >= Duration::from_secs(180);
++        let scope = self.scope();
++        let eta = if self.active()
++            && !waiting
++            && !stalled
++            && self.failed_tests.is_empty()
++            && self.hold.is_none()
++            && self.model == model
++            && let Some(scope) = scope.as_ref()
++        {
++            let mut durations: Vec<_> = self
++                .samples
++                .iter()
++                .filter(|sample| &sample.scope == scope && sample.model == model)
++                .map(|sample| sample.seconds)
++                .filter(|seconds| *seconds > 0 && *seconds < 86_400)
++                .take(32)
++                .collect();
++            durations.sort_unstable();
++            let n = durations.len();
++            let active_time = elapsed.saturating_sub(self.waiting).as_secs();
++            if n >= 5 && durations[n - 1 - n / 5] > active_time {
++                let low = durations[n / 5].saturating_sub(active_time);
++                let high = durations[n - 1 - n / 5] - active_time;
++                Some(Eta {
++                    range_seconds: [low, high],
++                    median_seconds: durations[n / 2].saturating_sub(active_time),
++                    confidence: if n >= 15 && low * 2 >= high {
++                        "high"
++                    } else if low > 0 && low * 3 >= high {
++                        "medium"
++                    } else {
++                        "low"
++                    },
++                    observations: n,
++                })
++            } else {
++                None
++            }
++        } else {
++            None
++        };
++        let eta_state = if eta.is_some() {
++            "estimated"
++        } else if self.active() && !waiting && !stalled && self.hold.is_none() {
++            "calculating"
++        } else {
++            "unavailable"
++        };
++        Snapshot {
++            task: &self.turn,
++            thread: &self.thread,
++            status: if let Some(label) = self.hold {
++                label
++            } else if waiting {
++                "Waiting for approval"
++            } else if stalled {
++                "Possible stall"
++            } else {
++                self.status
++            },
++            model: self.finished_model.as_deref().unwrap_or(model),
++            speed,
++            stage: stage.unwrap_or(self.status),
++            elapsed_seconds: elapsed.as_secs(),
++            tool_duration_ms_sum: self.observed_ms,
++            approval_wait_seconds: (self.waiting
++                + self
++                    .waiting_since
++                    .map_or(Duration::ZERO, |start| start.elapsed()))
++            .as_secs(),
++            retries: self.retry_count,
++            updated_at: chrono::Utc::now().timestamp(),
++            percentage,
++            eta,
++            eta_state,
++            scope_changed: self.changed,
++            milestones,
++        }
++    }
++
++    pub(super) fn publish(&self, model: &str, speed: &str, stage: Option<&str>) {
++        if let Some(root) = &self.root {
++            let snapshot = self.snapshot(model, speed, stage);
++            let path = root.join("live").join(format!("{}.json", self.thread));
++            if let Err(error) = write_json(&path, &snapshot) {
++                tracing::debug!(%error, "AutoRouter Pulse snapshot unavailable");
++            }
++        }
++    }
++
++    pub(super) fn lines(
++        &self,
++        model: &str,
++        speed: &str,
++        stage: Option<&str>,
++        detail: bool,
++    ) -> String {
++        let snapshot = self.snapshot(model, speed, stage);
++        let model = snapshot.model;
++        let ascii = std::env::var_os("AUTOROUTER_PULSE_ASCII").is_some();
++        let marker = if ascii { "*" } else { "◈" };
++        let progress = snapshot.percentage.map_or_else(
++            || "?%".into(),
++            |p| {
++                let (fill, empty) = if ascii { ("#", "-") } else { ("█", "░") };
++                format!("{p}% {}{}", fill.repeat(p / 10), empty.repeat(10 - p / 10))
++            },
++        );
++        let eta = snapshot.eta.as_ref().map_or_else(
++            || snapshot.eta_state.to_owned(),
++            |estimate| {
++                let [low, high] = estimate.range_seconds;
++                if high < 60 {
++                    format!("{low}-{high}s")
++                } else {
++                    format!("{}-{}m", low / 60, high.div_ceil(60))
++                }
++            },
++        );
++        let scope = if snapshot.scope_changed {
++            " · scope updated"
++        } else {
++            ""
++        };
++        let stage = if snapshot.status == "Working" {
++            match snapshot.stage {
++                "analysis" => "Exploring",
++                "implementation" => "Implementing",
++                "debugging" => "Debugging",
++                "verification" => "Verifying",
++                _ => "Working",
++            }
++        } else {
++            snapshot.status
++        };
++        let width = crossterm::terminal::size().map_or(120, |(w, _)| w);
++        let mut out = if width < 57 {
++            format!("{marker} Pulse {progress} · {stage} · {eta}")
++        } else {
++            format!("{marker} Pulse {progress} · ETA {eta} · {stage} · {model} · {speed}{scope}")
++        };
++        if detail {
++            out = format!(
++                "AutoRouter Pulse\n{out}\nElapsed {}s · ETA confidence {}",
++                snapshot.elapsed_seconds,
++                snapshot
++                    .eta
++                    .as_ref()
++                    .map_or("insufficient data", |e| e.confidence)
++            );
++            for milestone in snapshot.milestones {
++                let mark = if milestone.state == "completed" {
++                    "+"
++                } else {
++                    "o"
++                };
++                out.push_str(&format!("\n  {mark} {}", milestone.name));
++            }
++        }
++        if ascii {
++            out = out.replace('·', "|");
++        }
++        out
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use codex_protocol::plan_tool::PlanItemArg;
++
++    fn step(step: &str, status: StepStatus) -> PlanItemArg {
++        PlanItemArg {
++            step: step.to_owned(),
++            status,
++        }
++    }
++
++    #[test]
++    fn declared_steps_need_observed_evidence_and_terminal_success() {
++        let mut pulse = Pulse::new("fixture", "turn", None, "fixture");
++        assert_eq!(pulse.snapshot("fixture", "standard", None).percentage, None);
++        pulse.plan(&UpdatePlanArgs {
++            explanation: None,
++            plan: vec![
++                step("Inspect repository", StepStatus::Completed),
++                step("Test regression", StepStatus::Completed),
++            ],
++        });
++        assert_eq!(
++            pulse.snapshot("fixture", "standard", None).percentage,
++            Some(0)
++        );
++        pulse.evidence.insert(Evidence::Read, 1);
++        assert_eq!(
++            pulse.snapshot("fixture", "standard", None).percentage,
++            Some(33)
++        );
++        pulse.evidence.insert(Evidence::Test, 1);
++        assert_eq!(pulse.snapshot("fixture", "standard", None).percentage, None);
++        pulse.failed_tests.insert("cargo test".into());
++        assert_eq!(
++            pulse.snapshot("fixture", "standard", None).percentage,
++            Some(33)
++        );
++        pulse.failed_tests.clear();
++        pulse.finish(TurnStatus::Completed, "fixture");
++        assert_eq!(
++            pulse.snapshot("fixture", "standard", None).percentage,
++            Some(100)
++        );
++    }
++
++    #[test]
++    fn matching_history_and_approval_control_eta() {
++        let mut pulse = Pulse::new("fixture", "turn", None, "fixture");
++        pulse.plan(&UpdatePlanArgs {
++            explanation: None,
++            plan: vec![step("Test", StepStatus::Pending)],
++        });
++        assert!(pulse.snapshot("fixture", "standard", None).eta.is_none());
++        pulse.samples = (20..30)
++            .map(|seconds| Sample {
++                scope: vec![Evidence::Test],
++                model: "fixture".into(),
++                seconds,
++            })
++            .collect();
++        assert_eq!(
++            pulse
++                .snapshot("fixture", "standard", None)
++                .eta
++                .unwrap()
++                .range_seconds,
++            [22, 27]
++        );
++        assert!(
++            pulse
++                .snapshot("other model", "standard", None)
++                .eta
++                .is_none()
++        );
++        assert!(pulse.approval(true));
++        assert_eq!(
++            pulse.snapshot("fixture", "standard", None).status,
++            "Waiting for approval"
++        );
++        assert!(pulse.snapshot("fixture", "standard", None).eta.is_none());
++        assert!(pulse.approval(false));
++        assert!(pulse.hold(Some("Blocked")));
++        assert!(pulse.snapshot("fixture", "standard", None).eta.is_none());
++    }
++
++    #[test]
++    fn a_reopened_step_invalidates_its_receipt() {
++        let mut pulse = Pulse::new("fixture", "turn", None, "fixture");
++        pulse.plan(&UpdatePlanArgs {
++            explanation: None,
++            plan: vec![step("Test", StepStatus::Completed)],
++        });
++        pulse.evidence.insert(Evidence::Test, 1);
++        pulse.plan(&UpdatePlanArgs {
++            explanation: None,
++            plan: vec![step("Test", StepStatus::Pending)],
++        });
++        pulse.plan(&UpdatePlanArgs {
++            explanation: None,
++            plan: vec![step("Test", StepStatus::Completed)],
++        });
++        pulse.finish(TurnStatus::Completed, "fixture");
++        let snapshot = pulse.snapshot("fixture", "standard", None);
++        assert!(snapshot.scope_changed);
++        assert_eq!(snapshot.percentage, Some(0));
++        assert!(test_command("cargo test --locked"));
++        assert!(!test_command("cargo test || true"));
++    }
++}
 diff --git a/codex-rs/tui/src/chatwidget/constructor.rs b/codex-rs/tui/src/chatwidget/constructor.rs
-index 1ae43235f0..d24134feb1 100644
+index 1ae43235f0..ba3a1a2c8f 100644
 --- a/codex-rs/tui/src/chatwidget/constructor.rs
 +++ b/codex-rs/tui/src/chatwidget/constructor.rs
-@@ -283,6 +283,8 @@ impl ChatWidget {
+@@ -283,6 +283,10 @@ impl ChatWidget {
              terminal_title_animation_origin: Instant::now(),
              terminal_title_next_refresh: None,
              status_line_project_root_name_cache: None,
++            autorouter_stage: None,
++            autorouter_pulse: None,
 +            autorouter_status: std::env::var_os("AUTOROUTER_ENABLED")
-+                .map(|_| "AutoRouter ON | Awaiting task | Memory: MCP".to_string()),
++                .map(|_| "AutoRouter Pulse · Awaiting task".to_string()),
              status_line_branch: None,
              status_line_branch_cwd: None,
              status_line_branch_pending: false,
+diff --git a/codex-rs/tui/src/chatwidget/protocol.rs b/codex-rs/tui/src/chatwidget/protocol.rs
+index 3f1ea5a7c3..883b441b26 100644
+--- a/codex-rs/tui/src/chatwidget/protocol.rs
++++ b/codex-rs/tui/src/chatwidget/protocol.rs
+@@ -78,6 +78,20 @@ impl ChatWidget {
+                 }
+             }
+             ServerNotification::ThreadGoalUpdated(notification) => {
++                use codex_app_server_protocol::ThreadGoalStatus;
++                if replay_kind.is_none()
++                    && let Some(pulse) = &mut self.autorouter_pulse
++                    && pulse.belongs_to(&notification.thread_id)
++                    && pulse.hold(match notification.goal.status {
++                        ThreadGoalStatus::Paused => Some("Paused"),
++                        ThreadGoalStatus::Blocked
++                        | ThreadGoalStatus::UsageLimited
++                        | ThreadGoalStatus::BudgetLimited => Some("Blocked"),
++                        _ => None,
++                    })
++                {
++                    self.refresh_autorouter_pulse();
++                }
+                 self.on_thread_goal_updated(notification.goal, notification.turn_id);
+             }
+             ServerNotification::ThreadGoalCleared(notification) => {
+@@ -107,6 +121,22 @@ impl ChatWidget {
+                         MisalignmentTurnSource::ServerNotification,
+                     );
+                 }
++                if replay_kind.is_none()
++                    && self.autorouter_status.is_some()
++                    && std::env::var_os("AUTOROUTER_PULSE_OFF").is_none()
++                    && !self.autorouter_pulse.as_ref().is_some_and(|pulse| {
++                        pulse.matches(&notification.thread_id, &notification.turn.id)
++                    })
++                {
++                    self.autorouter_stage = None;
++                    self.autorouter_pulse = Some(autorouter_pulse::Pulse::new(
++                        &notification.thread_id,
++                        &notification.turn.id,
++                        notification.turn.started_at,
++                        self.current_model(),
++                    ));
++                    self.refresh_autorouter_pulse();
++                }
+                 self.turn_lifecycle.last_turn_id = Some(notification.turn.id);
+                 self.last_non_retry_error = None;
+                 if !matches!(replay_kind, Some(ReplayKind::ResumeInitialMessages)) {
+@@ -123,13 +153,38 @@ impl ChatWidget {
+                 }
+             }
+             ServerNotification::TurnCompleted(notification) => {
++                if replay_kind.is_none()
++                    && self.autorouter_pulse.as_ref().is_some_and(|pulse| {
++                        pulse.matches(&notification.thread_id, &notification.turn.id)
++                    })
++                {
++                    let model = self.current_model().to_owned();
++                    if let Some(pulse) = &mut self.autorouter_pulse {
++                        pulse.finish(notification.turn.status.clone(), &model);
++                    }
++                    self.refresh_autorouter_pulse();
++                }
+                 self.restore_realtime_transcripts_before_turn(&notification.turn.id);
+                 self.handle_turn_completed_notification(notification, replay_kind);
+             }
+             ServerNotification::ItemStarted(notification) => {
++                if replay_kind.is_none()
++                    && let Some(pulse) = &mut self.autorouter_pulse
++                    && pulse.matches(&notification.thread_id, &notification.turn_id)
++                    && pulse.observe(&notification.item.payload, false)
++                {
++                    self.refresh_autorouter_pulse();
++                }
+                 self.handle_item_started_notification(notification, replay_kind);
+             }
+             ServerNotification::ItemCompleted(notification) => {
++                if replay_kind.is_none()
++                    && let Some(pulse) = &mut self.autorouter_pulse
++                    && pulse.matches(&notification.thread_id, &notification.turn_id)
++                    && pulse.observe(&notification.item.payload, true)
++                {
++                    self.refresh_autorouter_pulse();
++                }
+                 self.handle_item_completed_notification(notification, replay_kind);
+             }
+             ServerNotification::AgentMessageDelta(notification) => {
+@@ -197,7 +252,7 @@ impl ChatWidget {
+                 self.on_turn_diff(notification.diff)
+             }
+             ServerNotification::TurnPlanUpdated(notification) => {
+-                self.on_plan_update(UpdatePlanArgs {
++                let update = UpdatePlanArgs {
+                     explanation: notification.explanation,
+                     plan: notification
+                         .plan
+@@ -211,7 +266,15 @@ impl ChatWidget {
+                             },
+                         })
+                         .collect(),
+-                })
++                };
++                if replay_kind.is_none()
++                    && let Some(pulse) = &mut self.autorouter_pulse
++                    && pulse.matches(&notification.thread_id, &notification.turn_id)
++                {
++                    pulse.plan(&update);
++                    self.refresh_autorouter_pulse();
++                }
++                self.on_plan_update(update);
+             }
+             ServerNotification::HookStarted(notification) => {
+                 self.on_hook_started(notification.run);
+@@ -222,6 +285,10 @@ impl ChatWidget {
+             ServerNotification::Error(notification) => {
+                 if notification.will_retry {
+                     if !from_replay {
++                        if let Some(pulse) = &mut self.autorouter_pulse {
++                            pulse.retry();
++                            self.refresh_autorouter_pulse();
++                        }
+                         let error = notification.error;
+                         let message =
+                             if let Some(AppServerCodexErrorInfo::ResponseStreamDisconnected {
+@@ -389,12 +456,23 @@ impl ChatWidget {
+                     self.on_realtime_conversation_closed(notification.reason);
+                 }
+             }
++            ServerNotification::ThreadStatusChanged(notification) => {
++                use codex_app_server_protocol::{ThreadActiveFlag, ThreadStatus};
++                if replay_kind.is_none()
++                    && let Some(pulse) = &mut self.autorouter_pulse
++                    && pulse.belongs_to(&notification.thread_id)
++                    && pulse.approval(matches!(&notification.status,
++                        ThreadStatus::Active { active_flags }
++                            if active_flags.contains(&ThreadActiveFlag::WaitingOnApproval)))
++                {
++                    self.refresh_autorouter_pulse();
++                }
++            }
+             ServerNotification::ServerRequestResolved(_)
+             | ServerNotification::AccountUpdated(_)
+             | ServerNotification::GatewayOAuthChanged(_)
+             | ServerNotification::AccountRateLimitsUpdated(_)
+             | ServerNotification::ThreadStarted(_)
+-            | ServerNotification::ThreadStatusChanged(_)
+             | ServerNotification::ThreadReadStateChanged(_)
+             | ServerNotification::ThreadSectionChanged(_)
+             | ServerNotification::ThreadReverted(_)
+diff --git a/codex-rs/tui/src/chatwidget/slash_dispatch.rs b/codex-rs/tui/src/chatwidget/slash_dispatch.rs
+index d28b12f6e3..178b53e689 100644
+--- a/codex-rs/tui/src/chatwidget/slash_dispatch.rs
++++ b/codex-rs/tui/src/chatwidget/slash_dispatch.rs
+@@ -540,6 +540,14 @@ impl ChatWidget {
+             SlashCommand::Daemon => self.app_event_tx.send(AppEvent::OpenDaemonMenu),
+             SlashCommand::Warnings => self.app_event_tx.send(AppEvent::OpenWarnings),
+             SlashCommand::Status => {
++                if let Some(pulse) = self.autorouter_pulse_text(true) {
++                    self.add_plain_history_lines(
++                        pulse
++                            .lines()
++                            .map(|line| ratatui::text::Line::from(line.to_owned()))
++                            .collect(),
++                    );
++                }
+                 if self.should_prefetch_rate_limits() {
+                     let request_id = self.next_status_refresh_request_id;
+                     self.next_status_refresh_request_id =
 diff --git a/codex-rs/tui/src/chatwidget/status_surfaces.rs b/codex-rs/tui/src/chatwidget/status_surfaces.rs
-index c7109c6e3d..a4e11eebf6 100644
+index c7109c6e3d..0b071d3135 100644
 --- a/codex-rs/tui/src/chatwidget/status_surfaces.rs
 +++ b/codex-rs/tui/src/chatwidget/status_surfaces.rs
-@@ -202,6 +202,11 @@ impl ChatWidget {
+@@ -202,6 +202,16 @@ impl ChatWidget {
      }
  
      fn refresh_status_line_from_selections(&mut self, selections: &StatusSurfaceSelections) {
-+        if let Some(status) = &self.autorouter_status {
++        if std::env::var_os("AUTOROUTER_PULSE_OFF").is_none()
++            && let Some(status) = &self.autorouter_status
++        {
 +            self.bottom_pane.set_status_line_enabled(true);
-+            self.set_status_line(Some(ratatui::text::Line::from(status.clone()).into()));
++            let label = self
++                .autorouter_pulse_text(false)
++                .unwrap_or_else(|| status.clone());
++            self.set_status_line(Some(ratatui::text::Line::from(label).into()));
 +            return;
 +        }
          let enabled = !selections.status_line_items.is_empty();
          self.bottom_pane.set_status_line_enabled(enabled);
          if !enabled {
+@@ -1293,3 +1303,35 @@ where
+     }
+     (items, invalid)
+ }
++
++impl ChatWidget {
++    fn autorouter_speed(&self) -> &str {
++        match self.current_service_tier() {
++            None | Some("default") => "standard",
++            Some("priority") => "fast",
++            Some(speed) => speed,
++        }
++    }
++
++    pub(super) fn autorouter_pulse_text(&self, detail: bool) -> Option<String> {
++        let pulse = self.autorouter_pulse.as_ref()?;
++        let fits = !detail || crossterm::terminal::size().is_ok_and(|(w, h)| w >= 60 && h >= 18);
++        Some(pulse.lines(
++            self.current_model(),
++            self.autorouter_speed(),
++            self.autorouter_stage.as_deref(),
++            detail && fits,
++        ))
++    }
++
++    pub(super) fn refresh_autorouter_pulse(&mut self) {
++        if let Some(pulse) = &self.autorouter_pulse {
++            pulse.publish(
++                self.current_model(),
++                self.autorouter_speed(),
++                self.autorouter_stage.as_deref(),
++            );
++        }
++        self.refresh_status_line();
++    }
++}
 diff --git a/codex-rs/tui/src/chatwidget/tests/status_and_layout.rs b/codex-rs/tui/src/chatwidget/tests/status_and_layout.rs
 index 3491d386b4..b3e24d3fd0 100644
 --- a/codex-rs/tui/src/chatwidget/tests/status_and_layout.rs
@@ -3995,10 +5255,18 @@ index 3491d386b4..b3e24d3fd0 100644
 +    assert_eq!(status_line_text(&chat), chat.autorouter_status);
 +}
 diff --git a/codex-rs/tui/src/chatwidget/turn_runtime.rs b/codex-rs/tui/src/chatwidget/turn_runtime.rs
-index d1acdfcc5d..8fa21b2b48 100644
+index d1acdfcc5d..2ab30674be 100644
 --- a/codex-rs/tui/src/chatwidget/turn_runtime.rs
 +++ b/codex-rs/tui/src/chatwidget/turn_runtime.rs
-@@ -591,6 +591,12 @@ impl ChatWidget {
+@@ -94,6 +94,7 @@ impl ChatWidget {
+         self.reset_safety_buffering_for_turn_start();
+         self.turn_lifecycle.start(Instant::now());
+         self.transcript.reset_turn_flags();
++        self.transcript.last_plan_progress = None;
+         self.adaptive_chunking.reset();
+         if self.plan_stream_controller.take().is_some() {
+             self.request_pending_usage_output_insertion_after_stream_shutdown();
+@@ -591,6 +592,12 @@ impl ChatWidget {
  
      pub(super) fn on_warning(&mut self, message: impl Into<String>) {
          let message = message.into();
@@ -4011,7 +5279,7 @@ index d1acdfcc5d..8fa21b2b48 100644
          if !self.warning_display_state.should_display(&message) {
              return;
          }
-@@ -598,6 +604,30 @@ impl ChatWidget {
+@@ -598,6 +605,31 @@ impl ChatWidget {
          self.request_redraw();
      }
  
@@ -4019,6 +5287,7 @@ index d1acdfcc5d..8fa21b2b48 100644
 +        let status = if let Ok(value) = serde_json::from_str::<serde_json::Value>(payload)
 +            && let (Some(model), Some(status)) = (value["model"].as_str(), value["status"].as_str())
 +        {
++            self.autorouter_stage = value["stage"].as_str().map(str::to_owned);
 +            self.set_model(model);
 +            if let Ok(effort) =
 +                serde_json::from_value::<Option<ReasoningEffortConfig>>(value["effort"].clone())
@@ -4035,7 +5304,7 @@ index d1acdfcc5d..8fa21b2b48 100644
 +            payload.to_string()
 +        };
 +        self.autorouter_status = Some(status);
-+        self.refresh_status_line();
++        self.refresh_autorouter_pulse();
 +        self.request_redraw();
 +    }
 +
@@ -4089,74 +5358,3 @@ index 42cf227746..d563af8877 100644
      #[test]
      fn fragmented_terminal_response_cannot_grant_startup_hook_trust() {
          let (tx_raw, _rx) = unbounded_channel::<AppEvent>();
-diff --git a/codex-rs/core/src/tools/code_mode/artifact.rs b/codex-rs/core/src/tools/code_mode/artifact.rs
-new file mode 100644
-index 0000000000..a38a5a311b
---- /dev/null
-+++ b/codex-rs/core/src/tools/code_mode/artifact.rs
-@@ -0,0 +1,65 @@
-+//! Private tool journal. An unfinished entry is evidence, never a replay instruction.
-+use std::io;
-+use std::io::Write;
-+use std::path::Path;
-+use std::path::PathBuf;
-+
-+use serde_json::Value;
-+
-+pub(crate) fn directory(
-+    home: &Path,
-+    thread: codex_protocol::ThreadId,
-+    id: &str,
-+) -> Option<PathBuf> {
-+    let id = id.strip_prefix("exec-")?;
-+    let uuid = uuid::Uuid::parse_str(id).ok()?;
-+    Some(
-+        home.join("autorouter")
-+            .join("tool-artifacts")
-+            .join(thread.to_string())
-+            .join(uuid.to_string()),
-+    )
-+}
-+
-+pub(super) fn begin(path: &Path, record: &Value) -> io::Result<()> {
-+    let mut builder = std::fs::DirBuilder::new();
-+    builder.recursive(true);
-+    #[cfg(unix)]
-+    {
-+        use std::os::unix::fs::DirBuilderExt;
-+        builder.mode(0o700);
-+    }
-+    builder.create(path.parent().ok_or(io::ErrorKind::InvalidInput)?)?;
-+    builder.recursive(false);
-+    builder.create(path)?;
-+    persist(path, "started.json", record)
-+}
-+
-+pub(super) fn persist(path: &Path, name: &str, record: &Value) -> io::Result<()> {
-+    let mut file = tempfile::NamedTempFile::new_in(path)?;
-+    serde_json::to_writer(file.as_file_mut(), record)?;
-+    file.write_all(b"\n")?;
-+    file.as_file().sync_all()?;
-+    file.persist_noclobber(path.join(name))
-+        .map_err(|error| error.error)?;
-+    #[cfg(unix)]
-+    std::fs::File::open(path)?.sync_all()?;
-+    Ok(())
-+}
-+
-+#[cfg(test)]
-+#[test]
-+fn interrupted_records_survive_without_claiming_completion() {
-+    let home = tempfile::tempdir().unwrap();
-+    let path = home.path().join("thread/call");
-+    begin(&path, &serde_json::json!({"tool": "exec_command"})).unwrap();
-+    assert!(path.join("started.json").is_file());
-+    assert!(!path.join("result.json").exists());
-+    assert!(begin(&path, &serde_json::json!({})).is_err());
-+    persist(&path, "result.json", &serde_json::json!({"exit_code": 7})).unwrap();
-+    assert_eq!(
-+        serde_json::from_slice::<Value>(&std::fs::read(path.join("result.json")).unwrap()).unwrap()
-+            ["exit_code"],
-+        7
-+    );
-+}

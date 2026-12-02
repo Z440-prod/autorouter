@@ -2,29 +2,8 @@ import fcntl, json, subprocess, time, uuid
 from .state import TaskStore
 from pathlib import Path
 from .rpc import RPC
-from .routing import TIERS, DECISION, RESULT, family_version
+from .routing import TIERS, DECISION, RESULT, family_version, validate
 from .routing import CLASSIFIER
-
-
-def validate(value, spec):
-    if spec.get("type") == "object":
-        if not isinstance(value, dict) or set(value) != set(spec["required"]):
-            raise ValueError("Invalid structured object keys")
-        for k, s in spec["properties"].items():
-            validate(value[k], s)
-    elif spec.get("type") == "boolean":
-        if type(value) is not bool:
-            raise ValueError("Expected boolean")
-    elif spec.get("type") == "array":
-        if not isinstance(value, list):
-            raise ValueError("Expected array")
-        for x in value:
-            validate(x, spec["items"])
-    elif not isinstance(value, str):
-        raise ValueError("Expected string")
-    if "enum" in spec and value not in spec["enum"]:
-        raise ValueError("Invalid enum")
-    return value
 
 
 def eligible(models, alias, tier, visual=False, alternatives=None):
@@ -136,6 +115,24 @@ class Store(TaskStore):
         ]
 
 
+def active_task_state(task):
+    checkpoints = task.get("checkpoints", [])
+    latest = checkpoints[-1] if checkpoints else {}
+    def union(field):
+        return list(dict.fromkeys(item for cp in checkpoints for item in cp.get(field, [])))
+    return {
+        "status": task["status"],
+        "stage": latest.get("next_stage"),
+        "latest_summary": latest.get("summary"),
+        "pending_operations": latest.get("pending_operations", []),
+        "completed_operations": union("completed_operations"),
+        "verified_findings": union("verified_findings"),
+        "changed_files": union("changed_files"),
+        "pending_approval": task.get("pending_approval"),
+        "checkpoint_history": {"task": task["id"], "entries": len(checkpoints)},
+    }
+
+
 def git_state(cwd):
     try:
         return subprocess.check_output(
@@ -215,8 +212,18 @@ class Engine:
                 else:
                     s["recovery_required"] = True
 
+            evidence_revision = 0
             def event(m):
+                nonlocal evidence_revision
                 method = m.get("method", "")
+                item = m.get("params", {}).get("item", {})
+                if method in {"approval/pending", "error", "turn/plan/updated"} or (
+                    method == "item/completed" and item.get("type") in {
+                        "commandExecution", "fileChange", "mcpToolCall", "dynamicToolCall",
+                        "collabAgentToolCall",
+                    }
+                ):
+                    evidence_revision += 1
                 if method == "approval/pending":
                     s["pending_approval"] = m.get("params", {})
                 elif method == "approval/resolved":
@@ -286,50 +293,74 @@ class Engine:
                         },
                     )["thread"]["id"]
                 self.store.save(s, "thread_ready", {})
+                cached_route = None
                 for n in range(max_stages):
                     if len(s["history"]) >= self.config.get("max_handoffs", 16):
                         raise RuntimeError("Handoff budget reached; inspect task")
-                    self.memory.reindex()
+                    self.memory.ensure_current()
                     mem = self.memory.search(s["request"])
                     handoff = {
                         "original_request": s["request"],
-                        "checkpoints": s["checkpoints"],
+                        "active_task_state": active_task_state(s),
                         "git": git_state(s["cwd"]),
                         "memory": mem,
                         "available_models": [x["id"] for x in models],
                         "capabilities": self.config.get("capabilities", []),
                         "previous_failures": s["failures"],
                         "image_paths": s.get("images", []),
-                        "historical_model_outcomes": self.store.model_history(),
+                        "permissions": {"sandbox": "workspace-write", "approval": "on-request"},
                         "configured_pricing": self.config.get("model_pricing", {}),
                         "pricing_note": "Absent prices mean unknown, not free. Subscription use is not API dollar billing.",
                         "recovery_required": s.get("recovery_required", False),
                         "recovery_instruction": "If recovery_required, inspect current files and results before any action. Never replay operations merely because a checkpoint is missing.",
                     }
-                    start = time.perf_counter()
-                    luna, le, _ = eligible(
-                        models,
-                        "luna",
-                        "Low",
-                        alternatives=self.config.get("alternatives"),
+                    # A journal counter alone does not change the work. Keep every other
+                    # classifier input in the key, including summaries, plans, and failures.
+                    equivalent = dict(handoff["active_task_state"])
+                    equivalent.pop("checkpoint_history")
+                    key = (
+                        evidence_revision, s["pin"], s["tier"],
+                        json.dumps({**handoff, "active_task_state": equivalent}, sort_keys=True),
                     )
-                    decision = validate(
-                        json.loads(
-                            r.turn(
-                                classifier,
-                                luna,
-                                le,
-                                json.dumps(handoff),
-                                DECISION,
-                                disabled_plugins=[
-                                    "rea@rea",
-                                    "ponytail@ponytail",
-                                    "obsidian@obsidian-skills",
+                    outcomes = self.store.model_history()
+                    reused = False
+                    if cached_route:
+                        prior_key, until, registry, prior_decision = cached_route
+                        if (key == prior_key and time.monotonic() < until
+                                and prior_decision["stage"] == equivalent["stage"]):
+                            refreshed = r.models()
+                            reused = refreshed == registry
+                            models = refreshed
+                            handoff["available_models"] = [x["id"] for x in models]
+                    if reused:
+                        decision = prior_decision
+                        classification_ms = 0
+                        # One reuse at most before a fresh assessment of unchanged work.
+                        cached_route = None
+                    else:
+                        start = time.perf_counter()
+                        luna, le, _ = eligible(
+                            models, "luna", "Low",
+                            alternatives=self.config.get("alternatives"),
+                        )
+                        decision = validate(
+                            json.loads(r.turn(
+                                classifier, luna, le, json.dumps({
+                                    **handoff, "historical_model_outcomes": outcomes
+                                }), DECISION, disabled_plugins=[
+                                    "rea@rea", "ponytail@ponytail", "obsidian@obsidian-skills",
                                 ],
-                            )
-                        ),
-                        DECISION,
-                    )
+                            )), DECISION,
+                        )
+                        classification_ms = round((time.perf_counter() - start) * 1000, 2)
+                        if (decision["complexity"] == "low" and decision["estimated_risk"] == "low"
+                                and not decision["requires_external_tools"]
+                                and not decision["requires_reverse_engineering"]
+                                and not s.get("recovery_required")):
+                            cached_route = key, time.monotonic() + 45, models, decision
+                        else:
+                            cached_route = None
+                    handoff["historical_model_outcomes"] = outcomes
                     if (
                         decision["requires_reverse_engineering"]
                         and "capabilities" in self.config
@@ -378,9 +409,9 @@ class Engine:
                         "tier": rt,
                         "adjusted": adjusted,
                         "decision": decision,
-                        "classification_ms": round(
-                            (time.perf_counter() - start) * 1000, 2
-                        ),
+                        "started_at": time.time(),
+                        "classification_ms": classification_ms,
+                        "classification_reused": reused,
                     }
 
                     if s["failures"].get(model, 0) >= 2:
@@ -408,6 +439,7 @@ class Engine:
                         handoff["tool_policy"] = (
                             "Prefer an existing reliable installed CLI. Inspect CLI-Hub search/info only if a capability is missing. Review provenance, dependencies and permissions before any harness installation. Do not generate a wrapper for trivial shell operations."
                         )
+                    execution_started = time.perf_counter()
                     try:
                         result = validate(
                             json.loads(
@@ -447,6 +479,7 @@ class Engine:
                         set(s.get("changed_files", []) + result["changed_files"])
                     )
                     s["pending_operations"] = result["pending_operations"]
+                    route["execution_ms"] = round((time.perf_counter() - execution_started) * 1000, 2)
                     s["checkpoints"].append(result)
                     s["status"] = result["status"]
                     s["git_after"] = git_state(s["cwd"])

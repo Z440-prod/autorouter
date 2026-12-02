@@ -1,0 +1,44 @@
+# 120x40 · provider panels side by side
+# terminal 120x40 · coloured cells 872 · distinct colours 6
+┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│┌ Agents · ←/→ or 1 2 3 focus · 0 all · Esc closes ────────────────────────────────────────────────────────────────────┐│
+││○ OpenAI Codex                        │◌ Anthropic Claude Code                │○ Local Qwen                           ││
+││───────────────────────────────────── │────────────────────────────────────── │─────────────────────────────────────  ││
+││status     signed out                 │status     native session              │status     offline — worker not        ││
+││model      unknown                    │model      unknown                     │           running                     ││
+││effort     unknown                    │effort     unknown                     │model      unknown                     ││
+││task       none                       │task       none                        │effort     unknown                     ││
+││state      idle                       │state      idle                        │task       none                        ││
+││allowance  not reported               │allowance  not observable (use /status │state      idle                        ││
+││tokens     no calls yet               │           in Claude Code)             │allowance  none (local)                ││
+││elapsed    –                          │tokens     no calls yet                │tokens     no calls yet                ││
+││rate limit unknown                    │elapsed    –                           │elapsed    –                           ││
+││via        Codex App Server (official │rate limit unknown                     │via        llama.cpp loopback /v1      ││
+││           client, ChatGPT login)     │via        Native Claude Code session  │           (managed optional worker)   ││
+││                                      │           via MCP + skills; API only  │config     threads auto · ctx 8192 ·   ││
+││Run `codex login` in another          │           with explicit paid opt-in   │           idle stop 600s              ││
+││terminal, then /providers → re-check. │                                       │                                       ││
+││                                      │Native only: /handoff NODE, then       │Offline. /local start launches the     ││
+││activity                              │/fusion-task in your Claude session.   │configured worker.                     ││
+││                                      │                                       │                                       ││
+││                                      │activity                               │activity                               ││
+││                                      │                                       │                                       ││
+││                                      │                                       │                                       ││
+││                                      │                                       │                                       ││
+││                                      │                                       │                                       ││
+││                                      │                                       │                                       ││
+││                                      │                                       │                                       ││
+││                                      │                                       │                                       ││
+││                                      │                                       │                                       ││
+││                                      │                                       │                                       ││
+││                                      │                                       │                                       ││
+││                                      │                                       │                                       ││
+││                                      │                                       │                                       ││
+││                                      │                                       │                                       ││
+││                                      │                                       │                                       ││
+││                                      │                                       │                                       ││
+││                                      │                                       │                                       ││
+││                                      │                                       │                                       ││
+││                                      │                                       │                                       ││
+│└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘│
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘

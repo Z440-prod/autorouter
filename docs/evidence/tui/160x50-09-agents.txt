@@ -1,0 +1,54 @@
+# 160x50 · provider panels side by side
+# terminal 160x50 · coloured cells 1032 · distinct colours 6
+┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│┌ Agents · ←/→ or 1 2 3 focus · 0 all · Esc closes ────────────────────────────────────────────────────────────────────────────────────────────────────────────┐│
+││○ OpenAI Codex                                      │◌ Anthropic Claude Code                            │○ Local Qwen                                         ││
+││─────────────────────────────────────────────────── │────────────────────────────────────────────────── │───────────────────────────────────────────────────  ││
+││status     signed out                               │status     native session                          │status     offline — worker not running              ││
+││model      unknown                                  │model      unknown                                 │model      unknown                                   ││
+││effort     unknown                                  │effort     unknown                                 │effort     unknown                                   ││
+││task       none                                     │task       none                                    │task       none                                      ││
+││state      idle                                     │state      idle                                    │state      idle                                      ││
+││allowance  not reported                             │allowance  not observable (use /status in Claude   │allowance  none (local)                              ││
+││tokens     no calls yet                             │           Code)                                   │tokens     no calls yet                              ││
+││elapsed    –                                        │tokens     no calls yet                            │elapsed    –                                         ││
+││rate limit unknown                                  │elapsed    –                                       │via        llama.cpp loopback /v1 (managed optional  ││
+││via        Codex App Server (official client,       │rate limit unknown                                 │           worker)                                   ││
+││           ChatGPT login)                           │via        Native Claude Code session via MCP +    │config     threads auto · ctx 8192 · idle stop 600s  ││
+││                                                    │           skills; API only with explicit paid     │                                                     ││
+││Run `codex login` in another terminal, then         │           opt-in                                  │Offline. /local start launches the configured        ││
+││/providers → re-check.                              │                                                   │worker.                                              ││
+││                                                    │Native only: /handoff NODE, then /fusion-task in   │                                                     ││
+││activity                                            │your Claude session.                               │activity                                             ││
+││                                                    │                                                   │                                                     ││
+││                                                    │activity                                           │                                                     ││
+││                                                    │                                                   │                                                     ││
+││                                                    │                                                   │                                                     ││
+││                                                    │                                                   │                                                     ││
+││                                                    │                                                   │                                                     ││
+││                                                    │                                                   │                                                     ││
+││                                                    │                                                   │                                                     ││
+││                                                    │                                                   │                                                     ││
+││                                                    │                                                   │                                                     ││
+││                                                    │                                                   │                                                     ││
+││                                                    │                                                   │                                                     ││
+││                                                    │                                                   │                                                     ││
+││                                                    │                                                   │                                                     ││
+││                                                    │                                                   │                                                     ││
+││                                                    │                                                   │                                                     ││
+││                                                    │                                                   │                                                     ││
+││                                                    │                                                   │                                                     ││
+││                                                    │                                                   │                                                     ││
+││                                                    │                                                   │                                                     ││
+││                                                    │                                                   │                                                     ││
+││                                                    │                                                   │                                                     ││
+││                                                    │                                                   │                                                     ││
+││                                                    │                                                   │                                                     ││
+││                                                    │                                                   │                                                     ││
+││                                                    │                                                   │                                                     ││
+││                                                    │                                                   │                                                     ││
+││                                                    │                                                   │                                                     ││
+││                                                    │                                                   │                                                     ││
+││                                                    │                                                   │                                                     ││
+│└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘│
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘

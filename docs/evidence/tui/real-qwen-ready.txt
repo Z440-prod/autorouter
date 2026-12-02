@@ -1,0 +1,44 @@
+# real: Qwen worker ready (managed llama.cpp, CPU)
+# terminal 130x40 · coloured cells 1123 · distinct colours 6
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  autorouter-4.1@fusion/multi-provider           ✕ Codex rate-limited  ◌ Claude native session  ● Qwen ready  │
+│                                                                                        │ Providers  ──────────────────────────── │
+│  ◆ AutoRouter Fusion  4.1.0                                                            │ ✕ OpenAI Codex  rate-limited            │
+│  One engineering environment for Codex, Claude Code and local Qwen.                    │   gpt-6.2-sol · low (default)           │
+│  Describe an objective; Fusion routes, delegates and verifies it independently.        │   none · idle                           │
+│                                                                                        │   no calls yet                          │
+│  ✕ OpenAI Codex          rate-limited    gpt-6.2-sol · 100% of 5h used · 16% of 16…    │   limit 100% of 5h used · 16% of 168h u…│
+│      Continue with Qwen or hand a subtask to Claude (/handoff); resumes when the win…  │ ◌ Anthropic Claude Code  native session │
+│  ◌ Anthropic Claude Code native session  via MCP · usage not observable                │   model not reported                    │
+│      Native only: /handoff NODE, then /fusion-task in your Claude session.             │   none · idle                           │
+│  ● Local Qwen            ready           Qwen3.5-2B-Q8_0 · loopback ready              │   no calls yet                          │
+│                                                                                        │   limit not observable (use /status in …│
+│  Enter     send objective                                                              │ ● Local Qwen  ready                     │
+│  Alt+Enter new line (paste keeps everything)                                           │   Qwen3.5-2B-Q8_0 · unknown             │
+│  /         commands                                                                    │   none · idle                           │
+│  Shift+Tab cycle mode: eco · auto · turbo · deep · manual                              │   no calls yet                          │
+│  Ctrl+P    command palette                                                             │   limit none (local)                    │
+│  Ctrl+A    provider panels side by side                                                │                                         │
+│  F1        all shortcuts                                                               │ Task graph  ─────────────────────────── │
+│                                                                                        │ no task yet                             │
+│                                                                                        │                                         │
+│                                                                                        │ Activity  ───────────────────────────── │
+│                                                                                        │ no activity yet                         │
+│                                                                                        │                                         │
+│                                                                                        │                                         │
+│                                                                                        │                                         │
+│                                                                                        │                                         │
+│                                                                                        │                                         │
+│                                                                                        │                                         │
+│                                                                                        │                                         │
+│                                                                                        │                                         │
+│                                                                                        │                                         │
+│                                                                                        │                                         │
+│                                                                                        │                                         │
+│                                                                                        │                                         │
+│                                                                                        │                                         │
+│                                                                                        │                                         │
+│── mode AUTO · lead auto ─────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│›                                                                                                                                 │
+│ local start…                                                                                                                     │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘

@@ -1,0 +1,28 @@
+# 80x24 · help scrolled to the end
+# terminal 80x24 · coloured cells 524 · distinct colours 4
+┌────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                      ○ Codex  ◌ Claude  ○ Qwen  │
+│ ┌ Shortcuts and commands · ↑/↓ PgUp/PgDn scroll · Esc closes ────────────────┐ │
+│ │ /agents                                   Provider panels side by side     │ │
+│ │ /tasks                                    Expanded task graph and live acti│ │
+│ │ /memory    [query]                        Search shared project memory (Obs│.│
+│ │ /diff      [task-id]                      Diff of the last verified branch,│ │
+│ │ /usage                                    Reported token usage per provider│ │
+│ │ /resume    [task-id]                      Resume or inspect a previous sess│ │
+│ │ /interrupt [node]                         Interrupt one worker (or all) wit│ │
+│ │ /files     [path ...]                     Set the paths workers may edit   │ │
+│ │ /verify    [command]                      Set the independent verification │ │
+│ │ /plan                                     Toggle plan-only (no execution)  │ │
+│ │ /collab                                   Toggle collaboration between prov│ │
+│ │ /local     [start|stop|status|bench]      Manage the local Qwen worker     │ │
+│ │ /handoff   [node]                         Assign a subtask to a native Clau│ │
+│ │ /spec      [path ...]                     Attach specification files to the│ │
+│ │ /limits    [objective=N context=N tokens=N]Show or set size and budget limi│ │
+│ │ /fixture   FIXTURE [GRAPH]                Offline mock provider (no inferen│ │
+│ │ /clear                                    Clear the conversation view      │ │
+│ │ /native                                   Leave for the original native edi│ │
+│ │ /classic                                  Leave for the previous plain inte│ │
+│─│ /quit                                     Exit                             │─│
+│›└────────────────────────────────────────────────────────────────────────────┘ │
+│ Enter send · / commands · Ctrl+P palette · F1 help                             │
+└────────────────────────────────────────────────────────────────────────────────┘

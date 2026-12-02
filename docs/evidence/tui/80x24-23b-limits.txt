@@ -1,0 +1,28 @@
+# 80x24 · /limits overlay
+# terminal 80x24 · coloured cells 180 · distinct colours 5
+┌────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                      ○ Codex  ◌ Claude  ○ Qwen  │
+│   review.                                                                      │
+│                                                                                │
+│ ℹ Reasoning summary · a (provider-supplied display text)                       │
+│   Fixture reasoning summary                                                    │
+│                                                                                │
+│ ◆ a · provider stream                                                          │
+│   Set a.py to its expected value                                               │
+│                                                                                │
+│ ▸ verification · $ python3 -m unittest -q · exit 0 · Ctrl+O expands            │
+│                                                                                │
+│ ✕ Unknown command                                                              │
+│   /bogus — press F1 or Ctrl+P to list commands                                 │
+│                                                                                │
+│ ℹ Limits                                                                       │
+│   objective 100 bytes (hard cap 1048576) · context 48000 bytes (hard cap       │
+│   1000000) · tokens 40000                                                      │
+│                                                                                │
+│   The backend rejects a prompt that does not fit these together; it never      │
+│   truncates.                                                                   │
+│                                                                                │
+│── mode TURBO · lead mock · edit 2 · verify `python3 -m unittest -q` · OFFLINE F│
+│›                                                                               │
+│ Enter send · / commands · Ctrl+P palette · F1 help             tokens unknown  │
+└────────────────────────────────────────────────────────────────────────────────┘

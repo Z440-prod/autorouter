@@ -1,0 +1,34 @@
+# 100x30 · scrolled conversation
+# terminal 100x30 · coloured cells 614 · distinct colours 7
+┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                                          ○ Codex  ◌ Claude  ○ Qwen  │
+│ › Make a.py and b.py satisfy the tests                         │ Providers  ────────────────────── │
+│                                                                │ ○ OpenAI Codex  signed out        │
+│ ◆ Fusion d6e8ac31 · paused                                     │   model not reported              │
+│   Strategy parallel · lead mock · mode turbo                   │   none · idle                     │
+│                                                                │   no calls yet                    │
+│   Why: source operator graph                                   │ ◌ Anthropic Claude Code  native se│
+│                                                                │   model not reported              │
+│   ◌ a mock blocked cancel requested by operator                │   none · idle                     │
+│   ✓ b mock done Set b.py to its expected value                 │ ○ Local Qwen  offline             │
+│                                                                │   model not reported              │
+│   Stopped: Unfinished subtasks are checkpointed                │   none · idle                     │
+│                                                                │   no calls yet                    │
+│ ℹ Reasoning summary · a (provider-supplied display text)       │                                   │
+│   Fixture reasoning summary                                    │ Task graph  ───────────────────── │
+│                                                                │ d6e8ac31 parallel · verified      │
+│ ◆ a · provider stream                                          │ ✓ a mock done                     │
+│   Set a.py to its expected value                               │     edits a.py                    │
+│                                                                │ ✓ b mock done                     │
+│ ℹ Reasoning summary · b (provider-supplied display text)       │     edits b.py                    │
+│   Fixture reasoning summary                                    │ verification 1/1 passed           │
+│                                                                │                                   │
+│ ◆ b · provider stream                                          │ Activity  ─────────────────────── │
+│   Set b.py to its expected value                               │ 17:17 independent verification ru…│
+│                                                                │ 17:17 independent verification fi…│
+│ ✕ Task did not complete                                        │ 17:17 verified branch refs/heads/…│
+│   Unfinished subtasks are checkpointed  ↓ 26 more lines · End  │ 17:17 finished · verified         │
+│── mode TURBO · lead mock · edit 2 · verify `python3 -m unittest -q` · OFFLINE FIXTURE ─────────────│
+│›                                                                                                   │
+│ verified branch refs/heads/autorouter/fusion/d6e8ac312c784015ad4a1adc              tokens unknown  │
+└────────────────────────────────────────────────────────────────────────────────────────────────────┘

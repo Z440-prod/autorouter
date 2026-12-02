@@ -1,0 +1,28 @@
+# 80x24 · multiline paste in composer
+# terminal 80x24 · coloured cells 447 · distinct colours 6
+┌────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                      ○ Codex  ◌ Claude  ○ Qwen  │
+│                                                                                │
+│  ◆ AutoRouter Fusion  4.1.0                                                    │
+│  One engineering environment for Codex, Claude Code and local Qwen.            │
+│  Describe an objective; Fusion routes, delegates and verifies it independently.│
+│                                                                                │
+│  ○ OpenAI Codex          signed out      unknown · not reported                │
+│  ◌ Anthropic Claude Code native session  via MCP · usage not observable        │
+│  ○ Local Qwen            offline         unknown · start with /local start     │
+│                                                                                │
+│  Enter send · / commands · Ctrl+P palette · F1 help                            │
+│                                                                                │
+│                                                                                │
+│                                                                                │
+│                                                                                │
+│                                                                                │
+│                                                                                │
+│                                                                                │
+│── 14 lines · mode ECO · lead auto ─────────────────────────────────────────────│
+│  - requirement 5: keep the public API stable and add tests                     │
+│  - requirement 6: keep the public API stable and add tests                     │
+│  - requirement 7: keep the public API stable and add tests                     │
+│  - requirement 8: keep the public API stable and add tests                     │
+│ Enter send · / commands · Ctrl+P palette · F1 help                             │
+└────────────────────────────────────────────────────────────────────────────────┘

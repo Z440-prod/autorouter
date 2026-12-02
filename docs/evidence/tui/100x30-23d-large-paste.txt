@@ -1,0 +1,34 @@
+# 100x30 · 80KB multiline paste
+# terminal 100x30 · coloured cells 409 · distinct colours 6
+┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                                          ○ Codex  ◌ Claude  ○ Qwen  │
+│ ℹ Limits                                                       │ Providers  ────────────────────── │
+│   objective 100 bytes (hard cap 1048576) · context 48000 bytes │ ○ OpenAI Codex  signed out        │
+│   (hard cap 1000000) · tokens 40000                            │   model not reported              │
+│                                                                │   none · idle                     │
+│   The backend rejects a prompt that does not fit these         │   no calls yet                    │
+│   together; it never truncates.                                │ ◌ Anthropic Claude Code  native se│
+│                                                                │   model not reported              │
+│ ✕ Prompt too large                                             │   none · idle                     │
+│   500 bytes exceeds the objective limit of 100 bytes. Your     │ ○ Local Qwen  offline             │
+│   draft is kept in the composer; nothing was truncated or sent.│   model not reported              │
+│   Raise it with /limits objective=N (hard cap 1048576) or      │   none · idle                     │
+│   attach the document with /spec PATH.                         │   no calls yet                    │
+│                                                                │                                   │
+│ ℹ Limits                                                       │ Task graph  ───────────────────── │
+│   objective 262144 bytes (hard cap 1048576) · context 48000    │ d6e8ac31 parallel · verified      │
+│   bytes (hard cap 1000000) · tokens 40000                      │ ✓ a mock done                     │
+│                                                                │     edits a.py                    │
+│   The backend rejects a prompt that does not fit these         │ ✓ b mock done                     │
+│   together; it never truncates.                                │     edits b.py                    │
+│                                                                │ verification 1/1 passed           │
+│── 81000 bytes · 1501 lines · mode TURBO · lead mock · edit 2 · verify `python3 -m unittest -q` · OF│
+│  line of a long specification pasted into the composer                                             │
+│  line of a long specification pasted into the composer                                             │
+│  line of a long specification pasted into the composer                                             │
+│  line of a long specification pasted into the composer                                             │
+│  line of a long specification pasted into the composer                                             │
+│  line of a long specification pasted into the composer                                             │
+│                                                                                                    │
+│ Enter send · Alt+Enter newline · / commands · Shift+Tab mode · Ctrl+P palette · Ct… tokens unknown │
+└────────────────────────────────────────────────────────────────────────────────────────────────────┘

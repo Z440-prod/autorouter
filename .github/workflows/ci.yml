@@ -19,8 +19,22 @@ jobs:
       - run: autorouter hosts
       - run: python -m unittest discover -s tests -p test_universal.py
       - if: runner.os == 'Linux'
+        name: Enable Bubblewrap user namespaces on the throwaway runner
+        run: |
+          sudo apt-get update -q && sudo apt-get install -qy bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - if: runner.os == 'Linux'
         run: python -m unittest discover -s tests
       - run: python -m unittest discover -s examples/ledger
+  tui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: cargo test --release --locked --manifest-path tui/Cargo.toml
+      - name: Fresh-machine install and rollback
+        run: |
+          HOME="$(mktemp -d)" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" \
+            bash -ec './install.sh; "$HOME/.local/bin/autorouter" toolchain list; "$HOME"/.local/lib/autorouter/releases/*/rollback.sh; test ! -e "$HOME/.local/bin/autorouter"'
   secrets:
     runs-on: ubuntu-latest
     steps:

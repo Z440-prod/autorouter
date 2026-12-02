@@ -1,0 +1,44 @@
+# 120x40 · oversize prompt error names /limits and /spec
+# terminal 120x40 · coloured cells 751 · distinct colours 6
+┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                            ○ Codex signed out  ◌ Claude native session  ○ Qwen offline  │
+│                                                                              │ Providers  ──────────────────────────── │
+│   ✓ a mock done Set a.py to its expected value                               │ ○ OpenAI Codex  signed out              │
+│   ✓ b mock done Set b.py to its expected value                               │   model not reported                    │
+│                                                                              │   none · idle                           │
+│   ✓ verification python3 -m unittest -q exit 0                               │   no calls yet                          │
+│                                                                              │ ◌ Anthropic Claude Code  native session │
+│   Verified local branch autorouter/fusion/4dec3b1f460840f2bb6cd749 — /diff to│   model not reported                    │
+│   review.                                                                    │   none · idle                           │
+│                                                                              │ ○ Local Qwen  offline                   │
+│ ℹ Reasoning summary · a (provider-supplied display text)                     │   model not reported                    │
+│   Fixture reasoning summary                                                  │   none · idle                           │
+│                                                                              │   no calls yet                          │
+│ ◆ a · provider stream                                                        │                                         │
+│   Set a.py to its expected value                                             │ Task graph  ─────────────────────────── │
+│                                                                              │ 4dec3b1f parallel · verified            │
+│ ▸ verification · $ python3 -m unittest -q · exit 0 · Ctrl+O expands          │ ✓ a mock done                           │
+│                                                                              │     edits a.py                          │
+│ ✕ Unknown command                                                            │ ✓ b mock done                           │
+│   /bogus — press F1 or Ctrl+P to list commands                               │     edits b.py                          │
+│                                                                              │ verification 1/1 passed                 │
+│ ℹ Limits                                                                     │                                         │
+│   objective 100 bytes (hard cap 1048576) · context 48000 bytes (hard cap     │ Activity  ───────────────────────────── │
+│   1000000) · tokens 40000                                                    │ 17:18 a started                         │
+│                                                                              │ 17:18 a: files a.py                     │
+│   The backend rejects a prompt that does not fit these together; it never    │ 17:18 a returned a result               │
+│   truncates.                                                                 │ 17:18 a staged in isolated worktree     │
+│                                                                              │ 17:18 integrating compatible changes    │
+│ ✕ Prompt too large                                                           │ 17:18 integration staged                │
+│   500 bytes exceeds the objective limit of 100 bytes. Your draft is kept in  │ 17:18 independent verification running  │
+│   the composer; nothing was truncated or sent. Raise it with /limits         │ 17:18 independent verification finished │
+│   objective=N (hard cap 1048576) or attach the document with /spec PATH.     │ 17:18 verified branch refs/heads/autoro…│
+│                                                                              │ 17:18 finished · verified               │
+│── mode TURBO · lead mock · edit 2 · verify `python3 -m unittest -q` · OFFLINE FIXTURE ─────────────────────────────────│
+│› yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy │
+│  yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy │
+│  yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy │
+│  yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy │
+│  yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy                                                                                      │
+│ Enter send · Alt+Enter newline · / commands · Shift+Tab mode · Ctrl+P palette · Ctrl+K model · Ctrl+A … tokens unknown │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘

@@ -1,0 +1,66 @@
+{
+ "backend": "vulkan",
+ "roles": {
+  "classify": {
+   "n": 20,
+   "deterministic": 12,
+   "qwen": 17,
+   "qwen_valid": 20,
+   "qwen_latency_s": 0.63
+  },
+  "relevance": {
+   "n": 12,
+   "deterministic": 7,
+   "qwen": 11,
+   "qwen_valid": 12,
+   "qwen_latency_s": 0.68
+  },
+  "extract": {
+   "n": 12,
+   "deterministic": 11,
+   "qwen": 12,
+   "qwen_valid": 12,
+   "qwen_latency_s": 1.07
+  },
+  "action": {
+   "n": 7,
+   "deterministic": 7,
+   "qwen": 3,
+   "qwen_latency_s": 0.81,
+   "note": "the table defines correctness; an LLM cannot exceed it"
+  },
+  "edit": {
+   "n": 5,
+   "deterministic": 0,
+   "qwen": 3,
+   "qwen_latency_s": 3.51,
+   "tasks": [
+    {
+     "task": "dbg-off-by-one",
+     "passed": true,
+     "multi_file": false
+    },
+    {
+     "task": "dbg-mutable-default",
+     "passed": true,
+     "multi_file": false
+    },
+    {
+     "task": "dbg-integer-division",
+     "passed": true,
+     "multi_file": false
+    },
+    {
+     "task": "dbg-stable-sort",
+     "passed": false,
+     "multi_file": false
+    },
+    {
+     "task": "dbg-cross-file",
+     "passed": false,
+     "multi_file": true
+    }
+   ]
+  }
+ }
+}

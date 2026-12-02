@@ -1,12 +1,25 @@
 """Canonical Markdown with a rebuildable, credential-filtered FTS5 index."""
 
-import hashlib, json, re, sqlite3, time
+import hashlib, json, os, re, sqlite3, time
 from pathlib import Path
 
 SECRET = re.compile(
-    r"-----BEGIN .*PRIVATE KEY-----|\bsk-[A-Za-z0-9_-]{16,}|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{30,}|^\s*(?:api[_-]?key|access[_-]?token|password|secret)\s*[:=]",
+    r"-----BEGIN .*PRIVATE KEY-----|\bsk-[A-Za-z0-9_-]{16,}|\bgh[pousr]_[A-Za-z0-9]{30,}|"
+    r"\bgithub_pat_[A-Za-z0-9_]{30,}|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|"
+    r"\beyJ[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{16,}|"
+    r"^\s*(?:api[_-]?key|access[_-]?token|password|secret)\s*[:=]",
     re.M | re.I,
 )
+
+
+SNAPSHOT_SECONDS = 2
+WATCHER_TTL = 45
+EXCLUDED = {"cache", "node_modules", "credentials", "secrets"}
+BLOCKED_NAMES = EXCLUDED | {"passwords", "id_rsa", "id_ed25519"}
+
+
+def version(stat):
+    return json.dumps((stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns))
 
 
 class Memory:
@@ -29,45 +42,103 @@ class Memory:
         self.db.executescript(
             """CREATE TABLE IF NOT EXISTS vectors(path TEXT PRIMARY KEY, hash TEXT, provider TEXT, vector TEXT); CREATE TABLE IF NOT EXISTS notes(path TEXT PRIMARY KEY,hash TEXT,body TEXT,metadata TEXT); CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(path,body); CREATE TABLE IF NOT EXISTS links(source TEXT,target TEXT,PRIMARY KEY(source,target));"""
         )
+        self.db.executescript("""
+            CREATE TABLE IF NOT EXISTS note_versions(path TEXT PRIMARY KEY, version TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS note_snapshot(id INTEGER PRIMARY KEY, scope TEXT NOT NULL, updated REAL NOT NULL);
+            CREATE TABLE IF NOT EXISTS note_watcher(scope TEXT PRIMARY KEY, updated REAL NOT NULL);
+        """)
+        self.scope = str(self.root) + ":" + hashlib.sha256(SECRET.pattern.encode()).hexdigest()
 
-    def reindex(self):
+    def _current(self, max_age):
+        row = self.db.execute("SELECT scope,updated FROM note_snapshot WHERE id=1").fetchone()
+        return bool(row and row[0] == self.scope and 0 <= time.time() - row[1] < max_age)
+
+    def watcher_heartbeat(self):
+        with self.db:
+            self.db.execute("INSERT OR REPLACE INTO note_watcher VALUES(?,?)", (self.scope, time.time()))
+
+    def ensure_current(self):
+        """Readers normally use the committed snapshot produced by the existing watcher."""
+        if self._current(SNAPSHOT_SECONDS):
+            return
+        available = self.db.execute("SELECT 1 FROM note_snapshot WHERE scope=?", (self.scope,)).fetchone()
+        if available:
+            now = time.time()
+            if self.db.execute(
+                "SELECT 1 FROM note_watcher WHERE scope=? AND updated BETWEEN ? AND ?",
+                (self.scope, now - WATCHER_TTL, now),
+            ).fetchone():
+                return
+            self.db.execute("PRAGMA busy_timeout=0")
+        try:
+            self.reindex(max_age=SNAPSHOT_SECONDS)
+        except sqlite3.OperationalError as exc:
+            if not available or exc.sqlite_errorcode != sqlite3.SQLITE_BUSY:
+                raise
+        finally:
+            if available:
+                self.db.execute("PRAGMA busy_timeout=5000")
+
+    def directories(self):
+        for directory, dirs, files in os.walk(self.root, followlinks=False):
+            dirs[:] = [name for name in dirs if not name.startswith(".") and name.lower() not in EXCLUDED
+                       and not (Path(directory) / name).is_symlink()]
+            yield Path(directory), files
+
+    def reindex(self, *, max_age=0, paths=None):
         seen = set()
         updated = 0
         t = time.perf_counter()
         with self.db:
             # A second indexer must see the committed snapshot before it computes deletions.
             self.db.execute("BEGIN IMMEDIATE")
-            for f in self.root.rglob("*.md"):
-                rel = f.relative_to(self.root)
-                if f.stem.lower() in {
-                    "credentials",
-                    "secrets",
-                    "passwords",
-                    "id_rsa",
-                    "id_ed25519",
-                }:
+            if max_age and self._current(max_age):
+                return {"notes": None, "updated": 0, "elapsed_ms": 0}
+            same_scope = self.db.execute("SELECT 1 FROM note_snapshot WHERE scope=?", (self.scope,)).fetchone()
+            incremental = paths is not None and same_scope is not None
+            base = "SELECT n.path,n.hash,v.version FROM notes n LEFT JOIN note_versions v USING(path)"
+            if incremental:
+                candidates = [Path(path) for path in dict.fromkeys(paths)]
+                previous = {
+                    row[0]: (row[1], row[2])
+                    for path in candidates
+                    for row in self.db.execute(base + " WHERE n.path=?", (path.as_posix(),))
+                }
+            else:
+                previous = {row[0]: (row[1], row[2]) for row in self.db.execute(base)}
+                candidates = (directory.relative_to(self.root) / name
+                              for directory, files in self.directories() for name in files)
+            for relative in candidates:
+                f = self.root / relative
+                if (relative.is_absolute() or ".." in relative.parts or f.suffix != ".md"
+                        or any(part.startswith(".") or part.lower() in EXCLUDED for part in relative.parts[:-1])
+                        or f.name.startswith(".") or f.stem.lower() in BLOCKED_NAMES):
                     continue
-                if f.is_symlink() or any(
-                    x.startswith(".")
-                    or x.lower() in {"cache", "node_modules", "credentials", "secrets"}
-                    for x in rel.parts
-                ):
+                path = relative.as_posix()
+                old_hash, old_version = previous.get(path, (None, None))
+                try:
+                    if f.is_symlink() or not f.is_file():
+                        continue
+                    before = f.stat()
+                    if before.st_size > 2_000_000:
+                        continue
+                    stamp = version(before)
+                    if same_scope and stamp == old_version:
+                        seen.add(path)
+                        continue
+                    if f.resolve(strict=True) != f:
+                        continue
+                    body = f.read_text(errors="replace")
+                    if f.is_symlink() or version(f.stat()) != stamp or f.resolve(strict=True) != f:
+                        continue
+                except OSError:
                     continue
-                if (
-                    not f.resolve().is_relative_to(self.root)
-                    or f.stat().st_size > 2_000_000
-                ):
-                    continue
-                body = f.read_text(errors="replace")
                 if SECRET.search(body):
                     continue
-                path = str(rel)
                 seen.add(path)
                 h = hashlib.sha256(body.encode()).hexdigest()
-                old = self.db.execute(
-                    "SELECT hash FROM notes WHERE path=?", (path,)
-                ).fetchone()
-                if old and old[0] == h:
+                self.db.execute("INSERT OR REPLACE INTO note_versions VALUES(?,?)", (path, stamp))
+                if h == old_hash:
                     continue
                 meta = {
                     "tags": re.findall(r"(?<!\w)#([\w/-]+)", body),
@@ -90,42 +161,35 @@ class Memory:
                     ],
                 )
                 updated += 1
-            for row in self.db.execute("SELECT path FROM notes").fetchall():
-                if row[0] not in seen:
-                    for table, col in [
-                        ("notes", "path"),
-                        ("search", "path"),
-                        ("links", "source"),
-                    ]:
-                        self.db.execute(f"DELETE FROM {table} WHERE {col}=?", (row[0],))
-        with self.db:
-            self.db.execute(
-                "DELETE FROM vectors WHERE path NOT IN (SELECT path FROM notes)"
-            )
+            for path in previous.keys() - seen:
+                for table, column in (("notes", "path"), ("search", "path"), ("links", "source"),
+                                      ("note_versions", "path"), ("vectors", "path")):
+                    self.db.execute(f"DELETE FROM {table} WHERE {column}=?", (path,))
+            self.db.execute("INSERT OR REPLACE INTO note_snapshot VALUES(1,?,?)", (self.scope, time.time()))
         if self.embedding:
             try:
                 for row in self.db.execute(
-                    "SELECT path,hash,body FROM notes"
+                    "SELECT n.path,n.hash,n.body FROM notes n LEFT JOIN vectors v ON n.path=v.path "
+                    "AND n.hash=v.hash AND v.provider=? WHERE v.path IS NULL "
+                    "AND EXISTS (SELECT 1 FROM note_snapshot WHERE scope=?)",
+                    (self.embedding.identity, self.scope),
                 ).fetchall():
-                    old = self.db.execute(
-                        "SELECT hash,provider FROM vectors WHERE path=?", (row["path"],)
-                    ).fetchone()
-                    if (
-                        not old
-                        or old[0] != row["hash"]
-                        or old[1] != self.embedding.identity
-                    ):
-                        vector = self.embedding.embed(row["body"])
-                        with self.db:
-                            self.db.execute(
-                                "INSERT OR REPLACE INTO vectors VALUES(?,?,?,?)",
-                                (
-                                    row["path"],
-                                    row["hash"],
-                                    self.embedding.identity,
-                                    json.dumps(vector),
-                                ),
-                            )
+                    vector = self.embedding.embed(row["body"])
+                    with self.db:
+                        self.db.execute(
+                            "INSERT OR REPLACE INTO vectors SELECT ?,?,?,? WHERE EXISTS "
+                            "(SELECT 1 FROM note_snapshot WHERE scope=?) AND EXISTS "
+                            "(SELECT 1 FROM notes WHERE path=? AND hash=?)",
+                            (
+                                row["path"],
+                                row["hash"],
+                                self.embedding.identity,
+                                json.dumps(vector),
+                                self.scope,
+                                row["path"],
+                                row["hash"],
+                            ),
+                        )
                 with self.db:
                     self.db.execute(
                         "DELETE FROM vectors WHERE path NOT IN (SELECT path FROM notes)"
@@ -137,18 +201,28 @@ class Memory:
                     + ": embedding request failed; lexical retrieval remains available"
                 )
         return {
-            "notes": len(seen),
+            "notes": self.db.execute("SELECT count(*) FROM notes").fetchone()[0] if incremental else len(seen),
             "updated": updated,
             "elapsed_ms": round((time.perf_counter() - t) * 1000, 3),
         }
 
     def search(self, query, limit=6, *, folder=""):
+        # Read snippets and their file receipts from the same committed generation.
+        self.db.execute("BEGIN")
+        try:
+            return self._search(query, limit, folder)
+        finally:
+            self.db.rollback()
+
+    def _search(self, query, limit, folder):
         if folder:
             relative = Path(folder)
             if relative.is_absolute() or ".." in relative.parts:
                 raise ValueError("Folder must be relative to the vault")
             folder = "" if relative == Path(".") else relative.as_posix() + "/"
 
+        if not self.db.execute("SELECT 1 FROM note_snapshot WHERE scope=?", (self.scope,)).fetchone():
+            return []
         tokens = re.findall(r"[\w./-]+", query)[:32]
         if not tokens:
             return []
@@ -200,7 +274,15 @@ class Memory:
                 x["rank"],
             )
         )
-        return rows
+        def fresh(row):
+            f = self.root / row["path"]
+            stamp = self.db.execute("SELECT version FROM note_versions WHERE path=?", (row["path"],)).fetchone()
+            try:
+                return (stamp is not None and not f.is_symlink() and f.resolve(strict=True).is_relative_to(self.root)
+                        and stamp[0] == version(f.stat()))
+            except OSError:
+                return False
+        return [row for row in rows if fresh(row)]
 
     def status(self):
         return {

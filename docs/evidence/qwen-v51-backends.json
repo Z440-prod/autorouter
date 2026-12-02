@@ -1,0 +1,405 @@
+{
+ "model": "Qwen3.5-2B-Q8_0.gguf",
+ "cpu_threads_available": 12,
+ "runs": [
+  {
+   "config": "cpu t=4",
+   "args": [
+    "-ngl",
+    "0",
+    "-t",
+    "4",
+    "-p",
+    "512",
+    "-n",
+    "128",
+    "-d",
+    "0,2048"
+   ],
+   "results": [
+    {
+     "test": "pp512",
+     "depth": 0,
+     "tok_s": 65.39,
+     "stddev": 0.66
+    },
+    {
+     "test": "tg128",
+     "depth": 0,
+     "tok_s": 12.64,
+     "stddev": 0.03
+    },
+    {
+     "test": "pp512",
+     "depth": 2048,
+     "tok_s": 61.65,
+     "stddev": 0.06
+    },
+    {
+     "test": "tg128",
+     "depth": 2048,
+     "tok_s": 12.15,
+     "stddev": 0.04
+    }
+   ],
+   "peak_rss_mb": 2165,
+   "peak_vram_mb": 0
+  },
+  {
+   "config": "cpu t=6",
+   "args": [
+    "-ngl",
+    "0",
+    "-t",
+    "6",
+    "-p",
+    "512",
+    "-n",
+    "128",
+    "-d",
+    "0,2048"
+   ],
+   "results": [
+    {
+     "test": "pp512",
+     "depth": 0,
+     "tok_s": 62.51,
+     "stddev": 0.93
+    },
+    {
+     "test": "tg128",
+     "depth": 0,
+     "tok_s": 14.47,
+     "stddev": 0.03
+    },
+    {
+     "test": "pp512",
+     "depth": 2048,
+     "tok_s": 60.68,
+     "stddev": 0.15
+    },
+    {
+     "test": "tg128",
+     "depth": 2048,
+     "tok_s": 13.98,
+     "stddev": 0.02
+    }
+   ],
+   "peak_rss_mb": 2165,
+   "peak_vram_mb": 0
+  },
+  {
+   "config": "cpu t=8",
+   "args": [
+    "-ngl",
+    "0",
+    "-t",
+    "8",
+    "-p",
+    "512",
+    "-n",
+    "128",
+    "-d",
+    "0,2048"
+   ],
+   "results": [
+    {
+     "test": "pp512",
+     "depth": 0,
+     "tok_s": 74.6,
+     "stddev": 0.3
+    },
+    {
+     "test": "tg128",
+     "depth": 0,
+     "tok_s": 14.93,
+     "stddev": 0.02
+    },
+    {
+     "test": "pp512",
+     "depth": 2048,
+     "tok_s": 72.4,
+     "stddev": 0.15
+    },
+    {
+     "test": "tg128",
+     "depth": 2048,
+     "tok_s": 14.45,
+     "stddev": 0.0
+    }
+   ],
+   "peak_rss_mb": 2159,
+   "peak_vram_mb": 0
+  },
+  {
+   "config": "vulkan ngl=0 t=6",
+   "args": [
+    "-ngl",
+    "0",
+    "-t",
+    "6",
+    "-p",
+    "512",
+    "-n",
+    "128",
+    "-d",
+    "0,2048"
+   ],
+   "results": [
+    {
+     "test": "pp512",
+     "depth": 0,
+     "tok_s": 257.24,
+     "stddev": 0.16
+    },
+    {
+     "test": "tg128",
+     "depth": 0,
+     "tok_s": 14.59,
+     "stddev": 0.02
+    },
+    {
+     "test": "pp512",
+     "depth": 2048,
+     "tok_s": 245.43,
+     "stddev": 0.39
+    },
+    {
+     "test": "tg128",
+     "depth": 2048,
+     "tok_s": 13.83,
+     "stddev": 0.04
+    }
+   ],
+   "peak_rss_mb": 2332,
+   "peak_vram_mb": 1028
+  },
+  {
+   "config": "vulkan ngl=12 t=6",
+   "args": [
+    "-ngl",
+    "12",
+    "-t",
+    "6",
+    "-p",
+    "512",
+    "-n",
+    "128",
+    "-d",
+    "0,2048"
+   ],
+   "results": [
+    {
+     "test": "pp512",
+     "depth": 0,
+     "tok_s": 281.35,
+     "stddev": 0.25
+    },
+    {
+     "test": "tg128",
+     "depth": 0,
+     "tok_s": 23.33,
+     "stddev": 0.98
+    },
+    {
+     "test": "pp512",
+     "depth": 2048,
+     "tok_s": 266.97,
+     "stddev": 0.14
+    },
+    {
+     "test": "tg128",
+     "depth": 2048,
+     "tok_s": 23.57,
+     "stddev": 0.13
+    }
+   ],
+   "peak_rss_mb": 2668,
+   "peak_vram_mb": 1694
+  },
+  {
+   "config": "vulkan ngl=20 t=6",
+   "args": [
+    "-ngl",
+    "20",
+    "-t",
+    "6",
+    "-p",
+    "512",
+    "-n",
+    "128",
+    "-d",
+    "0,2048"
+   ],
+   "results": [
+    {
+     "test": "pp512",
+     "depth": 0,
+     "tok_s": 300.5,
+     "stddev": 0.11
+    },
+    {
+     "test": "tg128",
+     "depth": 0,
+     "tok_s": 33.13,
+     "stddev": 0.14
+    },
+    {
+     "test": "pp512",
+     "depth": 2048,
+     "tok_s": 283.29,
+     "stddev": 0.09
+    },
+    {
+     "test": "tg128",
+     "depth": 2048,
+     "tok_s": 31.29,
+     "stddev": 0.74
+    }
+   ],
+   "peak_rss_mb": 2667,
+   "peak_vram_mb": 2177
+  },
+  {
+   "config": "vulkan ngl=99 t=6",
+   "args": [
+    "-ngl",
+    "99",
+    "-t",
+    "6",
+    "-p",
+    "512",
+    "-n",
+    "128",
+    "-d",
+    "0,2048"
+   ],
+   "results": [
+    {
+     "test": "pp512",
+     "depth": 0,
+     "tok_s": 315.97,
+     "stddev": 0.07
+    },
+    {
+     "test": "tg128",
+     "depth": 0,
+     "tok_s": 49.87,
+     "stddev": 0.12
+    },
+    {
+     "test": "pp512",
+     "depth": 2048,
+     "tok_s": 297.55,
+     "stddev": 0.37
+    },
+    {
+     "test": "tg128",
+     "depth": 2048,
+     "tok_s": 49.38,
+     "stddev": 0.16
+    }
+   ],
+   "peak_rss_mb": 2668,
+   "peak_vram_mb": 2480
+  },
+  {
+   "config": "vulkan ngl=99 ctx-scan",
+   "args": [
+    "-ngl",
+    "99",
+    "-t",
+    "6",
+    "-p",
+    "128,512,2048",
+    "-n",
+    "64"
+   ],
+   "results": [
+    {
+     "test": "pp128",
+     "depth": 0,
+     "tok_s": 225.89,
+     "stddev": 0.06
+    },
+    {
+     "test": "pp512",
+     "depth": 0,
+     "tok_s": 315.63,
+     "stddev": 0.16
+    },
+    {
+     "test": "pp2048",
+     "depth": 0,
+     "tok_s": 309.28,
+     "stddev": 0.01
+    },
+    {
+     "test": "tg64",
+     "depth": 0,
+     "tok_s": 48.59,
+     "stddev": 1.23
+    }
+   ],
+   "peak_rss_mb": 2668,
+   "peak_vram_mb": 2474
+  },
+  {
+   "config": "cpu t=6 ctx-scan",
+   "args": [
+    "-ngl",
+    "0",
+    "-t",
+    "6",
+    "-p",
+    "128,512,2048",
+    "-n",
+    "64"
+   ],
+   "results": [
+    {
+     "test": "pp128",
+     "depth": 0,
+     "tok_s": 61.63,
+     "stddev": 1.4
+    },
+    {
+     "test": "pp512",
+     "depth": 0,
+     "tok_s": 64.1,
+     "stddev": 1.32
+    },
+    {
+     "test": "pp2048",
+     "depth": 0,
+     "tok_s": 62.58,
+     "stddev": 0.77
+    },
+    {
+     "test": "tg64",
+     "depth": 0,
+     "tok_s": 14.51,
+     "stddev": 0.02
+    }
+   ],
+   "peak_rss_mb": 2109,
+   "peak_vram_mb": 0
+  }
+ ],
+ "latency": [
+  {
+   "config": "cpu t=6",
+   "cold_load_s": 1.28,
+   "prompt_tokens": 934,
+   "completion_tokens": 64,
+   "latency_s": 4.62
+  },
+  {
+   "config": "vulkan ngl=99",
+   "cold_load_s": 4.82,
+   "prompt_tokens": 934,
+   "completion_tokens": 64,
+   "latency_s": 1.44
+  }
+ ]
+}

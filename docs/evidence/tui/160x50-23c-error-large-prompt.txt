@@ -1,0 +1,54 @@
+# 160x50 · oversize prompt error names /limits and /spec
+# terminal 160x50 · coloured cells 999 · distinct colours 7
+┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                                                                    ○ Codex signed out  ◌ Claude native session  ○ Qwen offline  │
+│                                                                                                                  │ Providers  ──────────────────────────────── │
+│ ◆ b · provider stream                                                                                            │ ○ OpenAI Codex  signed out                  │
+│   Set b.py to its expected value                                                                                 │   model not reported                        │
+│                                                                                                                  │   none · idle                               │
+│ ✕ Task did not complete                                                                                          │   no calls yet                              │
+│   Unfinished subtasks are checkpointed                                                                           │   limit not reported                        │
+│                                                                                                                  │ ◌ Anthropic Claude Code  native session     │
+│   The task is paused and checkpointed — /resume continues it.                                                    │   model not reported                        │
+│                                                                                                                  │   none · idle                               │
+│ › /resume 5e95fe8c3d6b4b7bbccb1d75                                                                               │   no calls yet                              │
+│                                                                                                                  │   limit not observable (use /status in Clau…│
+│ ◆ Fusion 5e95fe8c · verified                                                                                     │ ○ Local Qwen  offline                       │
+│   Strategy parallel · lead mock · mode turbo                                                                     │   model not reported                        │
+│                                                                                                                  │   none · idle                               │
+│   Why: source operator graph                                                                                     │   no calls yet                              │
+│                                                                                                                  │   limit none (local)                        │
+│   ✓ a mock done Set a.py to its expected value                                                                   │                                             │
+│   ✓ b mock done Set b.py to its expected value                                                                   │ Task graph  ─────────────────────────────── │
+│                                                                                                                  │ 5e95fe8c parallel · verified                │
+│   ✓ verification python3 -m unittest -q exit 0                                                                   │ ✓ a mock done                               │
+│                                                                                                                  │     edits a.py                              │
+│   Verified local branch autorouter/fusion/5e95fe8c3d6b4b7bbccb1d75 — /diff to review.                            │ ✓ b mock done                               │
+│                                                                                                                  │     edits b.py                              │
+│ ℹ Reasoning summary · a (provider-supplied display text)                                                         │ verification 1/1 passed                     │
+│   Fixture reasoning summary                                                                                      │                                             │
+│                                                                                                                  │ Activity  ───────────────────────────────── │
+│ ◆ a · provider stream                                                                                            │ 17:19 task started                          │
+│   Set a.py to its expected value                                                                                 │ 17:19 mock reserved for a · fixture / defau…│
+│                                                                                                                  │ 17:19 a started                             │
+│ ▸ verification · $ python3 -m unittest -q · exit 0 · Ctrl+O expands                                              │ 17:19 a: files a.py                         │
+│                                                                                                                  │ 17:19 a returned a result                   │
+│ ✕ Unknown command                                                                                                │ 17:19 a staged in isolated worktree         │
+│   /bogus — press F1 or Ctrl+P to list commands                                                                   │ 17:19 integrating compatible changes        │
+│                                                                                                                  │ 17:19 integration staged                    │
+│ ℹ Limits                                                                                                         │ 17:19 independent verification running      │
+│   objective 100 bytes (hard cap 1048576) · context 48000 bytes (hard cap 1000000) · tokens 40000                 │ 17:19 independent verification finished     │
+│                                                                                                                  │ 17:19 verified branch refs/heads/autorouter…│
+│   The backend rejects a prompt that does not fit these together; it never truncates.                             │ 17:19 finished · verified                   │
+│                                                                                                                  │                                             │
+│ ✕ Prompt too large                                                                                               │                                             │
+│   500 bytes exceeds the objective limit of 100 bytes. Your draft is kept in the composer; nothing was truncated  │                                             │
+│   or sent. Raise it with /limits objective=N (hard cap 1048576) or attach the document with /spec PATH.          │                                             │
+│                                                                                                                  │                                             │
+│── mode TURBO · lead mock · edit 2 · verify `python3 -m unittest -q` · OFFLINE FIXTURE ─────────────────────────────────────────────────────────────────────────│
+│› yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy │
+│  yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy │
+│  yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy │
+│  yyyyyyyyyyyyyyyyyyyyyyyyyyyyy                                                                                                                                 │
+│ Enter send · Alt+Enter newline · / commands · Shift+Tab mode · Ctrl+P palette · Ctrl+K model · Ctrl+A agents · F1 help                         tokens unknown  │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘

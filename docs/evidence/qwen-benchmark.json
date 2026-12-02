@@ -1,0 +1,58 @@
+{
+  "capabilities": {
+    "server": "$AUTOROUTER_MODELS/llama/llama-b12780/llama-server",
+    "model": "$AUTOROUTER_MODELS/Qwen3.5-2B-Q8_0.gguf",
+    "models": [
+      "$AUTOROUTER_MODELS/Qwen3.5-0.8B-Q8_0.gguf",
+      "$AUTOROUTER_MODELS/Qwen3.5-2B-Q8_0.gguf"
+    ],
+    "cpu_threads": 12,
+    "gpu_hardware": "Quadro M5000, 7680 MiB, 670 MiB",
+    "gpu_backends": [],
+    "gpu_usable": false,
+    "note": "This llama.cpp build exposes no GPU backend; the GPU is not used."
+  },
+  "cpu": [
+    {
+      "threads": 2,
+      "test": "pp128",
+      "tokens_per_second": 33.1
+    },
+    {
+      "threads": 2,
+      "test": "tg64",
+      "tokens_per_second": 8.44
+    },
+    {
+      "threads": 4,
+      "test": "pp128",
+      "tokens_per_second": 65.72
+    },
+    {
+      "threads": 4,
+      "test": "tg64",
+      "tokens_per_second": 12.74
+    },
+    {
+      "threads": 6,
+      "test": "pp128",
+      "tokens_per_second": 59.49
+    },
+    {
+      "threads": 6,
+      "test": "tg64",
+      "tokens_per_second": 14.64
+    },
+    {
+      "threads": 12,
+      "test": "pp128",
+      "tokens_per_second": 46.61
+    },
+    {
+      "threads": 12,
+      "test": "tg64",
+      "tokens_per_second": 1.99
+    }
+  ],
+  "gpu": "not measurable: this llama.cpp build has no GPU backend"
+}

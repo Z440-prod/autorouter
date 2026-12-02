@@ -31,6 +31,27 @@ def schema(properties):
     }
 
 
+def validate(value, spec):
+    if spec.get("type") == "object":
+        if not isinstance(value, dict) or set(value) != set(spec["required"]):
+            raise ValueError("Invalid structured object keys")
+        for k, s in spec["properties"].items():
+            validate(value[k], s)
+    elif spec.get("type") == "boolean":
+        if type(value) is not bool:
+            raise ValueError("Expected boolean")
+    elif spec.get("type") == "array":
+        if not isinstance(value, list):
+            raise ValueError("Expected array")
+        for x in value:
+            validate(x, spec["items"])
+    elif not isinstance(value, str):
+        raise ValueError("Expected string")
+    if "enum" in spec and value not in spec["enum"]:
+        raise ValueError("Invalid enum")
+    return value
+
+
 def enum(*x):
     return {"type": "string", "enum": list(x)}
 

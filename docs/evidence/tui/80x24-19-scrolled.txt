@@ -1,0 +1,28 @@
+# 80x24 · scrolled conversation
+# terminal 80x24 · coloured cells 285 · distinct colours 5
+┌────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                      ○ Codex  ◌ Claude  ○ Qwen  │
+│ ◆ Fusion 527e057d · paused                                                     │
+│   Strategy parallel · lead mock · mode turbo                                   │
+│                                                                                │
+│   Why: source operator graph                                                   │
+│                                                                                │
+│   ◌ a mock blocked cancel requested by operator                                │
+│   ✓ b mock done Set b.py to its expected value                                 │
+│                                                                                │
+│   Stopped: Unfinished subtasks are checkpointed                                │
+│                                                                                │
+│ ℹ Reasoning summary · a (provider-supplied display text)                       │
+│   Fixture reasoning summary                                                    │
+│                                                                                │
+│ ◆ a · provider stream                                                          │
+│   Set a.py to its expected value                                               │
+│                                                                                │
+│ ℹ Reasoning summary · b (provider-supplied display text)                       │
+│   Fixture reasoning summary                                                    │
+│                                                                                │
+│ ◆ b · provider stream                                   ↓ 30 more lines · End  │
+│── mode TURBO · lead mock · edit 2 · verify `python3 -m unittest -q` · OFFLINE F│
+│›                                                                               │
+│ verified branch refs/heads/autorouter/fusion/527e057dfd7d4411a… tokens unknown │
+└────────────────────────────────────────────────────────────────────────────────┘

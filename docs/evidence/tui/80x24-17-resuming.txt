@@ -1,0 +1,28 @@
+# 80x24 · resuming selected session
+# terminal 80x24 · coloured cells 234 · distinct colours 6
+┌────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                      ○ Codex  ◌ Claude  ○ Qwen  │
+│                                                                                │
+│ ◆ b · provider stream                                                          │
+│   Set b.py to its expected value                                               │
+│                                                                                │
+│ ✕ Task did not complete                                                        │
+│   Unfinished subtasks are checkpointed                                         │
+│                                                                                │
+│   The task is paused and checkpointed — /resume continues it.                  │
+│                                                                                │
+│ › /resume 527e057dfd7d4411a4ec348e                                             │
+│                                                                                │
+│ ◆ Fusion 527e057d · running                                                    │
+│   Strategy parallel · lead mock · mode turbo                                   │
+│                                                                                │
+│   Why: source operator graph                                                   │
+│                                                                                │
+│   ◐ a mock running                                                             │
+│   ✓ b mock done Set b.py to its expected value                                 │
+│                                                                                │
+│ ⠦ working · 1s elapsed · 1/2 subtasks staged · Mock on a                       │
+│── mode TURBO · lead mock · edit 2 · verify `python3 -m unittest -q` · OFFLINE F│
+│›                                                                               │
+│ Ctrl+X interrupt worker · Ctrl+C interrupt all · Ctrl+T task g… tokens unknown │
+└────────────────────────────────────────────────────────────────────────────────┘

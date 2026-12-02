@@ -1,0 +1,52 @@
+{
+ "task": "8af98a7b907a4200937b47c4",
+ "status": "paused",
+ "waiting": "Waiting for the native Claude session on: report",
+ "nodes": {
+  "window": [
+   "done",
+   "openai"
+  ],
+  "mean": [
+   "done",
+   "local"
+  ],
+  "report": [
+   "pending",
+   null
+  ]
+ },
+ "usage": {
+  "local": {
+   "calls": 1,
+   "reservations": 1,
+   "failed": 0,
+   "rate_limited": 0,
+   "seconds": 6.914,
+   "reported_tokens": {
+    "input": 254,
+    "output": 212,
+    "cached": 0
+   },
+   "calls_with_token_usage": 1,
+   "paid_cost": null
+  },
+  "openai": {
+   "calls": 1,
+   "reservations": 1,
+   "failed": 0,
+   "rate_limited": 0,
+   "seconds": 6.874,
+   "reported_tokens": {
+    "input": 7111,
+    "output": 220,
+    "cached": 0
+   },
+   "calls_with_token_usage": 1,
+   "paid_cost": null
+  }
+ },
+ "wall_seconds": 13.923
+}
+
+Next, only if you choose to spend Claude usage:  cd /home/user/fusion-collab-demo && claude   then   /fusion-task 8af98a7b907a4200937b47c4/report

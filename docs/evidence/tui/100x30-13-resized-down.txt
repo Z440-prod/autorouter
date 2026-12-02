@@ -1,0 +1,28 @@
+# 100x30 · resized during execution
+# terminal 80x24 · coloured cells 159 · distinct colours 6
+┌────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                      ○ Codex  ◌ Claude  ○ Qwen  │
+│ › Make a.py and b.py satisfy the tests                                         │
+│                                                                                │
+│ ◆ Fusion d6e8ac31 · running                                                    │
+│   Strategy parallel · lead mock · mode turbo                                   │
+│                                                                                │
+│   Why: source operator graph                                                   │
+│                                                                                │
+│   ◐ a mock running                                                             │
+│   ○ b – pending                                                                │
+│                                                                                │
+│                                                                                │
+│                                                                                │
+│                                                                                │
+│                                                                                │
+│                                                                                │
+│                                                                                │
+│                                                                                │
+│                                                                                │
+│                                                                                │
+│ ⠼ working · 3s elapsed · 0/2 subtasks staged · Mock on a                       │
+│── mode TURBO · lead mock · edit 2 · verify `python3 -m unittest -q` · OFFLINE F│
+│›                                                                               │
+│ workers may edit: a.py, b.py                                   tokens unknown  │
+└────────────────────────────────────────────────────────────────────────────────┘

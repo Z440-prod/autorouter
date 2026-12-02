@@ -430,11 +430,11 @@ def main():
                 )
         elif a.cmd == "memory":
             if a.operation == "watch":
-                while True:
-                    memory.reindex()
-                    time.sleep(2)
+                from .memory_watch import watch
+
+                watch(memory)
             elif a.operation == "search":
-                memory.reindex()
+                memory.ensure_current()
                 output(memory.search(a.query))
             elif a.operation in ("status", "doctor"):
                 output(memory.status())

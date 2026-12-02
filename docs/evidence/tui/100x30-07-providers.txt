@@ -1,0 +1,34 @@
+# 100x30 · provider connections
+# terminal 100x30 · coloured cells 1029 · distinct colours 6
+┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                                          ○ Codex  ◌ Claude  ○ Qwen  │
+│                                                                │ Providers  ────────────────────── │
+│  ◆ AutoRouter Fusion  4.1.0                                    │ ○ OpenAI Codex  signed out        │
+│  One engineering environment for Codex, Claude Code and local Q│   model not reported              │
+│  Describe an objective; Fusion routes, delegates and verifies …│   none · idle                     │
+│                                                                │   no calls yet                    │
+│  ○ OpenAI Codex          signed out      unknown · not rep…    │ ◌ Anthropic Claude Code  native se│
+│      Run `codex login` in another terminal, then /providers …  │   model not reported              │
+│  ◌ Anthropic Claude Code native session  via MCP · usage n…    │   none · idle                     │
+│      Native only: /handoff NODE, then /fusion-task in your C…  │ ○ Local Qwen  offline             │
+│  ○ Lo┌ Provider connections ────────────────────────────────────────────────────────────────┐      │
+│      │filter ›                                                                              │      │
+│      │                                                                                      │      │
+│  Ente│ re-check all providers            probe Codex, Claude Code and Qwen again            │      │
+│  Alt+│ start local Qwen worker           launch the configured llama.cpp server (loopback…  │───── │
+│  /   │ stop local Qwen worker            only stops a worker started by AutoRouter          │      │
+│  Shif│ disconnect Qwen                   remove the local endpoint from routing             │      │
+│  Ctrl│ Codex sign-in help                sign in with the official client: codex login      │───── │
+│  Ctrl│ Claude Code setup help            native session + Fusion MCP (no tokens are share…  │      │
+│  F1  └──────────────────────────────────────────────────────────────────────────────────────┘      │
+│                                                                │                                   │
+│                                                                │                                   │
+│                                                                │                                   │
+│                                                                │                                   │
+│                                                                │                                   │
+│                                                                │                                   │
+│                                                                │                                   │
+│── mode ECO · lead auto ────────────────────────────────────────────────────────────────────────────│
+│›                                                                                                   │
+│ Enter send · Alt+Enter newline · / commands · Shift+Tab mode · Ctrl+P palette · Ctrl+K model · Ctr…│
+└────────────────────────────────────────────────────────────────────────────────────────────────────┘

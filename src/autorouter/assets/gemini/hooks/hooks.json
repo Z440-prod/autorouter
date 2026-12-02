@@ -1,0 +1,64 @@
+{
+  "hooks": {
+    "BeforeAgent": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "autorouter pulse-hook --host gemini-cli",
+            "timeout": 3000,
+            "name": "autorouter-pulse"
+          }
+        ]
+      }
+    ],
+    "BeforeTool": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "autorouter pulse-hook --host gemini-cli",
+            "timeout": 3000,
+            "name": "autorouter-pulse"
+          }
+        ]
+      }
+    ],
+    "AfterTool": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "autorouter pulse-hook --host gemini-cli",
+            "timeout": 3000,
+            "name": "autorouter-pulse"
+          }
+        ]
+      }
+    ],
+    "AfterAgent": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "autorouter pulse-hook --host gemini-cli",
+            "timeout": 3000,
+            "name": "autorouter-pulse"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "autorouter pulse-hook --host gemini-cli",
+            "timeout": 3000,
+            "name": "autorouter-pulse"
+          }
+        ]
+      }
+    ]
+  }
+}

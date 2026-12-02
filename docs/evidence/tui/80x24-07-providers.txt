@@ -1,0 +1,28 @@
+# 80x24 · provider connections
+# terminal 80x24 · coloured cells 709 · distinct colours 5
+┌────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                      ○ Codex  ◌ Claude  ○ Qwen  │
+│                                                                                │
+│  ◆ AutoRouter Fusion  4.1.0                                                    │
+│  One engineering environment for Codex, Claude Code and local Qwen.            │
+│  Describe an objective; Fusion routes, delegates and verifies it independently.│
+│                                                                                │
+│  ○ OpenAI Codex          signed out      unknown · not reported                │
+│ ┌ Provider connections ──────────────────────────────────────────────────────┐ │
+│ │filter ›                                                                    │ │
+│ │                                                                            │ │
+│ │ re-check all providers            probe Codex, Claude Code and Qwen again  │ │
+│ │ start local Qwen worker           launch the configured llama.cpp server…  │ │
+│ │ stop local Qwen worker            only stops a worker started by AutoRou…  │ │
+│ │ disconnect Qwen                   remove the local endpoint from routing   │ │
+│ │ Codex sign-in help                sign in with the official client: code…  │ │
+│ │ Claude Code setup help            native session + Fusion MCP (no tokens…  │ │
+│ └────────────────────────────────────────────────────────────────────────────┘ │
+│  Ctrl+P    command palette                                                     │
+│  Ctrl+A    provider panels side by side                                        │
+│  F1        all shortcuts                                                       │
+│                                                                                │
+│── mode ECO · lead auto ────────────────────────────────────────────────────────│
+│›                                                                               │
+│ Enter send · / commands · Ctrl+P palette · F1 help                             │
+└────────────────────────────────────────────────────────────────────────────────┘

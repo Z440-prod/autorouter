@@ -1,0 +1,79 @@
+{
+ "model": "Qwen3.5-2B-Q8_0",
+ "date": "2026-12-02",
+ "note": "six hand-written single-file fixes, each independently verified in the sandbox; no frontier inference",
+ "cases": [
+  {
+   "case": "clamp",
+   "result": "verified",
+   "seconds": 9.69,
+   "usage": {
+    "input": 253,
+    "output": 337,
+    "cached": 0
+   },
+   "reason": "",
+   "status": "verified"
+  },
+  {
+   "case": "mean",
+   "result": "verified",
+   "seconds": 8.07,
+   "usage": {
+    "input": 253,
+    "output": 255,
+    "cached": 0
+   },
+   "reason": "",
+   "status": "verified"
+  },
+  {
+   "case": "slug",
+   "result": "escalated",
+   "seconds": 12.51,
+   "usage": {
+    "input": 255,
+    "output": 454,
+    "cached": 0
+   },
+   "reason": "verification failed",
+   "status": "paused"
+  },
+  {
+   "case": "unique",
+   "result": "escalated",
+   "seconds": 10.98,
+   "usage": {
+    "input": 242,
+    "output": 373,
+    "cached": 0
+   },
+   "reason": "no usable edit",
+   "status": "paused"
+  },
+  {
+   "case": "parse",
+   "result": "escalated",
+   "seconds": 10.77,
+   "usage": {
+    "input": 255,
+    "output": 365,
+    "cached": 0
+   },
+   "reason": "Handoff exceeds field limits",
+   "status": "paused"
+  },
+  {
+   "case": "roman",
+   "result": "escalated",
+   "seconds": 11.88,
+   "usage": {
+    "input": 254,
+    "output": 425,
+    "cached": 0
+   },
+   "reason": "no usable edit",
+   "status": "paused"
+  }
+ ]
+}

@@ -1,0 +1,44 @@
+# 120x40 · error state
+# terminal 120x40 · coloured cells 865 · distinct colours 7
+┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                            ○ Codex signed out  ◌ Claude native session  ○ Qwen offline  │
+│   Fixture reasoning summary                                                  │ Providers  ──────────────────────────── │
+│                                                                              │ ○ OpenAI Codex  signed out              │
+│ ◆ b · provider stream                                                        │   model not reported                    │
+│   Set b.py to its expected value                                             │   none · idle                           │
+│                                                                              │   no calls yet                          │
+│ ✕ Task did not complete                                                      │   limit not reported                    │
+│   Unfinished subtasks are checkpointed                                       │ ◌ Anthropic Claude Code  native session │
+│                                                                              │   model not reported                    │
+│   The task is paused and checkpointed — /resume continues it.                │   none · idle                           │
+│                                                                              │   no calls yet                          │
+│ › /resume 4dec3b1f460840f2bb6cd749                                           │   limit not observable (use /status in …│
+│                                                                              │ ○ Local Qwen  offline                   │
+│ ◆ Fusion 4dec3b1f · verified                                                 │   model not reported                    │
+│   Strategy parallel · lead mock · mode turbo                                 │   none · idle                           │
+│                                                                              │   no calls yet                          │
+│   Why: source operator graph                                                 │   limit none (local)                    │
+│                                                                              │                                         │
+│   ✓ a mock done Set a.py to its expected value                               │ Task graph  ─────────────────────────── │
+│   ✓ b mock done Set b.py to its expected value                               │ 4dec3b1f parallel · verified            │
+│                                                                              │ ✓ a mock done                           │
+│   ✓ verification python3 -m unittest -q exit 0                               │     edits a.py                          │
+│                                                                              │ ✓ b mock done                           │
+│   Verified local branch autorouter/fusion/4dec3b1f460840f2bb6cd749 — /diff to│     edits b.py                          │
+│   review.                                                                    │ verification 1/1 passed                 │
+│                                                                              │                                         │
+│ ℹ Reasoning summary · a (provider-supplied display text)                     │ Activity  ───────────────────────────── │
+│   Fixture reasoning summary                                                  │ 17:18 a started                         │
+│                                                                              │ 17:18 a: files a.py                     │
+│ ◆ a · provider stream                                                        │ 17:18 a returned a result               │
+│   Set a.py to its expected value                                             │ 17:18 a staged in isolated worktree     │
+│                                                                              │ 17:18 integrating compatible changes    │
+│ ▸ verification · $ python3 -m unittest -q · exit 0 · Ctrl+O expands          │ 17:18 integration staged                │
+│                                                                              │ 17:18 independent verification running  │
+│ ✕ Unknown command                                                            │ 17:18 independent verification finished │
+│   /bogus — press F1 or Ctrl+P to list commands                               │ 17:18 verified branch refs/heads/autoro…│
+│                                                                              │ 17:18 finished · verified               │
+│── mode TURBO · lead mock · edit 2 · verify `python3 -m unittest -q` · OFFLINE FIXTURE ─────────────────────────────────│
+│›                                                                                                                       │
+│ Enter send · Alt+Enter newline · / commands · Shift+Tab mode · Ctrl+P palette · Ctrl+K model · Ctrl+A … tokens unknown │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘

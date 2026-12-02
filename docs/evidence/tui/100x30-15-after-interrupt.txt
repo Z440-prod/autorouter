@@ -1,0 +1,34 @@
+# 100x30 · after interrupting a worker
+# terminal 100x30 · coloured cells 602 · distinct colours 6
+┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                                          ○ Codex  ◌ Claude  ○ Qwen  │
+│   Strategy parallel · lead mock · mode turbo                   │ Providers  ────────────────────── │
+│                                                                │ ○ OpenAI Codex  signed out        │
+│   Why: source operator graph                                   │   model not reported              │
+│                                                                │   none · idle                     │
+│   ◌ a mock blocked cancel requested by operator                │   no calls yet                    │
+│   ✓ b mock done Set b.py to its expected value                 │ ◌ Anthropic Claude Code  native se│
+│                                                                │   model not reported              │
+│   Stopped: Unfinished subtasks are checkpointed                │   none · idle                     │
+│                                                                │ ○ Local Qwen  offline             │
+│ ℹ Reasoning summary · a (provider-supplied display text)       │   model not reported              │
+│   Fixture reasoning summary                                    │   none · idle                     │
+│                                                                │   no calls yet                    │
+│ ◆ a · provider stream                                          │                                   │
+│   Set a.py to its expected value                               │ Task graph  ───────────────────── │
+│                                                                │ d6e8ac31 parallel · paused        │
+│ ℹ Reasoning summary · b (provider-supplied display text)       │ ◌ a mock blocked                  │
+│   Fixture reasoning summary                                    │     edits a.py                    │
+│                                                                │ ✓ b mock done                     │
+│ ◆ b · provider stream                                          │     edits b.py                    │
+│   Set b.py to its expected value                               │ verification 0/1 passed           │
+│                                                                │                                   │
+│ ✕ Task did not complete                                        │ Activity  ─────────────────────── │
+│   Unfinished subtasks are checkpointed                         │ 17:17 b: files b.py               │
+│                                                                │ 17:17 b returned a result         │
+│   The task is paused and checkpointed — /resume continues it.  │ 17:17 b staged in isolated worktr…│
+│                                                                │ 17:17 finished · paused           │
+│── mode TURBO · lead mock · edit 2 · verify `python3 -m unittest -q` · OFFLINE FIXTURE ─────────────│
+│›                                                                                                   │
+│ Enter send · Alt+Enter newline · / commands · Shift+Tab mode · Ctrl+P palette · Ct… tokens unknown │
+└────────────────────────────────────────────────────────────────────────────────────────────────────┘

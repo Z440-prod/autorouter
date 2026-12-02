@@ -1,0 +1,28 @@
+# 80x24 · session resumed to a verified result
+# terminal 80x24 · coloured cells 264 · distinct colours 5
+┌────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                      ○ Codex  ◌ Claude  ○ Qwen  │
+│   Strategy parallel · lead mock · mode turbo                                   │
+│                                                                                │
+│   Why: source operator graph                                                   │
+│                                                                                │
+│   ✓ a mock done Set a.py to its expected value                                 │
+│   ✓ b mock done Set b.py to its expected value                                 │
+│                                                                                │
+│   ✓ verification python3 -m unittest -q exit 0                                 │
+│                                                                                │
+│   Verified local branch autorouter/fusion/527e057dfd7d4411a4ec348e — /diff to  │
+│   review.                                                                      │
+│                                                                                │
+│ ℹ Reasoning summary · a (provider-supplied display text)                       │
+│   Fixture reasoning summary                                                    │
+│                                                                                │
+│ ◆ a · provider stream                                                          │
+│   Set a.py to its expected value                                               │
+│                                                                                │
+│ ▸ verification · $ python3 -m unittest -q · exit 0 · Ctrl+O expands            │
+│                                                                                │
+│── mode TURBO · lead mock · edit 2 · verify `python3 -m unittest -q` · OFFLINE F│
+│›                                                                               │
+│ verified branch refs/heads/autorouter/fusion/527e057dfd7d4411a… tokens unknown │
+└────────────────────────────────────────────────────────────────────────────────┘

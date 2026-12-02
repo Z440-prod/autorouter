@@ -1,0 +1,54 @@
+# 160x50 · resuming selected session
+# terminal 160x50 · coloured cells 935 · distinct colours 7
+┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                                                                    ○ Codex signed out  ◌ Claude native session  ○ Qwen offline  │
+│ › Make a.py and b.py satisfy the tests                                                                           │ Providers  ──────────────────────────────── │
+│                                                                                                                  │ ○ OpenAI Codex  signed out                  │
+│ ◆ Fusion 5e95fe8c · paused                                                                                       │   model not reported                        │
+│   Strategy parallel · lead mock · mode turbo                                                                     │   none · idle                               │
+│                                                                                                                  │   no calls yet                              │
+│   Why: source operator graph                                                                                     │   limit not reported                        │
+│                                                                                                                  │ ◌ Anthropic Claude Code  native session     │
+│   ◌ a mock blocked cancel requested by operator                                                                  │   model not reported                        │
+│   ✓ b mock done Set b.py to its expected value                                                                   │   none · idle                               │
+│                                                                                                                  │   no calls yet                              │
+│   Stopped: Unfinished subtasks are checkpointed                                                                  │   limit not observable (use /status in Clau…│
+│                                                                                                                  │ ○ Local Qwen  offline                       │
+│ ℹ Reasoning summary · a (provider-supplied display text)                                                         │   model not reported                        │
+│   Fixture reasoning summary                                                                                      │   none · idle                               │
+│                                                                                                                  │   no calls yet                              │
+│ ◆ a · provider stream                                                                                            │   limit none (local)                        │
+│   Set a.py to its expected value                                                                                 │                                             │
+│                                                                                                                  │ Task graph  ─────────────────────────────── │
+│ ℹ Reasoning summary · b (provider-supplied display text)                                                         │ 5e95fe8c parallel · running                 │
+│   Fixture reasoning summary                                                                                      │ ◐ a mock running                            │
+│                                                                                                                  │     edits a.py                              │
+│ ◆ b · provider stream                                                                                            │ ✓ b mock done                               │
+│   Set b.py to its expected value                                                                                 │     edits b.py                              │
+│                                                                                                                  │ verification 0/1 passed                     │
+│ ✕ Task did not complete                                                                                          │                                             │
+│   Unfinished subtasks are checkpointed                                                                           │ Activity  ───────────────────────────────── │
+│                                                                                                                  │ 17:19 task started                          │
+│   The task is paused and checkpointed — /resume continues it.                                                    │ 17:19 mock reserved for a · fixture / defau…│
+│                                                                                                                  │ 17:19 a started                             │
+│ › /resume 5e95fe8c3d6b4b7bbccb1d75                                                                               │                                             │
+│                                                                                                                  │                                             │
+│ ◆ Fusion 5e95fe8c · running                                                                                      │                                             │
+│   Strategy parallel · lead mock · mode turbo                                                                     │                                             │
+│                                                                                                                  │                                             │
+│   Why: source operator graph                                                                                     │                                             │
+│                                                                                                                  │                                             │
+│   ◐ a mock running                                                                                               │                                             │
+│   ✓ b mock done Set b.py to its expected value                                                                   │                                             │
+│                                                                                                                  │                                             │
+│                                                                                                                  │                                             │
+│                                                                                                                  │                                             │
+│                                                                                                                  │                                             │
+│                                                                                                                  │                                             │
+│                                                                                                                  │                                             │
+│                                                                                                                  │                                             │
+│ ⠏ working · 1s elapsed · 1/2 subtasks staged · Mock on a                                                                                                       │
+│── mode TURBO · lead mock · edit 2 · verify `python3 -m unittest -q` · OFFLINE FIXTURE ─────────────────────────────────────────────────────────────────────────│
+│›                                                                                                                                                               │
+│ Ctrl+X interrupt worker · Ctrl+C interrupt all · Ctrl+T task graph · Ctrl+A agents                                                             tokens unknown  │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘

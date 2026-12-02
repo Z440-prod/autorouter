@@ -1,0 +1,44 @@
+# 120x40 · help
+# terminal 120x40 · coloured cells 1280 · distinct colours 6
+┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                            ○ Codex signed out  ◌ Claude native session  ○ Qwen offline  │
+│                  ┌ Shortcuts and commands · ↑/↓ PgUp/PgDn scroll · Esc closes ──────────────────────┐───────────────── │
+│  ◆ AutoRouter Fus│ Enter                             send                                           │ out              │
+│  One engineering │ Alt+Enter · Ctrl+J · trailing \   new line (bracketed paste is always kept verbat│                  │
+│  Describe an obje│ Shift+Tab                         cycle execution mode                           │                  │
+│                  │ Ctrl+P                            command palette                                │                  │
+│  ○ OpenAI Codex  │ Ctrl+K / Ctrl+E                   model / reasoning effort                       │                  │
+│      Run `codex l│ Ctrl+A                            agents: three provider panels (1/2/3 focus, 0 a│e  native session │
+│  ◌ Anthropic Clau│ Ctrl+T                            expanded task graph and activity               │                  │
+│      Native only:│ Ctrl+G                            diff viewer (n/p next/prev file)               │                  │
+│  ○ Local Qwen    │ Ctrl+R                            sessions / resume                              │                  │
+│      Offline. /lo│ Ctrl+N                            provider connections                           │ (use /status in …│
+│                  │ Ctrl+X                            interrupt one worker                           │                  │
+│  Enter     send o│ Ctrl+C                            interrupt all workers; twice to quit when idle │                  │
+│  Alt+Enter new li│ Ctrl+O                            expand/collapse last tool output               │                  │
+│  /         comman│ Ctrl+B                            toggle sidebar                                 │                  │
+│  Shift+Tab cycle │ PgUp/PgDn · wheel                 scroll conversation                            │                  │
+│  Ctrl+P    comman│ Ctrl+U / Ctrl+W                   delete to line start / word                    │                  │
+│  Ctrl+A    provid│ Ctrl+L                            clear view                                     │───────────────── │
+│  F1        all sh│                                                                                  │                  │
+│                  │ /help                                     Keyboard shortcuts and commands        │                  │
+│                  │ /model     [name|auto]                    Choose the model for the lead provider │───────────────── │
+│                  │ /effort    [level|auto]                   Choose reasoning effort                │                  │
+│                  │ /mode      [eco|auto|turbo|deep|manual]   Choose execution mode                  │                  │
+│                  │ /provider  [openai|anthropic|local|auto]  Pin the lead provider (needed for manua│                  │
+│                  │ /providers                                Provider connection management         │                  │
+│                  │ /agents                                   Provider panels side by side           │                  │
+│                  │ /tasks                                    Expanded task graph and live activity  │                  │
+│                  │ /memory    [query]                        Search shared project memory (Obsidian)│                  │
+│                  │ /diff      [task-id]                      Diff of the last verified branch, or wo│                  │
+│                  │ /usage                                    Reported token usage per provider and i│                  │
+│                  │ /resume    [task-id]                      Resume or inspect a previous session   │                  │
+│                  │ /interrupt [node]                         Interrupt one worker (or all) without q│                  │
+│                  │ /files     [path ...]                     Set the paths workers may edit         │                  │
+│                  │ /verify    [command]                      Set the independent verification comman│                  │
+│                  │ /plan                                     Toggle plan-only (no execution)        │                  │
+│                  │ /collab                                   Toggle collaboration between providers │                  │
+│── mode AUTO · lea│ /local     [start|stop|status|bench]      Manage the local Qwen worker           │──────────────────│
+│›                 └─────────────────────────────────────────────────────────────────────── ↓ 8 more ─┘                  │
+│ Enter send · Alt+Enter newline · / commands · Shift+Tab mode · Ctrl+P palette · Ctrl+K model · Ctrl+A agents · F1 help │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘

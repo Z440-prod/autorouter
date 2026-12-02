@@ -1,0 +1,44 @@
+# 120x40 · resuming selected session
+# terminal 120x40 · coloured cells 829 · distinct colours 7
+┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                            ○ Codex signed out  ◌ Claude native session  ○ Qwen offline  │
+│                                                                              │ Providers  ──────────────────────────── │
+│   Why: source operator graph                                                 │ ○ OpenAI Codex  signed out              │
+│                                                                              │   model not reported                    │
+│   ◌ a mock blocked cancel requested by operator                              │   none · idle                           │
+│   ✓ b mock done Set b.py to its expected value                               │   no calls yet                          │
+│                                                                              │   limit not reported                    │
+│   Stopped: Unfinished subtasks are checkpointed                              │ ◌ Anthropic Claude Code  native session │
+│                                                                              │   model not reported                    │
+│ ℹ Reasoning summary · a (provider-supplied display text)                     │   none · idle                           │
+│   Fixture reasoning summary                                                  │   no calls yet                          │
+│                                                                              │   limit not observable (use /status in …│
+│ ◆ a · provider stream                                                        │ ○ Local Qwen  offline                   │
+│   Set a.py to its expected value                                             │   model not reported                    │
+│                                                                              │   none · idle                           │
+│ ℹ Reasoning summary · b (provider-supplied display text)                     │   no calls yet                          │
+│   Fixture reasoning summary                                                  │   limit none (local)                    │
+│                                                                              │                                         │
+│ ◆ b · provider stream                                                        │ Task graph  ─────────────────────────── │
+│   Set b.py to its expected value                                             │ 4dec3b1f parallel · running             │
+│                                                                              │ ◐ a mock running                        │
+│ ✕ Task did not complete                                                      │     edits a.py                          │
+│   Unfinished subtasks are checkpointed                                       │ ✓ b mock done                           │
+│                                                                              │     edits b.py                          │
+│   The task is paused and checkpointed — /resume continues it.                │ verification 0/1 passed                 │
+│                                                                              │                                         │
+│ › /resume 4dec3b1f460840f2bb6cd749                                           │ Activity  ───────────────────────────── │
+│                                                                              │ 17:18 task started                      │
+│ ◆ Fusion 4dec3b1f · running                                                  │ 17:18 mock reserved for a · fixture / d…│
+│   Strategy parallel · lead mock · mode turbo                                 │ 17:18 a started                         │
+│                                                                              │                                         │
+│   Why: source operator graph                                                 │                                         │
+│                                                                              │                                         │
+│   ◐ a mock running                                                           │                                         │
+│   ✓ b mock done Set b.py to its expected value                               │                                         │
+│                                                                              │                                         │
+│ ⠦ working · 1s elapsed · 1/2 subtasks staged · Mock on a                                                               │
+│── mode TURBO · lead mock · edit 2 · verify `python3 -m unittest -q` · OFFLINE FIXTURE ─────────────────────────────────│
+│›                                                                                                                       │
+│ Ctrl+X interrupt worker · Ctrl+C interrupt all · Ctrl+T task graph · Ctrl+A agents                     tokens unknown  │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘

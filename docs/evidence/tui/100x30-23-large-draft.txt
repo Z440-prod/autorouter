@@ -1,0 +1,34 @@
+# 100x30 · 6500-byte draft in the composer, no fixed limit
+# terminal 100x30 · coloured cells 515 · distinct colours 6
+┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                                          ○ Codex  ◌ Claude  ○ Qwen  │
+│                                                                │ Providers  ────────────────────── │
+│   ✓ a mock done Set a.py to its expected value                 │ ○ OpenAI Codex  signed out        │
+│   ✓ b mock done Set b.py to its expected value                 │   model not reported              │
+│                                                                │   none · idle                     │
+│   ✓ verification python3 -m unittest -q exit 0                 │   no calls yet                    │
+│                                                                │ ◌ Anthropic Claude Code  native se│
+│   Verified local branch                                        │   model not reported              │
+│   autorouter/fusion/d6e8ac312c784015ad4a1adc — /diff to review.│   none · idle                     │
+│                                                                │ ○ Local Qwen  offline             │
+│ ℹ Reasoning summary · a (provider-supplied display text)       │   model not reported              │
+│   Fixture reasoning summary                                    │   none · idle                     │
+│                                                                │   no calls yet                    │
+│ ◆ a · provider stream                                          │                                   │
+│   Set a.py to its expected value                               │ Task graph  ───────────────────── │
+│                                                                │ d6e8ac31 parallel · verified      │
+│ ▸ verification · $ python3 -m unittest -q · exit 0 · Ctrl+O exp│ ✓ a mock done                     │
+│                                                                │     edits a.py                    │
+│ ✕ Unknown command                                              │ ✓ b mock done                     │
+│   /bogus — press F1 or Ctrl+P to list commands                 │     edits b.py                    │
+│                                                                │ verification 1/1 passed           │
+│── 6500 bytes · mode TURBO · lead mock · edit 2 · verify `python3 -m unittest -q` · OFFLINE FIXTURE │
+│  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
+│  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
+│  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
+│  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
+│  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
+│  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
+│  x                                                                                                 │
+│ Enter send · Alt+Enter newline · / commands · Shift+Tab mode · Ctrl+P palette · Ct… tokens unknown │
+└────────────────────────────────────────────────────────────────────────────────────────────────────┘

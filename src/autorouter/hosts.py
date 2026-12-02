@@ -1,6 +1,7 @@
 """Native registration, scoped workspace administration and stdio service."""
 import argparse
 from contextlib import closing
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -9,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 
+from . import __version__
 from .universal import ASSETS, MATRIX, STAGES, Workspace, profile, serve, state_root, workspace_dir
 
 BINS = {"codex": "codex", "claude-code": "claude", "gemini-cli": "gemini", "opencode": "opencode", "cline": "cline"}
@@ -50,9 +52,10 @@ def configure(options, root):
             data[name] = str(path)
     for skill in options.skill:
         p = skill.resolve(strict=True)
-        if p.name != "SKILL.md":
+        if p.name != "SKILL.md" or not p.is_file() or p.stat().st_size > 64000:
             raise ValueError("Choose a SKILL.md file")
         data["skills"][p.parent.name] = str(p)
+        data.setdefault("skill_hashes", {})[p.parent.name] = hashlib.sha256(p.read_bytes()).hexdigest()
     if options.catalog:
         cat = json.loads(options.catalog.read_text())
         if not isinstance(cat, list) or len(cat) > 256:
@@ -69,7 +72,7 @@ def configure(options, root):
 
 def bundle(target):
     # Versioned, operator-owned packages stay available for host-managed rollback.
-    root = state_root().parent / "adapters" / "0.2.0" / target
+    root = state_root().parent / "adapters" / __version__ / target
     source = ASSETS / ("claude" if target == "claude-code" else "gemini")
     for path in source.rglob("*"):
         if path.is_file():
@@ -89,8 +92,13 @@ def install(host, remove, root):
             raise ValueError("The packaged config hook targets OpenCode 1.x")
         dest = root / ".opencode/plugins/autorouter.js"
         source = (ASSETS / "opencode.js").read_bytes()
-        if dest.resolve() != dest or (dest.exists() and dest.read_bytes() != source):
+        if dest.resolve() != dest:
             raise ValueError("Existing plugin differs or is symlinked")
+        if dest.exists():
+            existing = dest.read_bytes()
+            previous = "35720bf9a0a50a919c8facd050cab2f44e82bdc12dfd2f5f34a78cd2e66a6a41"
+            if existing != source and hashlib.sha256(existing).hexdigest() != previous:
+                raise ValueError("Existing plugin differs or is symlinked")
         if remove:
             dest.unlink(missing_ok=True)
         else:
@@ -149,7 +157,8 @@ def main(argv=None):
     sub.add_parser("hosts")
     for action in ("install", "uninstall", "workspace", "serve", "session-context"):
         cmd = sub.add_parser(action)
-        cmd.add_argument("--target", required=True, choices=MATRIX["hosts"])
+        targets = (*MATRIX["hosts"], "local") if action == "workspace" else MATRIX["hosts"]
+        cmd.add_argument("--target", required=True, choices=targets)
         if action == "workspace":
             cmd.add_argument("--vault", type=Path)
             cmd.add_argument("--graph", type=Path)

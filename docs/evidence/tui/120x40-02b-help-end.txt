@@ -1,0 +1,44 @@
+# 120x40 · help scrolled to the end
+# terminal 120x40 · coloured cells 1204 · distinct colours 6
+┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                            ○ Codex signed out  ◌ Claude native session  ○ Qwen offline  │
+│                  ┌ Shortcuts and commands · ↑/↓ PgUp/PgDn scroll · Esc closes ──────────────────────┐───────────────── │
+│  ◆ AutoRouter Fus│ Ctrl+R                            sessions / resume                              │ out              │
+│  One engineering │ Ctrl+N                            provider connections                           │                  │
+│  Describe an obje│ Ctrl+X                            interrupt one worker                           │                  │
+│                  │ Ctrl+C                            interrupt all workers; twice to quit when idle │                  │
+│  ○ OpenAI Codex  │ Ctrl+O                            expand/collapse last tool output               │                  │
+│      Run `codex l│ Ctrl+B                            toggle sidebar                                 │e  native session │
+│  ◌ Anthropic Clau│ PgUp/PgDn · wheel                 scroll conversation                            │                  │
+│      Native only:│ Ctrl+U / Ctrl+W                   delete to line start / word                    │                  │
+│  ○ Local Qwen    │ Ctrl+L                            clear view                                     │                  │
+│      Offline. /lo│                                                                                  │ (use /status in …│
+│                  │ /help                                     Keyboard shortcuts and commands        │                  │
+│  Enter     send o│ /model     [name|auto]                    Choose the model for the lead provider │                  │
+│  Alt+Enter new li│ /effort    [level|auto]                   Choose reasoning effort                │                  │
+│  /         comman│ /mode      [eco|auto|turbo|deep|manual]   Choose execution mode                  │                  │
+│  Shift+Tab cycle │ /provider  [openai|anthropic|local|auto]  Pin the lead provider (needed for manua│                  │
+│  Ctrl+P    comman│ /providers                                Provider connection management         │                  │
+│  Ctrl+A    provid│ /agents                                   Provider panels side by side           │───────────────── │
+│  F1        all sh│ /tasks                                    Expanded task graph and live activity  │                  │
+│                  │ /memory    [query]                        Search shared project memory (Obsidian)│                  │
+│                  │ /diff      [task-id]                      Diff of the last verified branch, or wo│───────────────── │
+│                  │ /usage                                    Reported token usage per provider and i│                  │
+│                  │ /resume    [task-id]                      Resume or inspect a previous session   │                  │
+│                  │ /interrupt [node]                         Interrupt one worker (or all) without q│                  │
+│                  │ /files     [path ...]                     Set the paths workers may edit         │                  │
+│                  │ /verify    [command]                      Set the independent verification comman│                  │
+│                  │ /plan                                     Toggle plan-only (no execution)        │                  │
+│                  │ /collab                                   Toggle collaboration between providers │                  │
+│                  │ /local     [start|stop|status|bench]      Manage the local Qwen worker           │                  │
+│                  │ /handoff   [node]                         Assign a subtask to a native Claude Cod│                  │
+│                  │ /spec      [path ...]                     Attach specification files to the objec│                  │
+│                  │ /limits    [objective=N context=N tokens=N]Show or set size and budget limits    │                  │
+│                  │ /fixture   FIXTURE [GRAPH]                Offline mock provider (no inference)   │                  │
+│                  │ /clear                                    Clear the conversation view            │                  │
+│                  │ /native                                   Leave for the original native editor   │                  │
+│                  │ /classic                                  Leave for the previous plain interface │                  │
+│── mode AUTO · lea│ /quit                                     Exit                                   │──────────────────│
+│›                 └──────────────────────────────────────────────────────────────────────────────────┘                  │
+│ Enter send · Alt+Enter newline · / commands · Shift+Tab mode · Ctrl+P palette · Ctrl+K model · Ctrl+A agents · F1 help │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘

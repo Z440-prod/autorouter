@@ -234,8 +234,65 @@ def control(args, binary):
     return True
 
 
+def fusion_classic():
+    from .fusion_cli import main as fusion
+    return fusion(["start"])
+
+
 def main():
     args = sys.argv[1:]
+    # Keep the no-argument native launcher and the managed terminal available from the same command.
+    word = args[0].split("=")[0] if args else ""
+    if args[:1] == ["fusion-mcp"]:
+        from .fusion_mcp import main as mcp
+        return mcp()
+    if args[:1] in (["claude"], ["local"]):
+        from .fusion_admin import main as admin
+        sys.exit(admin(args))
+    if args[:1] == ["classic"]:
+        from .fusion_cli import main as fusion
+        if fusion(["start"]) is not None:
+            return
+        args = []
+    elif (not args or args == ["tui"]) and sys.stdin.isatty() and sys.stdout.isatty() \
+            and os.environ.get("AUTOROUTER_START") not in {"native", "classic"}:
+        from .fusion_tui import launch
+        code = launch()
+        if code is None:  # no terminal frontend installed: previous plain interface
+            from .fusion_cli import main as fusion
+            if fusion(["start"]) is not None:
+                return
+        elif code == 10:
+            args = []
+        else:
+            sys.exit(0 if code == 11 and fusion_classic() is None else code)
+    elif not args and sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get("AUTOROUTER_START") != "native":
+        from .fusion_cli import main as fusion
+        if fusion(["start"]) is not None:
+            return
+    if args[:1] == ["native"]:
+        args = args[1:]
+    if word in {"run", "providers", "connect", "disconnect", "status", "doctor",
+                "handoff", "control", "fusion-history", "remember", "--mode", "--provider",
+                "toolchain", "fusion-workspace", "publication",
+                "--collaborate", "--resume", "--plan-only"} and args != ["doctor", "--native"]:
+        from .fusion_cli import main as fusion
+        sys.exit(fusion(args))
+    if args == ["doctor", "--native"]:
+        args = ["doctor"]
+    if args == ["version"]:
+        from . import __version__
+        print(f"AutoRouter {__version__}")
+        return
+    if args and args[0] in {"pulse", "progress"}:
+        from .pulse import main as progress
+        return progress(args[1:])
+    if args[:1] == ["pulse-hook"]:
+        from .pulse_hosts import main as observe
+        return observe(args[1:])
+    if args[:1] == ["speed"]:
+        from .speed import main as speed
+        return speed(args[1:])
     if args[:1] and args[0] in {"install", "uninstall", "hosts", "workspace", "serve", "session-context"}:
         from .hosts import main as host_main
         return host_main(args)

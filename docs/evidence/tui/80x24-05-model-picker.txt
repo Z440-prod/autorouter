@@ -1,0 +1,28 @@
+# 80x24 · model picker
+# terminal 80x24 · coloured cells 787 · distinct colours 4
+┌────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                      ○ Codex  ◌ Claude  ○ Qwen  │
+│                                                                                │
+│  ◆ AutoRouter Fusion  4.1.0                                                    │
+│  One engineering environment for Codex, Claude Code and local Qwen.            │
+│ ┌ Model (applies to the lead provider) ──────────────────────────────────────┐.│
+│ │filter ›                                                                    │ │
+│ │                                                                            │ │
+│ │ auto                              router chooses per task and phase        │ │
+│ │ gpt-6.2-sol                       openai · efforts low/medium/high/xhigh…  │ │
+│ │ gpt-6.2-astra                     openai · efforts low/medium/high/xhigh…  │ │
+│ │ gpt-6.1-terra                     openai · efforts low/medium/high/xhigh…  │ │
+│ │ gpt-6.1-sol                       openai · efforts low/medium/high/xhigh…  │ │
+│ │ gpt-6-astra                       openai · efforts low/medium/high/xhigh…  │ │
+│ │ gpt-6-sol                         openai · efforts low/medium/high/xhigh…  │ │
+│ │ gpt-6-luna                        openai · efforts low/medium/high/xhigh…  │ │
+│ │ gpt-5.6-sol                       openai · efforts low/medium/high/xhigh…  │ │
+│ │ gpt-5.6-terra                     openai · efforts low/medium/high/xhigh…  │ │
+│ │ gpt-5.6-luna                      openai · efforts low/medium/high/xhigh…  │ │
+│ │ gpt-5.5                           openai · efforts low/medium/high/xhigh   │ │
+│ └────────────────────────────────────────────────────────────────────────────┘ │
+│                                                                                │
+│── mode ECO · lead auto ────────────────────────────────────────────────────────│
+│›                                                                               │
+│ Enter send · / commands · Ctrl+P palette · F1 help                             │
+└────────────────────────────────────────────────────────────────────────────────┘

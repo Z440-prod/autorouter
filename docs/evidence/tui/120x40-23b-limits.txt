@@ -1,0 +1,44 @@
+# 120x40 · /limits overlay
+# terminal 120x40 · coloured cells 836 · distinct colours 7
+┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                            ○ Codex signed out  ◌ Claude native session  ○ Qwen offline  │
+│                                                                              │ Providers  ──────────────────────────── │
+│   The task is paused and checkpointed — /resume continues it.                │ ○ OpenAI Codex  signed out              │
+│                                                                              │   model not reported                    │
+│ › /resume 4dec3b1f460840f2bb6cd749                                           │   none · idle                           │
+│                                                                              │   no calls yet                          │
+│ ◆ Fusion 4dec3b1f · verified                                                 │   limit not reported                    │
+│   Strategy parallel · lead mock · mode turbo                                 │ ◌ Anthropic Claude Code  native session │
+│                                                                              │   model not reported                    │
+│   Why: source operator graph                                                 │   none · idle                           │
+│                                                                              │   no calls yet                          │
+│   ✓ a mock done Set a.py to its expected value                               │   limit not observable (use /status in …│
+│   ✓ b mock done Set b.py to its expected value                               │ ○ Local Qwen  offline                   │
+│                                                                              │   model not reported                    │
+│   ✓ verification python3 -m unittest -q exit 0                               │   none · idle                           │
+│                                                                              │   no calls yet                          │
+│   Verified local branch autorouter/fusion/4dec3b1f460840f2bb6cd749 — /diff to│   limit none (local)                    │
+│   review.                                                                    │                                         │
+│                                                                              │ Task graph  ─────────────────────────── │
+│ ℹ Reasoning summary · a (provider-supplied display text)                     │ 4dec3b1f parallel · verified            │
+│   Fixture reasoning summary                                                  │ ✓ a mock done                           │
+│                                                                              │     edits a.py                          │
+│ ◆ a · provider stream                                                        │ ✓ b mock done                           │
+│   Set a.py to its expected value                                             │     edits b.py                          │
+│                                                                              │ verification 1/1 passed                 │
+│ ▸ verification · $ python3 -m unittest -q · exit 0 · Ctrl+O expands          │                                         │
+│                                                                              │ Activity  ───────────────────────────── │
+│ ✕ Unknown command                                                            │ 17:18 a started                         │
+│   /bogus — press F1 or Ctrl+P to list commands                               │ 17:18 a: files a.py                     │
+│                                                                              │ 17:18 a returned a result               │
+│ ℹ Limits                                                                     │ 17:18 a staged in isolated worktree     │
+│   objective 100 bytes (hard cap 1048576) · context 48000 bytes (hard cap     │ 17:18 integrating compatible changes    │
+│   1000000) · tokens 40000                                                    │ 17:18 integration staged                │
+│                                                                              │ 17:18 independent verification running  │
+│   The backend rejects a prompt that does not fit these together; it never    │ 17:18 independent verification finished │
+│   truncates.                                                                 │ 17:18 verified branch refs/heads/autoro…│
+│                                                                              │ 17:18 finished · verified               │
+│── mode TURBO · lead mock · edit 2 · verify `python3 -m unittest -q` · OFFLINE FIXTURE ─────────────────────────────────│
+│›                                                                                                                       │
+│ Enter send · Alt+Enter newline · / commands · Shift+Tab mode · Ctrl+P palette · Ctrl+K model · Ctrl+A … tokens unknown │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘

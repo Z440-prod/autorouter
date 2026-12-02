@@ -1,0 +1,704 @@
+{
+ "routing": {
+  "tasks": [
+   {
+    "task": "dbg-off-by-one",
+    "files": 1,
+    "groups": 1,
+    "eco": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "auto": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "turbo": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    }
+   },
+   {
+    "task": "dbg-mutable-default",
+    "files": 1,
+    "groups": 1,
+    "eco": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "auto": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "turbo": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    }
+   },
+   {
+    "task": "dbg-integer-division",
+    "files": 1,
+    "groups": 1,
+    "eco": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "auto": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "turbo": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    }
+   },
+   {
+    "task": "dbg-stable-sort",
+    "files": 1,
+    "groups": 1,
+    "eco": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "auto": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "turbo": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    }
+   },
+   {
+    "task": "dbg-cross-file",
+    "files": 2,
+    "groups": 1,
+    "eco": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "auto": {
+     "v5_calls": 3,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "turbo": {
+     "v5_calls": 3,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    }
+   },
+   {
+    "task": "feat-slugify",
+    "files": 1,
+    "groups": 1,
+    "eco": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "auto": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "turbo": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    }
+   },
+   {
+    "task": "feat-lru",
+    "files": 1,
+    "groups": 1,
+    "eco": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "auto": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "turbo": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    }
+   },
+   {
+    "task": "feat-cli-flag",
+    "files": 1,
+    "groups": 1,
+    "eco": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "auto": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "turbo": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    }
+   },
+   {
+    "task": "feat-two-file",
+    "files": 1,
+    "groups": 1,
+    "eco": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "auto": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "turbo": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    }
+   },
+   {
+    "task": "feat-retry",
+    "files": 1,
+    "groups": 1,
+    "eco": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "auto": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "turbo": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    }
+   },
+   {
+    "task": "ref-extract-function",
+    "files": 1,
+    "groups": 1,
+    "eco": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "auto": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "turbo": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    }
+   },
+   {
+    "task": "ref-dedupe",
+    "files": 1,
+    "groups": 1,
+    "eco": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "auto": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "turbo": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    }
+   },
+   {
+    "task": "ref-class-to-dataclass",
+    "files": 1,
+    "groups": 1,
+    "eco": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "auto": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "turbo": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    }
+   },
+   {
+    "task": "cmp-find-rate",
+    "files": 1,
+    "groups": 1,
+    "eco": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "auto": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "turbo": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    }
+   },
+   {
+    "task": "cmp-call-chain",
+    "files": 1,
+    "groups": 1,
+    "eco": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "auto": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "turbo": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    }
+   },
+   {
+    "task": "cmp-config-source",
+    "files": 1,
+    "groups": 1,
+    "eco": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "auto": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "turbo": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    }
+   },
+   {
+    "task": "doc-docstrings",
+    "files": 1,
+    "groups": 1,
+    "eco": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "auto": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "turbo": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    }
+   },
+   {
+    "task": "doc-readme-usage",
+    "files": 1,
+    "groups": 1,
+    "eco": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "auto": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "turbo": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    }
+   },
+   {
+    "task": "rs-fix-overflow",
+    "files": 1,
+    "groups": 1,
+    "eco": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "auto": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "turbo": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    }
+   },
+   {
+    "task": "rs-feature-parse",
+    "files": 1,
+    "groups": 1,
+    "eco": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "auto": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "turbo": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    }
+   },
+   {
+    "task": "rs-refactor-iter",
+    "files": 1,
+    "groups": 1,
+    "eco": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "auto": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "turbo": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    }
+   },
+   {
+    "task": "term-exit-codes",
+    "files": 1,
+    "groups": 1,
+    "eco": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "auto": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "turbo": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    }
+   },
+   {
+    "task": "term-quote-safe",
+    "files": 1,
+    "groups": 1,
+    "eco": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "auto": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    },
+    "turbo": {
+     "v5_calls": 1,
+     "v51_calls": 1,
+     "v51_reason": "files are import-coupled or a single group: one worker avoids coordination cost"
+    }
+   }
+  ],
+  "provider_calls_total": {
+   "eco": {
+    "v5": 23,
+    "v51": 23
+   },
+   "auto": {
+    "v5": 25,
+    "v51": 23
+   },
+   "turbo": {
+    "v5": 25,
+    "v51": 23
+   }
+  }
+ },
+ "local_backend": {
+  "backend": "vulkan",
+  "gpu_layers": 99,
+  "model": "$AUTOROUTER_MODELS/Qwen3.5-2B-Q8_0.gguf"
+ },
+ "local": {
+  "tasks": [
+   {
+    "task": "dbg-off-by-one",
+    "category": "debugging",
+    "verified": true,
+    "latency_s": 5.2,
+    "prompt_tokens": 84,
+    "completion_tokens": 213,
+    "total_tokens": 297
+   },
+   {
+    "task": "dbg-mutable-default",
+    "category": "debugging",
+    "verified": true,
+    "latency_s": 3.39,
+    "prompt_tokens": 71,
+    "completion_tokens": 135,
+    "total_tokens": 206
+   },
+   {
+    "task": "dbg-integer-division",
+    "category": "debugging",
+    "verified": true,
+    "latency_s": 0.83,
+    "prompt_tokens": 63,
+    "completion_tokens": 24,
+    "total_tokens": 87
+   },
+   {
+    "task": "dbg-stable-sort",
+    "category": "debugging",
+    "verified": false,
+    "latency_s": 31.25,
+    "prompt_tokens": 83,
+    "completion_tokens": 1200,
+    "total_tokens": 1283
+   },
+   {
+    "task": "dbg-cross-file",
+    "category": "debugging",
+    "skipped": "multi-file: not delegated locally"
+   },
+   {
+    "task": "feat-slugify",
+    "category": "feature",
+    "verified": false,
+    "latency_s": 31.44,
+    "prompt_tokens": 72,
+    "completion_tokens": 1200,
+    "total_tokens": 1272
+   },
+   {
+    "task": "feat-lru",
+    "category": "feature",
+    "verified": false,
+    "latency_s": 4.89,
+    "prompt_tokens": 85,
+    "completion_tokens": 173,
+    "total_tokens": 258
+   },
+   {
+    "task": "feat-cli-flag",
+    "category": "feature",
+    "verified": false,
+    "latency_s": 1.98,
+    "prompt_tokens": 78,
+    "completion_tokens": 61,
+    "total_tokens": 139
+   },
+   {
+    "task": "feat-two-file",
+    "category": "feature",
+    "verified": false,
+    "latency_s": 5.06,
+    "prompt_tokens": 74,
+    "completion_tokens": 183,
+    "total_tokens": 257
+   },
+   {
+    "task": "feat-retry",
+    "category": "feature",
+    "verified": false,
+    "latency_s": 3.34,
+    "prompt_tokens": 73,
+    "completion_tokens": 116,
+    "total_tokens": 189
+   },
+   {
+    "task": "ref-extract-function",
+    "category": "refactoring",
+    "verified": false,
+    "latency_s": 2.53,
+    "prompt_tokens": 107,
+    "completion_tokens": 58,
+    "total_tokens": 165
+   },
+   {
+    "task": "ref-dedupe",
+    "category": "refactoring",
+    "verified": false,
+    "latency_s": 32.38,
+    "prompt_tokens": 102,
+    "completion_tokens": 1200,
+    "total_tokens": 1302
+   },
+   {
+    "task": "ref-class-to-dataclass",
+    "category": "refactoring",
+    "verified": false,
+    "latency_s": 31.53,
+    "prompt_tokens": 78,
+    "completion_tokens": 1200,
+    "total_tokens": 1278
+   },
+   {
+    "task": "cmp-find-rate",
+    "category": "comprehension",
+    "verified": false,
+    "latency_s": 0.97,
+    "prompt_tokens": 64,
+    "completion_tokens": 20,
+    "total_tokens": 84
+   },
+   {
+    "task": "cmp-call-chain",
+    "category": "comprehension",
+    "verified": false,
+    "latency_s": 0.74,
+    "prompt_tokens": 59,
+    "completion_tokens": 14,
+    "total_tokens": 73
+   },
+   {
+    "task": "cmp-config-source",
+    "category": "comprehension",
+    "verified": false,
+    "latency_s": 1.52,
+    "prompt_tokens": 70,
+    "completion_tokens": 44,
+    "total_tokens": 114
+   },
+   {
+    "task": "doc-docstrings",
+    "category": "documentation",
+    "verified": true,
+    "latency_s": 4.96,
+    "prompt_tokens": 91,
+    "completion_tokens": 156,
+    "total_tokens": 247
+   },
+   {
+    "task": "doc-readme-usage",
+    "category": "documentation",
+    "verified": true,
+    "latency_s": 4.23,
+    "prompt_tokens": 74,
+    "completion_tokens": 141,
+    "total_tokens": 215
+   },
+   {
+    "task": "rs-fix-overflow",
+    "category": "debugging",
+    "verified": false,
+    "latency_s": 32.02,
+    "prompt_tokens": 101,
+    "completion_tokens": 1200,
+    "total_tokens": 1301
+   },
+   {
+    "task": "rs-feature-parse",
+    "category": "feature",
+    "verified": false,
+    "latency_s": 14.31,
+    "prompt_tokens": 85,
+    "completion_tokens": 534,
+    "total_tokens": 619
+   },
+   {
+    "task": "rs-refactor-iter",
+    "category": "refactoring",
+    "verified": false,
+    "latency_s": 3.44,
+    "prompt_tokens": 126,
+    "completion_tokens": 94,
+    "total_tokens": 220
+   },
+   {
+    "task": "term-exit-codes",
+    "category": "terminal",
+    "verified": true,
+    "latency_s": 2.99,
+    "prompt_tokens": 93,
+    "completion_tokens": 72,
+    "total_tokens": 165
+   },
+   {
+    "task": "term-quote-safe",
+    "category": "terminal",
+    "verified": true,
+    "latency_s": 1.08,
+    "prompt_tokens": 69,
+    "completion_tokens": 23,
+    "total_tokens": 92
+   }
+  ],
+  "verified": 7,
+  "attempted": 22,
+  "by_category": {
+   "debugging": "3/5",
+   "feature": "0/6",
+   "refactoring": "0/4",
+   "comprehension": "0/3",
+   "documentation": "2/2",
+   "terminal": "2/2"
+  },
+  "tokens_local_total": 9863,
+  "mean_latency_s": 10.0
+ }
+}

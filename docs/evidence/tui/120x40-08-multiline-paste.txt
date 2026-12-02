@@ -1,0 +1,44 @@
+# 120x40 · multiline paste in composer
+# terminal 120x40 · coloured cells 1080 · distinct colours 6
+┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                            ○ Codex signed out  ◌ Claude native session  ○ Qwen offline  │
+│                                                                              │ Providers  ──────────────────────────── │
+│  ◆ AutoRouter Fusion  4.1.0                                                  │ ○ OpenAI Codex  signed out              │
+│  One engineering environment for Codex, Claude Code and local Qwen.          │   model not reported                    │
+│  Describe an objective; Fusion routes, delegates and verifies it independent…│   none · idle                           │
+│                                                                              │   no calls yet                          │
+│  ○ OpenAI Codex          signed out      unknown · not reported              │ ◌ Anthropic Claude Code  native session │
+│      Run `codex login` in another terminal, then /providers → re-check.      │   model not reported                    │
+│  ◌ Anthropic Claude Code native session  via MCP · usage not observable      │   none · idle                           │
+│      Native only: /handoff NODE, then /fusion-task in your Claude session.   │ ○ Local Qwen  offline                   │
+│  ○ Local Qwen            offline         unknown · start with /local sta…    │   model not reported                    │
+│      Offline. /local start launches the configured worker.                   │   none · idle                           │
+│                                                                              │   no calls yet                          │
+│  Enter     send objective                                                    │                                         │
+│  Alt+Enter new line (paste keeps everything)                                 │ Task graph  ─────────────────────────── │
+│  /         commands                                                          │ no task yet                             │
+│  Shift+Tab cycle mode: eco · auto · turbo · deep · manual                    │                                         │
+│  Ctrl+P    command palette                                                   │ Activity  ───────────────────────────── │
+│  Ctrl+A    provider panels side by side                                      │ no activity yet                         │
+│  F1        all shortcuts                                                     │                                         │
+│                                                                              │                                         │
+│                                                                              │                                         │
+│                                                                              │                                         │
+│                                                                              │                                         │
+│                                                                              │                                         │
+│                                                                              │                                         │
+│                                                                              │                                         │
+│                                                                              │                                         │
+│── 14 lines · mode ECO · lead auto ─────────────────────────────────────────────────────────────────────────────────────│
+│      return total                                                                                                      │
+│  ```                                                                                                                   │
+│  - requirement 1: keep the public API stable and add tests                                                             │
+│  - requirement 2: keep the public API stable and add tests                                                             │
+│  - requirement 3: keep the public API stable and add tests                                                             │
+│  - requirement 4: keep the public API stable and add tests                                                             │
+│  - requirement 5: keep the public API stable and add tests                                                             │
+│  - requirement 6: keep the public API stable and add tests                                                             │
+│  - requirement 7: keep the public API stable and add tests                                                             │
+│  - requirement 8: keep the public API stable and add tests                                                             │
+│ Enter send · Alt+Enter newline · / commands · Shift+Tab mode · Ctrl+P palette · Ctrl+K model · Ctrl+A agents · F1 help │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘

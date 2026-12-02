@@ -1,0 +1,28 @@
+# 80x24 · command palette
+# terminal 80x24 · coloured cells 710 · distinct colours 4
+┌────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                      ○ Codex  ◌ Claude  ○ Qwen  │
+│                                                                                │
+│ ┌ Command palette ───────────────────────────────────────────────────────────┐ │
+│ │filter ›                                                                    │ │
+│ │                                                                            │.│
+│ │ /help                             Keyboard shortcuts and commands          │ │
+│ │ /model [name|auto]                Choose the model for the lead provider   │ │
+│ │ /effort [level|auto]              Choose reasoning effort                  │ │
+│ │ /mode [eco|auto|turbo|deep|manual]Choose execution mode                    │ │
+│ │ /provider [openai|anthropic|local…Pin the lead provider (needed for manu…  │ │
+│ │ /providers                        Provider connection management           │ │
+│ │ /agents                           Provider panels side by side             │ │
+│ │ /tasks                            Expanded task graph and live activity    │ │
+│ │ /memory [query]                   Search shared project memory (Obsidian)  │ │
+│ │ /diff [task-id]                   Diff of the last verified branch, or w…  │ │
+│ │ /usage                            Reported token usage per provider and …  │ │
+│ │ /resume [task-id]                 Resume or inspect a previous session     │ │
+│ │ /interrupt [node]                 Interrupt one worker (or all) without …  │ │
+│ │ /files [path ...]                 Set the paths workers may edit           │ │
+│ │ /verify [command]                 Set the independent verification comma…  │ │
+│ │ /plan                             Toggle plan-only (no execution)          │ │
+│─└────────────────────────────────────────────────────────────────────────────┘─│
+│›                                                                               │
+│ Enter send · / commands · Ctrl+P palette · F1 help                             │
+└────────────────────────────────────────────────────────────────────────────────┘

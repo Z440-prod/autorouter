@@ -1,0 +1,34 @@
+# 100x30 · /limits overlay
+# terminal 100x30 · coloured cells 585 · distinct colours 6
+┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                                          ○ Codex  ◌ Claude  ○ Qwen  │
+│   ✓ a mock done Set a.py to its expected value                 │ Providers  ────────────────────── │
+│   ✓ b mock done Set b.py to its expected value                 │ ○ OpenAI Codex  signed out        │
+│                                                                │   model not reported              │
+│   ✓ verification python3 -m unittest -q exit 0                 │   none · idle                     │
+│                                                                │   no calls yet                    │
+│   Verified local branch                                        │ ◌ Anthropic Claude Code  native se│
+│   autorouter/fusion/d6e8ac312c784015ad4a1adc — /diff to review.│   model not reported              │
+│                                                                │   none · idle                     │
+│ ℹ Reasoning summary · a (provider-supplied display text)       │ ○ Local Qwen  offline             │
+│   Fixture reasoning summary                                    │   model not reported              │
+│                                                                │   none · idle                     │
+│ ◆ a · provider stream                                          │   no calls yet                    │
+│   Set a.py to its expected value                               │                                   │
+│                                                                │ Task graph  ───────────────────── │
+│ ▸ verification · $ python3 -m unittest -q · exit 0 · Ctrl+O exp│ d6e8ac31 parallel · verified      │
+│                                                                │ ✓ a mock done                     │
+│ ✕ Unknown command                                              │     edits a.py                    │
+│   /bogus — press F1 or Ctrl+P to list commands                 │ ✓ b mock done                     │
+│                                                                │     edits b.py                    │
+│ ℹ Limits                                                       │ verification 1/1 passed           │
+│   objective 100 bytes (hard cap 1048576) · context 48000 bytes │                                   │
+│   (hard cap 1000000) · tokens 40000                            │ Activity  ─────────────────────── │
+│                                                                │ 17:17 independent verification ru…│
+│   The backend rejects a prompt that does not fit these         │ 17:17 independent verification fi…│
+│   together; it never truncates.                                │ 17:17 verified branch refs/heads/…│
+│                                                                │ 17:17 finished · verified         │
+│── mode TURBO · lead mock · edit 2 · verify `python3 -m unittest -q` · OFFLINE FIXTURE ─────────────│
+│›                                                                                                   │
+│ Enter send · Alt+Enter newline · / commands · Shift+Tab mode · Ctrl+P palette · Ct… tokens unknown │
+└────────────────────────────────────────────────────────────────────────────────────────────────────┘

@@ -1,0 +1,44 @@
+ ◆ AutoRouter Fusion  app@master                           ○ Codex signed out  ◌ Claude native session  ○ Qwen offline
+ ◆ Workspace                                                                  │ Providers  ────────────────────────────
+   uncommitted changes: ask                                                   │ ○ OpenAI Codex  signed out
+                                                                              │   model not reported
+   main /tmp/fusion-demo/app at 5f155f1ffb4a · 0 uncommitted         │   none · idle
+                                                                              │   no calls yet
+   bench /tmp/fusion-demo/bench at 62900e08fbd5 · 0 uncommitted      │   limit not reported
+                                                                              │ ◌ Anthropic Claude Code  native session
+   /repo /toolchain /check /dirty change this. Unregistered repositories are  │   model not reported
+   never read.                                                                │   none · idle
+                                                                              │   no calls yet
+ ◆ Workspace                                                                  │   limit not observable (use /status in …
+   uncommitted changes: ask                                                   │ ○ Local Qwen  offline
+                                                                              │   model not reported
+   main /tmp/fusion-demo/app at 5f155f1ffb4a · 0 uncommitted         │   none · idle
+                                                                              │   no calls yet
+   • checks: python3 -m unittest discover -s tests                            │   limit none (local)
+                                                                              │
+   bench /tmp/fusion-demo/bench at 62900e08fbd5 · 0 uncommitted      │ Task graph  ───────────────────────────
+                                                                              │ no task yet
+   /repo /toolchain /check /dirty change this. Unregistered repositories are  │
+   never read.                                                                │ Activity  ─────────────────────────────
+                                                                              │ no activity yet
+ ◆ Workspace                                                                  │
+   uncommitted changes: ask                                                   │
+                                                                              │
+   main /tmp/fusion-demo/app at 5f155f1ffb4a · 0 uncommitted         │
+                                                                              │
+   • checks: python3 -m unittest discover -s tests                            │
+                                                                              │
+   bench /tmp/fusion-demo/bench at 62900e08fbd5 · 0 uncommitted      │
+                                                                              │
+   /repo /toolchain /check /dirty change this. Unregistered repositories are  │
+   never read.                                                                │
+                                                                              │
+                                                                              │
+                                                                              │
+                                                                              │
+                                                                              │
+                                                                              │
+                                                                              │
+── mode AUTO · lead mock · OFFLINE FIXTURE ─────────────────────────────────────────────────────────────────────────────
+›
+ offline mock provider selected — no inference

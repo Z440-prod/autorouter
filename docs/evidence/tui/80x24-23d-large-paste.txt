@@ -1,0 +1,28 @@
+# 80x24 · 80KB multiline paste
+# terminal 80x24 · coloured cells 133 · distinct colours 5
+┌────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                      ○ Codex  ◌ Claude  ○ Qwen  │
+│   1000000) · tokens 40000                                                      │
+│                                                                                │
+│   The backend rejects a prompt that does not fit these together; it never      │
+│   truncates.                                                                   │
+│                                                                                │
+│ ✕ Prompt too large                                                             │
+│   500 bytes exceeds the objective limit of 100 bytes. Your draft is kept in the│
+│   composer; nothing was truncated or sent. Raise it with /limits objective=N   │
+│   (hard cap 1048576) or attach the document with /spec PATH.                   │
+│                                                                                │
+│ ℹ Limits                                                                       │
+│   objective 262144 bytes (hard cap 1048576) · context 48000 bytes (hard cap    │
+│   1000000) · tokens 40000                                                      │
+│                                                                                │
+│   The backend rejects a prompt that does not fit these together; it never      │
+│   truncates.                                                                   │
+│                                                                                │
+│── 81000 bytes · 1501 lines · mode TURBO · lead mock · edit 2 · verify `python3 │
+│  line of a long specification pasted into the composer                         │
+│  line of a long specification pasted into the composer                         │
+│  line of a long specification pasted into the composer                         │
+│                                                                                │
+│ Enter send · / commands · Ctrl+P palette · F1 help             tokens unknown  │
+└────────────────────────────────────────────────────────────────────────────────┘

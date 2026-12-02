@@ -1,0 +1,34 @@
+# 100x30 · resuming selected session
+# terminal 100x30 · coloured cells 616 · distinct colours 7
+┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                                          ○ Codex  ◌ Claude  ○ Qwen  │
+│                                                                │ Providers  ────────────────────── │
+│ ◆ a · provider stream                                          │ ○ OpenAI Codex  signed out        │
+│   Set a.py to its expected value                               │   model not reported              │
+│                                                                │   none · idle                     │
+│ ℹ Reasoning summary · b (provider-supplied display text)       │   no calls yet                    │
+│   Fixture reasoning summary                                    │ ◌ Anthropic Claude Code  native se│
+│                                                                │   model not reported              │
+│ ◆ b · provider stream                                          │   none · idle                     │
+│   Set b.py to its expected value                               │ ○ Local Qwen  offline             │
+│                                                                │   model not reported              │
+│ ✕ Task did not complete                                        │   none · idle                     │
+│   Unfinished subtasks are checkpointed                         │   no calls yet                    │
+│                                                                │                                   │
+│   The task is paused and checkpointed — /resume continues it.  │ Task graph  ───────────────────── │
+│                                                                │ d6e8ac31 parallel · running       │
+│ › /resume d6e8ac312c784015ad4a1adc                             │ ◐ a mock running                  │
+│                                                                │     edits a.py                    │
+│ ◆ Fusion d6e8ac31 · running                                    │ ✓ b mock done                     │
+│   Strategy parallel · lead mock · mode turbo                   │     edits b.py                    │
+│                                                                │ verification 0/1 passed           │
+│   Why: source operator graph                                   │                                   │
+│                                                                │ Activity  ─────────────────────── │
+│   ◐ a mock running                                             │ 17:17 task started                │
+│   ✓ b mock done Set b.py to its expected value                 │ 17:17 mock reserved for a · fixtu…│
+│                                                                │ 17:17 a started                   │
+│ ⠴ working · 1s elapsed · 1/2 subtasks staged · Mock on a                                           │
+│── mode TURBO · lead mock · edit 2 · verify `python3 -m unittest -q` · OFFLINE FIXTURE ─────────────│
+│›                                                                                                   │
+│ Ctrl+X interrupt worker · Ctrl+C interrupt all · Ctrl+T task graph · Ctrl+A agents tokens unknown  │
+└────────────────────────────────────────────────────────────────────────────────────────────────────┘

@@ -1,0 +1,44 @@
+# 120x40 · 6500-byte draft in the composer, no fixed limit
+# terminal 120x40 · coloured cells 700 · distinct colours 7
+┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ◆ AutoRouter Fusion  repo@main                            ○ Codex signed out  ◌ Claude native session  ○ Qwen offline  │
+│                                                                              │ Providers  ──────────────────────────── │
+│ › /resume 4dec3b1f460840f2bb6cd749                                           │ ○ OpenAI Codex  signed out              │
+│                                                                              │   model not reported                    │
+│ ◆ Fusion 4dec3b1f · verified                                                 │   none · idle                           │
+│   Strategy parallel · lead mock · mode turbo                                 │   no calls yet                          │
+│                                                                              │ ◌ Anthropic Claude Code  native session │
+│   Why: source operator graph                                                 │   model not reported                    │
+│                                                                              │   none · idle                           │
+│   ✓ a mock done Set a.py to its expected value                               │ ○ Local Qwen  offline                   │
+│   ✓ b mock done Set b.py to its expected value                               │   model not reported                    │
+│                                                                              │   none · idle                           │
+│   ✓ verification python3 -m unittest -q exit 0                               │   no calls yet                          │
+│                                                                              │                                         │
+│   Verified local branch autorouter/fusion/4dec3b1f460840f2bb6cd749 — /diff to│ Task graph  ─────────────────────────── │
+│   review.                                                                    │ 4dec3b1f parallel · verified            │
+│                                                                              │ ✓ a mock done                           │
+│ ℹ Reasoning summary · a (provider-supplied display text)                     │     edits a.py                          │
+│   Fixture reasoning summary                                                  │ ✓ b mock done                           │
+│                                                                              │     edits b.py                          │
+│ ◆ a · provider stream                                                        │ verification 1/1 passed                 │
+│   Set a.py to its expected value                                             │                                         │
+│                                                                              │ Activity  ───────────────────────────── │
+│ ▸ verification · $ python3 -m unittest -q · exit 0 · Ctrl+O expands          │ 17:18 integration staged                │
+│                                                                              │ 17:18 independent verification running  │
+│ ✕ Unknown command                                                            │ 17:18 independent verification finished │
+│   /bogus — press F1 or Ctrl+P to list commands                               │ 17:18 verified branch refs/heads/autoro…│
+│                                                                              │ 17:18 finished · verified               │
+│── 6500 bytes · mode TURBO · lead mock · edit 2 · verify `python3 -m unittest -q` · OFFLINE FIXTURE ────────────────────│
+│  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
+│  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
+│  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
+│  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
+│  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
+│  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
+│  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
+│  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
+│  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
+│  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx                                                     │
+│ Enter send · Alt+Enter newline · / commands · Shift+Tab mode · Ctrl+P palette · Ctrl+K model · Ctrl+A … tokens unknown │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘

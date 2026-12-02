@@ -1,0 +1,494 @@
+[
+ {
+  "check": "80x24 startup shows branding and three providers",
+  "passed": true
+ },
+ {
+  "check": "80x24 no provider is blocked on startup",
+  "passed": true
+ },
+ {
+  "check": "80x24 F1 help",
+  "passed": true
+ },
+ {
+  "check": "80x24 help scrolls to the last command",
+  "passed": true
+ },
+ {
+  "check": "80x24 command palette",
+  "passed": true
+ },
+ {
+  "check": "80x24 palette filter",
+  "passed": true
+ },
+ {
+  "check": "80x24 slash completion",
+  "passed": true
+ },
+ {
+  "check": "80x24 shift+tab cycles mode",
+  "passed": true
+ },
+ {
+  "check": "80x24 /mode eco",
+  "passed": true
+ },
+ {
+  "check": "80x24 effort picker",
+  "passed": true
+ },
+ {
+  "check": "80x24 provider manager",
+  "passed": true
+ },
+ {
+  "check": "80x24 multiline paste keeps all lines",
+  "passed": true
+ },
+ {
+  "check": "80x24 paste did not submit",
+  "passed": true
+ },
+ {
+  "check": "80x24 agents view",
+  "passed": true
+ },
+ {
+  "check": "80x24 task starts and shows live strip",
+  "passed": true
+ },
+ {
+  "check": "80x24 expanded task graph",
+  "passed": true
+ },
+ {
+  "check": "80x24 resize keeps working",
+  "passed": true
+ },
+ {
+  "check": "80x24 interrupt keeps harness alive",
+  "passed": true
+ },
+ {
+  "check": "80x24 interrupted task is paused/stopped, harness open",
+  "passed": true
+ },
+ {
+  "check": "80x24 sessions picker",
+  "passed": true
+ },
+ {
+  "check": "80x24 resumed session verifies",
+  "passed": true
+ },
+ {
+  "check": "80x24 live provider stream kept apart from task events",
+  "passed": true
+ },
+ {
+  "check": "80x24 diff viewer",
+  "passed": true
+ },
+ {
+  "check": "80x24 usage view says unknown",
+  "passed": true
+ },
+ {
+  "check": "80x24 unknown command error",
+  "passed": true
+ },
+ {
+  "check": "80x24 6500-byte draft accepted (old 6000 limit gone)",
+  "passed": true
+ },
+ {
+  "check": "80x24 /limits reports configurable limits",
+  "passed": true
+ },
+ {
+  "check": "80x24 oversize prompt kept, not sent, with guidance",
+  "passed": true
+ },
+ {
+  "check": "80x24 80KB paste stays responsive (5.5s)",
+  "passed": true
+ },
+ {
+  "check": "80x24 claude handoff awaiting user",
+  "passed": true
+ },
+ {
+  "check": "100x30 startup shows branding and three providers",
+  "passed": true
+ },
+ {
+  "check": "100x30 no provider is blocked on startup",
+  "passed": true
+ },
+ {
+  "check": "100x30 F1 help",
+  "passed": true
+ },
+ {
+  "check": "100x30 help scrolls to the last command",
+  "passed": true
+ },
+ {
+  "check": "100x30 command palette",
+  "passed": true
+ },
+ {
+  "check": "100x30 palette filter",
+  "passed": true
+ },
+ {
+  "check": "100x30 slash completion",
+  "passed": true
+ },
+ {
+  "check": "100x30 shift+tab cycles mode",
+  "passed": true
+ },
+ {
+  "check": "100x30 /mode eco",
+  "passed": true
+ },
+ {
+  "check": "100x30 effort picker",
+  "passed": true
+ },
+ {
+  "check": "100x30 provider manager",
+  "passed": true
+ },
+ {
+  "check": "100x30 multiline paste keeps all lines",
+  "passed": true
+ },
+ {
+  "check": "100x30 paste did not submit",
+  "passed": true
+ },
+ {
+  "check": "100x30 agents view",
+  "passed": true
+ },
+ {
+  "check": "100x30 task starts and shows live strip",
+  "passed": true
+ },
+ {
+  "check": "100x30 sidebar shows graph and activity",
+  "passed": true
+ },
+ {
+  "check": "100x30 expanded task graph",
+  "passed": true
+ },
+ {
+  "check": "100x30 resize keeps working",
+  "passed": true
+ },
+ {
+  "check": "100x30 interrupt keeps harness alive",
+  "passed": true
+ },
+ {
+  "check": "100x30 interrupted task is paused/stopped, harness open",
+  "passed": true
+ },
+ {
+  "check": "100x30 sessions picker",
+  "passed": true
+ },
+ {
+  "check": "100x30 resumed session verifies",
+  "passed": true
+ },
+ {
+  "check": "100x30 live provider stream kept apart from task events",
+  "passed": true
+ },
+ {
+  "check": "100x30 diff viewer",
+  "passed": true
+ },
+ {
+  "check": "100x30 usage view says unknown",
+  "passed": true
+ },
+ {
+  "check": "100x30 unknown command error",
+  "passed": true
+ },
+ {
+  "check": "100x30 6500-byte draft accepted (old 6000 limit gone)",
+  "passed": true
+ },
+ {
+  "check": "100x30 /limits reports configurable limits",
+  "passed": true
+ },
+ {
+  "check": "100x30 oversize prompt kept, not sent, with guidance",
+  "passed": true
+ },
+ {
+  "check": "100x30 80KB paste stays responsive (5.5s)",
+  "passed": true
+ },
+ {
+  "check": "100x30 claude handoff awaiting user",
+  "passed": true
+ },
+ {
+  "check": "120x40 startup shows branding and three providers",
+  "passed": true
+ },
+ {
+  "check": "120x40 no provider is blocked on startup",
+  "passed": true
+ },
+ {
+  "check": "120x40 F1 help",
+  "passed": true
+ },
+ {
+  "check": "120x40 help scrolls to the last command",
+  "passed": true
+ },
+ {
+  "check": "120x40 command palette",
+  "passed": true
+ },
+ {
+  "check": "120x40 palette filter",
+  "passed": true
+ },
+ {
+  "check": "120x40 slash completion",
+  "passed": true
+ },
+ {
+  "check": "120x40 shift+tab cycles mode",
+  "passed": true
+ },
+ {
+  "check": "120x40 /mode eco",
+  "passed": true
+ },
+ {
+  "check": "120x40 effort picker",
+  "passed": true
+ },
+ {
+  "check": "120x40 provider manager",
+  "passed": true
+ },
+ {
+  "check": "120x40 multiline paste keeps all lines",
+  "passed": true
+ },
+ {
+  "check": "120x40 paste did not submit",
+  "passed": true
+ },
+ {
+  "check": "120x40 agents view",
+  "passed": true
+ },
+ {
+  "check": "120x40 task starts and shows live strip",
+  "passed": true
+ },
+ {
+  "check": "120x40 sidebar shows graph and activity",
+  "passed": true
+ },
+ {
+  "check": "120x40 expanded task graph",
+  "passed": true
+ },
+ {
+  "check": "120x40 resize keeps working",
+  "passed": true
+ },
+ {
+  "check": "120x40 interrupt keeps harness alive",
+  "passed": true
+ },
+ {
+  "check": "120x40 interrupted task is paused/stopped, harness open",
+  "passed": true
+ },
+ {
+  "check": "120x40 sessions picker",
+  "passed": true
+ },
+ {
+  "check": "120x40 resumed session verifies",
+  "passed": true
+ },
+ {
+  "check": "120x40 live provider stream kept apart from task events",
+  "passed": true
+ },
+ {
+  "check": "120x40 diff viewer",
+  "passed": true
+ },
+ {
+  "check": "120x40 usage view says unknown",
+  "passed": true
+ },
+ {
+  "check": "120x40 unknown command error",
+  "passed": true
+ },
+ {
+  "check": "120x40 6500-byte draft accepted (old 6000 limit gone)",
+  "passed": true
+ },
+ {
+  "check": "120x40 /limits reports configurable limits",
+  "passed": true
+ },
+ {
+  "check": "120x40 oversize prompt kept, not sent, with guidance",
+  "passed": true
+ },
+ {
+  "check": "120x40 80KB paste stays responsive (5.6s)",
+  "passed": true
+ },
+ {
+  "check": "120x40 claude handoff awaiting user",
+  "passed": true
+ },
+ {
+  "check": "160x50 startup shows branding and three providers",
+  "passed": true
+ },
+ {
+  "check": "160x50 no provider is blocked on startup",
+  "passed": true
+ },
+ {
+  "check": "160x50 F1 help",
+  "passed": true
+ },
+ {
+  "check": "160x50 help scrolls to the last command",
+  "passed": true
+ },
+ {
+  "check": "160x50 command palette",
+  "passed": true
+ },
+ {
+  "check": "160x50 palette filter",
+  "passed": true
+ },
+ {
+  "check": "160x50 slash completion",
+  "passed": true
+ },
+ {
+  "check": "160x50 shift+tab cycles mode",
+  "passed": true
+ },
+ {
+  "check": "160x50 /mode eco",
+  "passed": true
+ },
+ {
+  "check": "160x50 effort picker",
+  "passed": true
+ },
+ {
+  "check": "160x50 provider manager",
+  "passed": true
+ },
+ {
+  "check": "160x50 multiline paste keeps all lines",
+  "passed": true
+ },
+ {
+  "check": "160x50 paste did not submit",
+  "passed": true
+ },
+ {
+  "check": "160x50 agents view",
+  "passed": true
+ },
+ {
+  "check": "160x50 task starts and shows live strip",
+  "passed": true
+ },
+ {
+  "check": "160x50 sidebar shows graph and activity",
+  "passed": true
+ },
+ {
+  "check": "160x50 expanded task graph",
+  "passed": true
+ },
+ {
+  "check": "160x50 resize keeps working",
+  "passed": true
+ },
+ {
+  "check": "160x50 interrupt keeps harness alive",
+  "passed": true
+ },
+ {
+  "check": "160x50 interrupted task is paused/stopped, harness open",
+  "passed": true
+ },
+ {
+  "check": "160x50 sessions picker",
+  "passed": true
+ },
+ {
+  "check": "160x50 resumed session verifies",
+  "passed": true
+ },
+ {
+  "check": "160x50 live provider stream kept apart from task events",
+  "passed": true
+ },
+ {
+  "check": "160x50 diff viewer",
+  "passed": true
+ },
+ {
+  "check": "160x50 usage view says unknown",
+  "passed": true
+ },
+ {
+  "check": "160x50 unknown command error",
+  "passed": true
+ },
+ {
+  "check": "160x50 6500-byte draft accepted (old 6000 limit gone)",
+  "passed": true
+ },
+ {
+  "check": "160x50 /limits reports configurable limits",
+  "passed": true
+ },
+ {
+  "check": "160x50 oversize prompt kept, not sent, with guidance",
+  "passed": true
+ },
+ {
+  "check": "160x50 80KB paste stays responsive (5.5s)",
+  "passed": true
+ },
+ {
+  "check": "160x50 claude handoff awaiting user",
+  "passed": true
+ }
+]

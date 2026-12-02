@@ -1,0 +1,44 @@
+ ◆ AutoRouter Fusion  app@master                           ○ Codex signed out  ◌ Claude native session  ○ Qwen offline
+                                                                              │ Providers  ────────────────────────────
+   main /tmp/fusion-demo/app at 5f155f1ffb4a · 0 uncommitted         │ ○ OpenAI Codex  signed out
+                                                                              │   model not reported
+   • checks: python3 -m unittest discover -s tests                            │   none · idle
+                                                                              │   no calls yet
+   bench /tmp/fusion-demo/bench at 62900e08fbd5 · 0 uncommitted      │   limit not reported
+                                                                              │ ◌ Anthropic Claude Code  native session
+   /repo /toolchain /check /dirty change this. Unregistered repositories are  │   model not reported
+   never read.                                                                │   none · idle
+                                                                              │   no calls yet
+ › Continue development                                                       │   limit not observable (use /status in …
+                                                                              │ ○ Local Qwen  offline
+ ◆ Fusion 9a009a47 · paused                                                   │   model not reported
+   Strategy agentic · lead mock · mode auto                                   │   none · idle
+                                                                              │   no calls yet
+   Why: source open-ended objective: exploration through mediated repository  │   limit none (local)
+   tools                                                                      │
+                                                                              │ Task graph  ───────────────────────────
+   ○ claude-security-review anthropic pending                                 │ 9a009a47 agentic · paused
+   ✓ implement mock done Implemented                                          │ ○ claude-security-review anthropic pendi
+   ✓ investigate mock done Three open items                                   │     after implement
+                                                                              │ ✓ implement mock done
+   Budget turbo · 6377 of 200.0k reported frontier tokens                     │     after investigate
+                                                                              │ ✓ investigate mock done
+   Claude assignment claude-security-review is waiting. In your terminal:     │ verification 0/1 passed
+                                                                              │
+     │ cd /tmp/fusion-demo/app && claude                             │ Activity  ─────────────────────────────
+     │ /fusion-task                                                           │ 19:39 task started
+                                                                              │ 19:39 plan ready · 2 subtasks
+   Recovery: complete the assignment above, then /resume.                     │ 19:39 investigate started
+                                                                              │ 19:39 mock reserved for investigate · f…
+   Stopped: Waiting for your Claude Code session on: claude-security-review.  │ 19:39 investigate returned a result
+   In /tmp/fusion-demo/app run claude and then /fusion-task          │ 19:39 implement started
+                                                                              │ 19:39 mock reserved for implement · fix…
+ ✕ Task did not complete                                                      │ 19:39 implement returned a result
+   Waiting for your Claude Code session on: claude-security-review. In        │ 19:39 claude assigned
+   /tmp/fusion-demo/app run claude and then /fusion-task             │ 19:39 finished · paused
+                                                                              │
+   The task is paused and checkpointed — /resume continues it.                │
+                                                                              │
+── mode AUTO · lead mock · OFFLINE FIXTURE ─────────────────────────────────────────────────────────────────────────────
+›
+ Enter send · Alt+Enter newline · / commands · Shift+Tab mode · Ctrl+P palette · Ctrl+K model · Ctrl+A … tokens unknown
