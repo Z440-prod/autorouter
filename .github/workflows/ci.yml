@@ -33,7 +33,9 @@ jobs:
       - run: cargo test --release --locked --manifest-path tui/Cargo.toml
       - name: Fresh-machine install and rollback
         run: |
-          HOME="$(mktemp -d)" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" \
+          # Resolve rustup's directories before HOME is replaced by an empty one.
+          export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+          HOME="$(mktemp -d)" \
             bash -ec './install.sh; "$HOME/.local/bin/autorouter" toolchain list; "$HOME"/.local/lib/autorouter/releases/*/rollback.sh; test ! -e "$HOME/.local/bin/autorouter"'
   secrets:
     runs-on: ubuntu-latest
