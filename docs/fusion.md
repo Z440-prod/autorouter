@@ -155,7 +155,22 @@ Measured with Qwen3.5-2B Q8_0 on six small hand-written fixes (`docs/evidence/lo
 verified**, 8–13 s per attempt. No frontier-token saving has been measured.
 
 ### Terminal interface
-`/workspace /repo /toolchain /check /dirty /budget /agentic /publication /diagnose /restart /migrate`.
+`/workspace /repo /toolchain /check /dirty /budget /agentic /publication /diagnose /restart /migrate /task`.
+
+### Messages and tasks
+A new message is classified, without a frontier model, before anything is scheduled:
+
+| Message | Handling |
+| --- | --- |
+| Status or result question | Stored task state, no provider call; works while a task runs |
+| Chat or clarification | An already-running local model, otherwise fixed text |
+| Unclear ("continue", "fix it", a bare topic) | Not started; `/task` runs it as written |
+| Request to look ("inspect ...", "explain ...") | Read-only task |
+| Request to change ("fix ...", "implement ...") | Engineering task |
+
+The rules are English phrase matching, so they can misread unusual wording; the safe side is not starting.
+On the command line, explicit execution options (`--provider`, `--mode`, `--max-tokens`, edit paths, checks)
+let unclear text run; status questions and chat never do.
 Recovery, read-only diagnostics and toolchain preflight: [fusion-v541.md](fusion-v541.md).
 
 ### Measured limits

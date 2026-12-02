@@ -1,6 +1,6 @@
 {
   "name": "autorouter",
-  "version": "5.4.1",
+  "version": "5.4.2",
   "description": "Project-scoped AutoRouter tools",
   "mcpServers": {
     "autorouter": {

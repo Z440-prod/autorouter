@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.4.2 (2026-12-02)
+
+- Fixed: a message such as "whats happening" was scheduled as an agentic task (about 129,000 reported tokens).
+- Every new message is classified before scheduling. Status and result questions are answered from stored task
+  state; chat uses an already-running local model or fixed text; unclear messages are not started.
+- `/task TEXT` (CLI `--task`) schedules text as written. A request only to look is now read-only.
+
 ## 5.4.1 (2026-12-02)
 
 - Fixed: raising the token limit could not recover a task stopped in planning (`plan phase budget exhausted`).

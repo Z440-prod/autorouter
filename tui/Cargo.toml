@@ -1,6 +1,6 @@
 [package]
 name = "autorouter-tui"
-version = "5.4.1"
+version = "5.4.2"
 edition = "2021"
 description = "AutoRouter Fusion terminal frontend"
 license = "Apache-2.0"

@@ -12,7 +12,7 @@ import subprocess
 import sys
 import time
 
-from . import fusion_preflight, fusion_toolchain, fusion_workspace
+from . import fusion_intent, fusion_preflight, fusion_toolchain, fusion_workspace
 from .fusion import (AGENT_LIMITS, BUDGETS, CLAUDE_ROLES, Run, accounted, lock, new_state, scoped, source_context,
                      task_intent, task_path, totals)
 from .fusion_git import repository, ref, verification_argv
@@ -107,6 +107,7 @@ def parser():
     run.add_argument("--resume", metavar="TASK")
     run.add_argument("--retry-incomplete", action="store_true")
     run.add_argument("--repair", action="store_true", help="Request one repair of a failed verified candidate")
+    run.add_argument("--task", action="store_true", help="Schedule the text as a task even if it reads like a question")
     run.add_argument("--restart", action="store_true", help="With --resume: start a fresh task with the same objective")
     run.add_argument("--migrate", action="store_true", help="With --resume: upgrade a compatible older checkpoint")
     run.add_argument("--read-only", action="store_true", help="Never plan or accept source changes")
@@ -293,6 +294,39 @@ def connection(options, path, cfg):
             cfg["disabled"] = [p for p in cfg.get("disabled", []) if p != name]
         atomic(path, json.dumps(cfg).encode())
     return {"provider": name, "state": "disconnected" if options.action == "disconnect" else "configured"}
+
+
+def converse(root, text):
+    """Answer a message that is not a request for work; None means schedule it. No frontier provider is touched."""
+    def live(state):
+        if state["status"] != "running":
+            return False
+        try:
+            with lock(task_path(root, state["id"]) / "task.lock"):
+                return False
+        except ProviderError:
+            return True
+    return fusion_intent.answer(text, lambda: directory_store(root), live=live, steps=next_steps, totals=totals)
+
+
+def intent_gate(root, options):
+    """Apply the intent layer to a new run. Returns a reply, or None after adjusting options for scheduling."""
+    text = " ".join(options.prompt).strip()
+    if options.resume or options.task or not text or options.spec:
+        return None
+    # Explicit execution options show that a command line was meant to run; questions and chat never do.
+    explicit = getattr(options, "provided", set()) & {"--provider", "--mode", "--max-tokens", "--budget", "--model",
+                                                     "--max-calls", "--context-bytes", "--mock"}
+    shaped = bool(options.file or options.verify or options.graph or options.strategy or options.plan_only
+                  or options.collaborate or options.collaborate_with or options.repo or options.claude
+                  or options.agent == "on" or options.read_only or options.diagnostic == "on")
+    kind = fusion_intent.classify(text)
+    # Explicit edit paths or acceptance commands make an unusual phrasing unambiguous; a question stays a question.
+    if (shaped or explicit) and kind == "ambiguous":
+        return None
+    if kind == fusion_intent.INVESTIGATION and not shaped:
+        options.read_only = True  # asking to look is not permission to change
+    return converse(root, text)
 
 
 def next_steps(state):
@@ -874,7 +908,11 @@ def start(cfg):
             if subprocess.run(["git", "rev-parse", "--git-dir"], capture_output=True).returncode:
                 print("Run autorouter from inside a Git repository with a committed HEAD; tasks work on committed content.")
                 continue
-            args = ["run", "--mode", mode, *(["--provider", provider] if provider else []), line]
+            # The mode and provider shown in the prompt are sticky settings, not consent to run any text.
+            if reply := converse(repository(), line):
+                print(f"{reply['title']}\n{reply['text']}")
+                continue
+            args = ["run", "--mode", mode, *(["--provider", provider] if provider else []), "--task", line]
             try:
                 main(args)
             except SystemExit as error:
@@ -925,6 +963,12 @@ def main(argv):
             result = toolchain_command(options)
         elif options.action in {"connect", "disconnect"}:
             result = connection(options, path, cfg)
+        elif options.action == "run" and (reply := intent_gate(repository(), options)):
+            if sys.stdout.isatty() and not options.quiet:
+                print(f"{reply['title']}\n{reply['text']}")
+            else:
+                print(json.dumps(reply, indent=2))
+            return 0
         elif options.action in {"providers", "doctor"} or (options.action == "status" and not options.task):
             result = provider_status(cfg, doctor=options.action == "doctor")
         else:

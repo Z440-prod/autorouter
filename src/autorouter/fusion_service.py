@@ -16,8 +16,8 @@ import time
 
 from . import __version__, local_service
 from .fusion import task_path, totals
-from .fusion_cli import (MODES, OBJECTIVE_DEFAULT, OBJECTIVE_HARD, PROVIDERS, STRATEGIES, config, connection, directory_store,
-                         next_steps, parser, provider_status, report, run_task)
+from .fusion_cli import (MODES, OBJECTIVE_DEFAULT, OBJECTIVE_HARD, PROVIDERS, STRATEGIES, config, connection, converse,
+                         directory_store, intent_gate, next_steps, parser, provider_status, report, run_task)
 from .fusion_preflight import contributions
 from .fusion_git import repository
 from .memory import SECRET
@@ -111,7 +111,7 @@ class Service:
         for flag, key in (("--memory", "memory"), ("--collaborate", "collaborate"), ("--plan-only", "plan_only"),
                           ("--share-relevant", "share_relevant"), ("--allow-paid", "allow_paid"),
                           ("--retry-incomplete", "retry"), ("--repair", "repair"), ("--restart", "restart"),
-                          ("--migrate", "migrate"), ("--read-only", "read_only")):
+                          ("--migrate", "migrate"), ("--read-only", "read_only"), ("--task", "task")):
             if req.get(key):
                 argv.append(flag)
         for flag, key in (("--repo", "repos"), ("--toolchain", "toolchains"), ("--verify-in", "verify_in"),
@@ -174,6 +174,15 @@ class Service:
             status["can_start"] = bool(local_service.find_server() and local_service.preferred_model())
         self.event("provider", name=name, status=status, integration=INTEGRATION[name])
 
+    def op_ask(self, req):
+        """Intent check made before scheduling; safe while a task is running."""
+        text = (req.get("prompt") or "").strip()
+        if SECRET.search(text):
+            raise ValueError("The message looks like it contains a credential; not sent")
+        if req.get("spec_files"):
+            return {"reply": None}
+        return {"reply": converse(repository(), text) if text else None}
+
     def op_run(self, req):
         if self.task_thread and self.task_thread.is_alive():
             raise ValueError("A task is already running; interrupt it first")
@@ -183,6 +192,15 @@ class Service:
         if SECRET.search(prompt):
             raise ValueError("The objective looks like it contains a credential; not sent")
         options = self.options(req)
+        # Sticky interface settings (files, checks) never turn a question into a task.
+        if not req.get("resume") and not req.get("task") and prompt and not req.get("spec_files"):
+            kind_only = parser().parse_args(["run", "--", prompt])
+            reply = intent_gate(repository(), kind_only)
+            if reply:
+                self.event("task-result", result=None, error=None, reply=reply)  # every run request ends in one
+                return {"started": False, "reply": reply}
+            if kind_only.read_only and not req.get("files"):
+                options.read_only = True
         self.send({"event": "log", "level": "info", "text": "task starting"})
         self.ensure_local(req)
 

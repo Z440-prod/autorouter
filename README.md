@@ -22,7 +22,7 @@ user-run Claude Code subtasks, an optional local model, and independent verifica
 Needs git, Python 3.11+, [bubblewrap](https://github.com/containers/bubblewrap), and Rust (for the full-screen interface).
 
 ```sh
-git clone --branch v5.4.1 --depth 1 https://github.com/Z440-prod/autorouter.git
+git clone --branch v5.4.2 --depth 1 https://github.com/Z440-prod/autorouter.git
 cd autorouter && ./install.sh
 ```
 

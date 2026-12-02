@@ -17,7 +17,7 @@ pub const MODES: [(&str, &str); 5] = [
     ("deep", "strong reasoning, selective independent review"),
     ("manual", "explicit provider and model selection"),
 ];
-pub const COMMANDS: [(&str, &str, &str); 37] = [
+pub const COMMANDS: [(&str, &str, &str); 38] = [
     ("/help", "", "Keyboard shortcuts and commands"),
     ("/model", "[name|auto]", "Choose the model for the lead provider"),
     ("/effort", "[level|auto]", "Choose reasoning effort"),
@@ -32,6 +32,7 @@ pub const COMMANDS: [(&str, &str, &str); 37] = [
     ("/resume", "[task-id]", "Resume or inspect a previous session"),
     ("/restart", "TASK", "Start a fresh task with a stopped task's objective"),
     ("/migrate", "TASK", "Upgrade a compatible older checkpoint and resume it"),
+    ("/task", "[text]", "Schedule text as a task even if it reads like a question"),
     ("/diagnose", "[auto|on|off]", "Read-only diagnostic with tools only (no frontier call)"),
     ("/interrupt", "[node]", "Interrupt one worker (or all) without quitting"),
     ("/files", "[path ...]", "Set the paths workers may edit"),
@@ -131,12 +132,15 @@ pub struct Settings {
     pub diagnostic: Option<String>,
     /// One-shot flag for the next resume: "restart" or "migrate".
     pub resume_as: Option<&'static str>,
+    /// One-shot: schedule the next prompt without the intent check (`/task`).
+    pub as_task: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Pending {
     Hello,
     Run,
+    Ask,
     History(bool),
     TaskDetail,
     Diff,
@@ -186,6 +190,9 @@ pub struct App {
     pub footer_note: Option<(Instant, String)>,
     pub limit_wait: Option<Instant>,
     pub last_prompt: Option<String>,
+    /// Prompt waiting for the intent check, and the last one answered without a task.
+    pub held: Option<String>,
+    pub unscheduled: Option<String>,
     pub streams: HashMap<String, usize>,
 }
 
@@ -308,6 +315,8 @@ impl App {
             footer_note: None,
             limit_wait: None,
             last_prompt: None,
+            held: None,
+            unscheduled: None,
             streams: HashMap::new(),
         };
         if app.be.is_some() {
@@ -376,8 +385,9 @@ impl App {
         let kind = self.pending.remove(&id).unwrap_or(Pending::Misc);
         if !ok {
             let e = error.unwrap_or_else(|| "request failed".into());
-            if kind == Pending::Run {
-                self.running = false;
+            if kind == Pending::Run || kind == Pending::Ask {
+                if kind == Pending::Run { self.running = false; }
+                self.held = None;
                 self.restore_draft();
             }
             if kind != Pending::Assignments {
@@ -476,6 +486,7 @@ impl App {
                     self.messages.push(Message::new(Kind::Tool, &title, l["tail"].as_str().unwrap_or("").trim_end()));
                 }
             }
+            Pending::Ask => self.on_ask(&data),
             Pending::Run | Pending::Misc => {}
         }
     }
@@ -654,6 +665,9 @@ impl App {
         self.running = false;
         self.run_started = None;
         self.live_msg = None;
+        if let Some(text) = v["reply"]["text"].as_str() {
+            self.notice(Kind::Assistant, v["reply"]["title"].as_str().unwrap_or(""), text);
+        }
         if let Some(e) = v["error"].as_str() {
             let mut text = e.to_string();
             let low = e.to_lowercase();
@@ -691,10 +705,6 @@ impl App {
             self.command(&t);
             return;
         }
-        if self.running {
-            self.note("a task is running — /interrupt it first");
-            return;
-        }
         let limit = self.settings.max_objective.unwrap_or_else(|| self.hello["limits"]["objective"].as_u64().unwrap_or(262_144)) as usize;
         if text.len() > limit {
             self.notice(Kind::Error, "Prompt too large", &format!("{} bytes exceeds the objective limit of {} bytes. Your draft is kept in the composer; nothing was truncated or sent. Raise it with `/limits objective=N` (hard cap {}) or attach the document with `/spec PATH`.", text.len(), limit, self.hello["limits"]["objective_hard"].as_u64().unwrap_or(1_048_576)));
@@ -702,7 +712,31 @@ impl App {
         }
         self.composer.submit();
         self.last_prompt = Some(text.clone());
-        self.start_run(&t, None);
+        // Ask what the message means first: questions are answered without scheduling anything.
+        let mut req = json!({"prompt": t});
+        if !self.settings.specs.is_empty() { req["spec_files"] = json!(self.settings.specs); }
+        self.held = Some(t);
+        self.req("ask", req, Pending::Ask);
+    }
+
+    fn on_ask(&mut self, data: &Value) {
+        let Some(prompt) = self.held.take() else { return };
+        let reply = &data["reply"];
+        if reply.is_object() {
+            self.messages.push(Message::new(Kind::User, "you", &prompt));
+            self.unscheduled = Some(prompt);
+            self.last_prompt = None;
+            let mut m = Message::new(Kind::Assistant, reply["title"].as_str().unwrap_or(""), reply["text"].as_str().unwrap_or(""));
+            m.expanded = true;
+            self.messages.push(m);
+            self.scroll_back = 0;
+            self.live_msg = None;
+        } else if self.running {
+            self.note("a task is running — /interrupt it first");
+            self.restore_draft();
+        } else {
+            self.start_run(&prompt, None);
+        }
     }
 
     fn restore_draft(&mut self) {
@@ -738,6 +772,7 @@ impl App {
         if !s.claude.is_empty() { req["claude"] = json!(s.claude); }
         if s.local_first { req["local_first"] = json!(true); }
         if let Some(d) = &s.diagnostic { req["diagnostic"] = json!(d); }
+        if std::mem::take(&mut self.settings.as_task) { req["task"] = json!(true); }
         if let Some(flag) = self.settings.resume_as.take() { if resume.is_some() { req[flag] = json!(true); } }
         if let Some(g) = &s.graph { req["graph"] = json!(g); }
         if let Some(r) = resume { req["resume"] = json!(r); req["retry"] = json!(true); }
@@ -921,6 +956,14 @@ impl App {
             "/restart" | "/migrate" => if arg.is_empty() { self.notice(Kind::Error, "Recovery", "Name the task: `/restart TASK` or `/migrate TASK` (see `/resume` for the list)"); }
                 else if self.running { self.note("a task is running — /interrupt it first"); }
                 else { self.settings.resume_as = Some(if cmd == "/restart" { "restart" } else { "migrate" }); self.start_run("", Some(arg)); },
+            "/task" => {
+                let text = if arg.is_empty() { self.unscheduled.take() } else { Some(arg.to_string()) };
+                match text {
+                    _ if self.running => self.note("a task is running — /interrupt it first"),
+                    Some(t) => { self.settings.as_task = true; self.last_prompt = Some(t.clone()); self.start_run(&t, None); }
+                    None => self.notice(Kind::Error, "Task", "Use `/task TEXT`"),
+                }
+            }
             "/diagnose" => if ["auto", "on", "off", ""].contains(&arg) {
                 self.settings.diagnostic = match arg { "on" | "off" => Some(arg.into()), "auto" => None, _ => self.settings.diagnostic.clone() };
                 self.note(&format!("read-only diagnostic: {}", self.settings.diagnostic.clone().unwrap_or_else(|| "auto".into())));
