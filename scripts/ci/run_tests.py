@@ -4,7 +4,7 @@ import re
 import sys
 import unittest
 
-ALLOWED = (r"Graphify is not installed", r"Claude Code is not installed")  # optional third-party programs
+ALLOWED = (r"Graphify is not installed", r"Claude Code is not installed", r"AgentShield is not installed")  # optional third-party programs
 
 
 def main():
