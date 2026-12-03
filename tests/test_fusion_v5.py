@@ -133,7 +133,7 @@ class McpTests(Base):
         svc = Lines("autorouter.fusion_service", self.repo, self.env); self.addCleanup(svc.close)
         mcp = Lines("autorouter.fusion_mcp", self.repo, self.env); self.addCleanup(mcp.close)
         names = [t["name"] for t in self.rpc(mcp, "tools/list")["tools"]]
-        self.assertEqual(len(names), 13)
+        self.assertEqual(len(names), 14)
         self.assertFalse(any("token" in n or "credential" in n or "secret" in n for n in names))
         err, data = self.tool(mcp, "fusion_tasks", {})
         self.assertEqual(data["assigned"], [])            # nothing assigned: nothing visible

@@ -21,6 +21,7 @@ import secrets
 import sys
 import time
 
+from . import integrity
 from .fusion_agent import open_workbench
 from .fusion_protocol import decode
 from .routing import schema
@@ -114,8 +115,23 @@ class Assignments:
 
 
 def compact(text, limit):
+    """Short form for listings; a cut is always stated. Content that must be complete never goes through here."""
     text = str(text)
-    return text if len(text) <= limit else text[:limit - 1] + "…"
+    if len(text) <= limit:
+        return text
+    return text[:limit] + f"… [PARTIAL: {len(text) - limit} of {len(text)} characters omitted]"
+
+
+def page(text, offset, size):
+    """One piece of a file with enough metadata to fetch the rest and to know it is not the whole."""
+    offset = max(0, int(offset or 0))
+    part = text[offset:offset + max(0, size)]
+    end = offset + len(part)
+    out = {"text": part, "sha256": integrity.digest(text), "total_chars": len(text), "offset": offset,
+           "truncated": offset > 0 or end < len(text)}
+    if end < len(text):
+        out["next_offset"] = end
+    return out
 
 
 class Server:
@@ -221,7 +237,7 @@ class Server:
 
     def agentic_spec(self, s, node):
         bench = self.workbench(s)
-        candidate = {name: {p: compact(t or "[deleted]", 6000) for p, t in files.items()}
+        candidate = {name: {p: compact(t or "[deleted]", 6000) for p, t in files.items()}  # preview; see rules
                      for name, files in bench.overlay.items() if files}
         return {"task": s["id"], "node": node["id"], "role": node["role"], "instruction": node["objective"],
                 "objective": s["objective"], "plan": s.get("agent_plan"), "workspace": bench.orientation(),
@@ -229,6 +245,8 @@ class Server:
                 "acceptance": {"main": s["verify"], **s.get("verify_repos", {})},
                 "result_schema": CLAUDE_RESULT,
                 "rules": ["Read files with fusion_files (repo, paths, query). Your own filesystem tools are outside this task.",
+                          "Anything marked PARTIAL is incomplete. Before replacing a file, read all of it: follow "
+                          "next_offset until it is absent.",
                           "Edits are whole files; existing tests and build manifests are refused." if node["writes"]
                           else "This role is advisory: return findings, no edits.",
                           "List blockers only for problems that must stop publication.",
@@ -243,9 +261,12 @@ class Server:
         if a.get("query"):
             out["matches"] = bench.call("search", {"repo": repo, "query": str(a["query"])[:240]})[1]
         files = []
+        budget = 48_000
         for path in paths:
             try:
-                files.append({"path": path, "text": compact(bench.text(repo, path), 16_000)})
+                piece = page(bench.text(repo, path), a.get("offset", 0), min(16_000, budget))
+                budget -= len(piece["text"])
+                files.append({"path": path, **piece})
             except ValueError as error:
                 files.append({"path": path, "error": str(error)})
         if not paths and not a.get("query"):
@@ -268,8 +289,10 @@ class Server:
             for edit in data["edits"]:
                 bench.put(edit["repo"], edit["path"], edit["text"] if edit["action"] == "write" else None)
             node.update(status="done", handoff={
-                "summary": compact(data["summary"], 2000), "findings": [compact(f, 600) for f in data["findings"][:16]],
-                "blockers": [compact(b, 600) for b in data["blockers"][:8]], "changed": [e["path"] for e in data["edits"]],
+                "summary": integrity.excerpt(data["summary"], 6000, directory),
+                "findings": integrity.bounded(data["findings"], 64, 2000, directory),
+                "blockers": integrity.bounded(data["blockers"], 32, 2000, directory),
+                "changed": [e["path"] for e in data["edits"]],
                 "provider": "anthropic-native", "model": None})
             s.pop("error", None)
             s["status"] = "planned"
@@ -303,23 +326,32 @@ class Server:
         paths = list(a.get("paths") or [])
         if a.get("query"):
             paths += relevant_context(project, str(a["query"])[:240])
-        paths = list(dict.fromkeys(paths))[:6] or list(dict.fromkeys([*node["files"], *s.get("context", [])]))[:6]
+        paths = list(dict.fromkeys(paths)) or list(dict.fromkeys([*node["files"], *s.get("context", [])]))
+        paths, omitted = paths[:6], paths[6:]
         files, budget = [], 48_000
         for p in paths:
             rec = project.read(p)
             text = rec["text"]
             if text is None:
                 files.append({"path": p, "exists": False}); continue
-            symbols = SYMBOL.findall(text)[:60]
-            take = text if len(text) <= budget else text[:budget]
-            budget -= len(take)
-            files.append({"path": p, "sha256": hashlib.sha256(text.encode()).hexdigest(), "symbols": symbols,
-                          "text": take, "truncated": len(take) < len(text), "writable": p in node["files"]})
             if budget <= 0:
-                break
+                omitted.append(p); continue
+            piece = page(text, a.get("offset", 0), budget)
+            budget -= len(piece["text"])
+            symbols = SYMBOL.findall(text)
+            files.append({"path": p, "symbols": symbols[:60], "symbols_omitted": max(0, len(symbols) - 60),
+                          **piece, "writable": p in node["files"]})
         out = {"revision": s["base"], "files": files,
-               "handling": "Committed content at the task revision. Read-only unless writable is true."}
+               "not_returned": omitted,
+               "handling": "Committed content at the task revision. Read-only unless writable is true. Request "
+                           "not_returned paths again, and next_offset for truncated files."}
         self.measure(a["task"], a["node"], "files", out)
+        return out
+
+    def t_output(self, a):
+        self.assigned(a["task"], a["node"])
+        out = page(integrity.load(task_path(self.root, a["task"]), a["id"]), a.get("offset", 0), 16_000)
+        self.measure(a["task"], a["node"], "output", out)
         return out
 
     def t_publish_finding(self, a):
@@ -409,7 +441,8 @@ TOOLS = {
     "fusion_task_spec": ("Read the compact spec, owned paths, acceptance commands and result schema of an assigned subtask.", S({**TASK, "full": {"type": "boolean"}}, ["task", "node"]), True),
     "fusion_claim": ("Claim an explicitly assigned subtask. Returns the claim token needed for every mutation.", S(TASK, ["task", "node"]), False),
     "fusion_repo": ("Inspect task base revision, current HEAD drift and published branch.", S({**TASK}, ["task"]), True),
-    "fusion_files": ("Retrieve committed files and symbol names at the task revision (paths and/or a relevance query).", S({**TASK, "repo": STR, "paths": {"type": "array", "items": STR, "maxItems": 6}, "query": {"type": "string", "maxLength": 240}}, ["task", "node"]), True),
+    "fusion_files": ("Retrieve committed files and symbol names at the task revision (paths and/or a relevance query).", S({**TASK, "repo": STR, "paths": {"type": "array", "items": STR, "maxItems": 6}, "query": {"type": "string", "maxLength": 240}, "offset": {"type": "integer", "minimum": 0}}, ["task", "node"]), True),
+    "fusion_output": ("Read the full text behind a PARTIAL notice in a task, by artifact id, from character offset.", S({**TASK, "id": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "offset": {"type": "integer", "minimum": 0}}, ["task", "node", "id"]), True),
     "fusion_publish_finding": ("Publish a short structured finding for the orchestrator and other agents.", S({**TASK, **TOKEN, "kind": STR, "text": {"type": "string", "maxLength": 1500}, "evidence": {"type": "array", "items": STR, "maxItems": 8}}, ["task", "node", "claim_token", "text"]), False),
     "fusion_submit": ("Submit completed work for owned paths (result object matching result_schema). Stages it; does not verify.", S({**TASK, **TOKEN, "result": {"type": "object"}}, ["task", "node", "claim_token", "result"]), False),
     "fusion_request_verification": ("Ask Fusion to run independent sandboxed verification of the submitted work.", S(TASK, ["task", "node"]), False),

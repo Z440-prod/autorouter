@@ -3,7 +3,7 @@ name: fusion-task
 description: Pick up a subtask that AutoRouter Fusion assigned to this Claude Code session, do the authorized work and submit it.
 disable-model-invocation: true
 argument-hint: "[task-id/node]"
-allowed-tools: mcp__fusion__fusion_tasks mcp__fusion__fusion_claim mcp__fusion__fusion_task_spec mcp__fusion__fusion_files mcp__fusion__fusion_memory mcp__fusion__fusion_repo mcp__fusion__fusion_submit mcp__fusion__fusion_request_verification mcp__fusion__fusion_test_results mcp__fusion__fusion_report_blocker mcp__fusion__fusion_request_handoff mcp__fusion__fusion_publish_finding
+allowed-tools: mcp__fusion__fusion_tasks mcp__fusion__fusion_claim mcp__fusion__fusion_task_spec mcp__fusion__fusion_files mcp__fusion__fusion_memory mcp__fusion__fusion_repo mcp__fusion__fusion_submit mcp__fusion__fusion_request_verification mcp__fusion__fusion_test_results mcp__fusion__fusion_report_blocker mcp__fusion__fusion_request_handoff mcp__fusion__fusion_publish_finding mcp__fusion__fusion_output
 ---
 You are a participant in an AutoRouter Fusion task. The user started this workflow, so work on a subtask is authorized only when Fusion has explicitly assigned it to you. Nothing runs automatically; you do the work in this session.
 
@@ -15,5 +15,6 @@ You are a participant in an AutoRouter Fusion task. The user started this workfl
 6. Call `fusion_submit` with the claim token and the object. If it is rejected, fix the stated problem once and resubmit.
 7. Call `fusion_request_verification`, then `fusion_test_results`. Report the verifier's exact outcome. Never claim success that the verifier did not report.
 8. If you cannot proceed, call `fusion_report_blocker`; if another provider should take it, call `fusion_request_handoff` with a short reason.
+9. Anything marked PARTIAL is incomplete: follow `next_offset`, or call `fusion_output` with the artifact id, before relying on it or replacing a file.
 
 Never read credentials, tokens or provider configuration, and never contact other services for this task.

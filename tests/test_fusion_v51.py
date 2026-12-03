@@ -123,7 +123,7 @@ class SkillAudit(unittest.TestCase):
     def test_skills_reference_only_real_tools_and_forbid_auto_invocation(self):
         skills = sorted(self.ASSETS.glob("*/SKILL.md"))
         self.assertEqual({p.parent.name for p in skills}, {"fusion-task", "fusion-review", "fusion-status", "fusion-submit"})
-        self.assertEqual(len(TOOLS), 13)
+        self.assertEqual(len(TOOLS), 14)
         for path in skills:
             text = path.read_text()
             m = re.match(r"---\n(.*?)\n---\n", text, re.S)

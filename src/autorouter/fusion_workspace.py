@@ -17,6 +17,17 @@ from .universal import workspace_dir
 DIRTY_MODES = ("ask", "committed", "snapshot")
 
 
+def file_has_secret(path, window=1_000_000, overlap=8_192):
+    """Scan a file of any size; windows overlap so a credential on a boundary is still seen."""
+    with path.open("rb") as stream:
+        tail = b""
+        while chunk := stream.read(window):
+            if SECRET.search((tail + chunk).decode(errors="ignore")):
+                return True
+            tail = chunk[-overlap:]
+    return False
+
+
 def uncommitted(root):
     """Modified, staged and untracked paths. --no-optional-locks keeps the user's index byte-identical."""
     out = git(root, "--no-optional-locks", "status", "--porcelain", "-z", "--untracked-files=all").stdout
@@ -47,8 +58,8 @@ def snapshot(root, store):
         if not name:
             continue
         secret = bool(SENSITIVE.search(name)) and not re.match(r"(?:.*/)?\.git(?:ignore|attributes|hub)", name)
-        if not secret and path.is_file() and not path.is_symlink() and path.stat().st_size <= 2_000_000:
-            secret = bool(SECRET.search(path.read_bytes().decode(errors="ignore")))
+        if not secret and path.is_file() and not path.is_symlink():
+            secret = file_has_secret(path)
         if secret:
             withheld.append(name)
             run("reset", "-q", head, "--", name)

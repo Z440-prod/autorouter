@@ -15,7 +15,8 @@ import time
 import uuid
 
 from . import fusion_preflight, fusion_toolchain, fusion_workspace
-from .fusion_agent import MAIN, PLAN_REPORT, RESULT, Workbench, clip, open_workbench, repo_specs
+from . import integrity
+from .fusion_agent import MAIN, PLAN_REPORT, RESULT, Workbench, clip, open_workbench, redact, repo_specs
 from .fusion_git import Project, Staging, path_name, protected, protect_verifiers, ref, verify, verification_argv
 from .fusion_protocol import HANDOFF, PLAN, REVIEW, SUMMARY, decode, encode, graph, handoff, review_findings
 from .hosts import atomic
@@ -1146,8 +1147,10 @@ class Run:
     def agent_handoff(self, node, attempt, summary, findings, blockers, next_action):
         edits = [{"path": p, "text": t} for p, t in sorted(self.bench.overlay[MAIN].items())]
         return {"task": node["id"], "objective": node["objective"], "revision": self.state["base"],
-                "summary": clip(summary, 4000), "findings": [clip(f, 600) for f in findings[:16]],
-                "blockers": [clip(b, 600) for b in blockers[:8]], "next_action": clip(next_action, 800),
+                "summary": clip(summary, 6000, self.directory),
+                "findings": integrity.bounded([redact(f) for f in findings], 64, 2000, self.directory),
+                "blockers": integrity.bounded([redact(b) for b in blockers], 32, 2000, self.directory),
+                "next_action": clip(next_action, 2000, self.directory),
                 "evidence": [], "help_request": {"objective": "", "files": []},
                 "required_files": node["files"], "dependencies": node["depends_on"],
                 "changed": [e["path"] for e in edits] if node["id"] == "implement" else [],

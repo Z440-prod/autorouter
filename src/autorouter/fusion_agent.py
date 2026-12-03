@@ -14,7 +14,7 @@ import subprocess
 import sys
 import tempfile
 
-from . import fusion_toolchain
+from . import fusion_toolchain, integrity
 from .fusion_git import SENSITIVE, Project, git, path_name, protected, ref, verify
 from .fusion_workspace import uncommitted
 from .hosts import atomic
@@ -31,6 +31,7 @@ MATERIAL = re.compile(
     r"(?i:api[_-]?key|access[_-]?token|password|secret)[\"']?\s*[:=]\s*[\"'][^\"'\s]{12,}[\"']")
 MAX_SOURCE = 400_000      # largest file the agent may read or rewrite
 MAX_OUTPUT = 8_000        # characters returned by one tool call
+NOTICE = re.compile(r"\[PARTIAL(?: line)?: \d+ of \d+ ")  # a truncation notice as it appears in tool output
 GIT_METADATA = re.compile(r"(?:^|/)\.(?:gitignore|gitattributes|gitleaksignore|github)(?:/|$)")
 MAX_TREE = 200_000_000    # bytes materialized for one command
 
@@ -57,16 +58,18 @@ def repo_specs(items, primary):
     return repos
 
 
-def clip(text, limit=MAX_OUTPUT):
+def redact(text):
     if SECRET.search(text):
         text = "\n".join("[line withheld: credential-like content]" if SECRET.search(line) else line
                          for line in text.splitlines())
         if SECRET.search(text):
             return "[output withheld: credential-like content]"
-    if len(text) <= limit:
-        return text
-    half = limit // 2
-    return text[:half] + f"\n[... {len(text) - limit} characters omitted ...]\n" + text[-half:]
+    return text
+
+
+def clip(text, limit=MAX_OUTPUT, directory=None):
+    """Redact, then shorten only with an explicit notice (and an artifact when `directory` is given)."""
+    return integrity.excerpt(redact(text), limit, directory)
 
 
 def safe(path):
@@ -98,6 +101,8 @@ SPECS = [
     tool_spec("run_command", "Run a system command (argv, no shell) in an isolated, offline copy of the candidate. "
               "The primary repository is the working directory /repo; others are /repos/NAME. Files the command "
               "writes are discarded.", {"repo": REPO, "argv": LIST, "timeout": INT}, ["argv"]),
+    tool_spec("read_output", "Read the full text behind a [PARTIAL] notice, by its artifact id, from character `offset`.",
+              {"id": STR, "offset": INT}, ["id"]),
     tool_spec("write_file", "Create or replace a whole file in the candidate.",
               {"repo": REPO, "path": STR, "content": STR}, ["path", "content"]),
     tool_spec("replace_in_file", "Replace one exact, unique occurrence of `old` with `new` in the candidate.",
@@ -301,20 +306,35 @@ class Workbench:
         if not needles:
             raise ValueError("Empty query")
         project = self.project(repo)
-        names = self.paths(repo, prefix)[:3000]
-        contents = self.blobs(project, [p for p in names if p not in self.overlay[repo]])
-        hits = []
-        for path in names:
-            value = self.overlay[repo].get(path)
-            raw = value.encode() if value is not None else contents.get(path, b"")
-            if len(raw) > MAX_SOURCE or b"\0" in raw:
-                continue
-            for number, line in enumerate(raw.decode(errors="replace").splitlines(), 1):
-                if any(n in line.lower() for n in needles):
-                    hits.append(f"{path}:{number}: {line.strip()[:200]}")
-                    if len(hits) >= 80:
-                        return "\n".join(hits) + "\n[truncated; narrow the query]"
-        return "\n".join(hits) or "No matches"
+        names = self.paths(repo, prefix)
+        committed = [p for p in names if p not in self.overlay[repo]]
+        hits, total, binary, cut = [], 0, [], 0
+        for start in range(0, len(names), 1000):  # bounded memory, but every file is searched
+            batch = names[start:start + 1000]
+            wanted = set(committed) & set(batch)
+            contents = self.blobs(project, [p for p in batch if p in wanted])
+            for path in batch:
+                value = self.overlay[repo].get(path)
+                raw = value.encode() if value is not None else contents.get(path, b"")
+                if b"\0" in raw:
+                    binary.append(path)
+                    continue
+                for number, line in enumerate(raw.decode(errors="replace").splitlines(), 1):
+                    if any(n in line.lower() for n in needles):
+                        total += 1
+                        if len(hits) < 80:
+                            line = line.strip()
+                            if len(line) > 200:
+                                cut += 1
+                                line = line[:200] + f" [PARTIAL line: 200 of {len(line)} characters shown; read_file to see it]"
+                            hits.append(f"{path}:{number}: {line}")
+        notes = []
+        if total > len(hits):
+            notes.append(f"[truncated: showing {len(hits)} of {total} matching lines; narrow the query or prefix]")
+        if binary:
+            notes.append(f"[not searched: {len(binary)} binary files, for example {binary[0]}]")
+        found = "\n".join(hits) or ("No matches in the searched text files" if binary else "No matches")
+        return "\n".join([found, *notes])
 
     def t_find_symbol(self, name, repo=MAIN):
         from . import repo_index
@@ -322,14 +342,20 @@ class Workbench:
         index = repo_index.load(project.root, project)["files"]
         needle = name.lower()
         found = [(path, symbol) for path, item in index.items() for symbol in item["symbols"]
-                 if needle in symbol.lower() and safe(path)][:30]
+                 if needle in symbol.lower() and safe(path)]
+        extra, found = max(0, len(found) - 30), found[:30]
         if not found:
             return "No definition matches; try search"
         stems = {Path(path).stem for path, _ in found[:5]}
         users = [path for path, item in index.items()
-                 if any(imported.rsplit(".", 1)[-1] in stems for imported in item["imports"])][:15]
+                 if any(imported.rsplit(".", 1)[-1] in stems for imported in item["imports"])]
         rows = [f"{path}: {symbol}" for path, symbol in found]
-        return "\n".join(rows + (["imported by: " + ", ".join(users)] if users else []))
+        if extra:
+            rows.append(f"[truncated: {extra} more definitions; search for the exact name]")
+        if users:
+            more = f" [truncated: {len(users) - 15} more importers]" if len(users) > 15 else ""
+            rows.append("imported by: " + ", ".join(users[:15]) + more)
+        return "\n".join(rows)
 
     def t_read_file(self, path, repo=MAIN, start=1, lines=400):
         content = self.text(repo, path)
@@ -342,11 +368,22 @@ class Workbench:
         rows = content.splitlines()
         start, lines = max(1, start), max(1, min(lines, 800))
         part = "\n".join(rows[start - 1:start - 1 + lines])
-        if len(part) > MAX_OUTPUT:
-            part = part[:MAX_OUTPUT].rsplit("\n", 1)[0]
+        if len(part) > MAX_OUTPUT and "\n" in part[:MAX_OUTPUT]:
+            part = part[:MAX_OUTPUT].rsplit("\n", 1)[0]  # a single longer line is left to the PARTIAL notice
+        elif len(part) > MAX_OUTPUT:
+            part = part.split("\n", 1)[0]
         shown = part.count("\n") + 1
         more = f"\n[lines {start}-{start + shown - 1} of {len(rows)}]" if start + shown - 1 < len(rows) else ""
         return part + more
+
+    def t_read_output(self, id, offset=0):
+        text = integrity.load(self.directory, id)
+        offset = max(0, int(offset))
+        size = max(500, self.output_limit - 300)
+        part = text[offset:offset + size]
+        end = offset + len(part)
+        rest = f"; next offset={end}" if end < len(text) else "; end"
+        return part + f"\n[characters {offset}-{end} of {len(text)}{rest}]"
 
     def t_git_history(self, repo=MAIN, path="", commit=""):
         project = self.project(repo)
@@ -369,7 +406,7 @@ class Workbench:
             raise ValueError("argv must be a short list of strings")
         ceiling = 900 if self.specifications else 180
         result, output = self.run(argv, max(1, min(timeout, ceiling)), self.directory / "agent-command.log", repo=repo)
-        return f"exit {result.exit_code} in {result.elapsed}s\n" + clip(output.decode(errors="replace"))
+        return f"exit {result.exit_code} in {result.elapsed}s\n" + output.decode(errors="replace")
 
     def authorize_write(self, repo, path):
         project = self.project(repo)
@@ -395,6 +432,13 @@ class Workbench:
     def put(self, repo, path, content):
         if content is not None and (len(content.encode()) > MAX_SOURCE or "\0" in content or SECRET.search(content)):
             raise ValueError("Content is oversized, binary or credential-like")
+        if content is not None and NOTICE.search(content):
+            before = self.overlay[repo].get(path)
+            if before is None and path in self.repos[repo].entries:
+                before = self.blobs(self.repos[repo], [path])[path].decode(errors="replace")
+            if len(NOTICE.findall(content)) > len(NOTICE.findall(before or "")):
+                raise ValueError(f"{path}: the content carries a PARTIAL notice from truncated tool output. "
+                                 "Read the whole file before replacing it.")
         if content is None and path not in self.repos[repo].entries:
             self.overlay[repo].pop(path, None)
         elif content is not None and path in self.repos[repo].entries and path not in self.overlay[repo] \
@@ -439,10 +483,10 @@ class Workbench:
             try:
                 if handler is None:
                     raise ValueError("Unknown tool")
-                ok, text = True, clip(handler(**args), self.output_limit)
+                ok, text = True, clip(handler(**args), self.output_limit, self.directory)
             except (ValueError, TypeError, KeyError, OSError, RuntimeError, UnicodeError,
                     subprocess.SubprocessError) as error:
-                ok, text = False, clip(str(error) or type(error).__name__, 600)
+                ok, text = False, clip(str(error) or type(error).__name__, 600, self.directory)
         if ok and self.pressure() >= .8:
             text += "\n[AutoRouter: over 80% of the task's token budget is used. Finish now.]"
         self.log.append({"tool": name, "target": label[len(name) + 1:], "ok": ok, "chars": len(text)})
