@@ -332,9 +332,14 @@ class Workbench:
         notes = []
         if total > len(hits):
             notes.append(f"[truncated: showing {len(hits)} of {total} matching lines; narrow the query or prefix]")
+        entries = getattr(project, "entries", {})
+        excluded = sum(1 for p, (mode, _, _) in entries.items() if mode in ("100644", "100755") and not safe(p)
+                       and (not prefix or p.startswith(prefix.strip("/") + "/")))
+        if excluded:
+            notes.append(f"[not searched: {excluded} files withheld for sensitive or unsupported path names]")
         if binary:
             notes.append(f"[not searched: {len(binary)} binary files, for example {binary[0]}]")
-        found = "\n".join(hits) or ("No matches in the searched text files" if binary else "No matches")
+        found = "\n".join(hits) or ("No matches in the searched text files" if binary or excluded else "No matches")
         return "\n".join([found, *notes])
 
     def t_find_symbol(self, name, repo=MAIN):

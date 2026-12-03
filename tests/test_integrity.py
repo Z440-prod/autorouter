@@ -39,6 +39,13 @@ class IntegrityTests(unittest.TestCase):
         out = bench({"a.bin": "\0NEEDLE"}, self.dir).t_search("NEEDLE")
         self.assertIn("not searched: 1 binary", out)
 
+    def test_withheld_paths_are_reported_not_silently_skipped(self):
+        b = bench({}, self.dir)
+        b.project = lambda repo: type("P", (), {"entries": {".env": ("100644", "blob", "x")}})()
+        out = b.t_search("TOKEN")
+        self.assertIn("not searched: 1 files withheld", out)
+        self.assertNotEqual(out.splitlines()[0], "No matches")
+
     def test_long_lines_are_declared(self):
         b = bench({"m.js": "NEEDLE " + "a" * 30000 + "TAIL"}, self.dir)
         self.assertIn("200 of ", b.t_search("NEEDLE"))

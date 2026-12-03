@@ -304,6 +304,8 @@ class Server:
         result = json.loads(result) if isinstance(result, str) else result
         text = json.dumps(result)
         data = decode(text, CLAUDE_RESULT)
+        if any(SECRET.search(item) for item in (data["summary"], *data["findings"], *data["blockers"])):
+            raise ValueError("The result contains credential-like text; remove it and submit again")
         if data["edits"] and not node["writes"]:
             raise ValueError("This role is advisory; submit findings without edits")
         directory = task_path(self.root, s["id"])
