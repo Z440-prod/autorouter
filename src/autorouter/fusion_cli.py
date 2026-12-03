@@ -13,7 +13,7 @@ import sys
 import time
 
 from . import fusion_intent, fusion_preflight, fusion_toolchain, fusion_workspace
-from .fusion import (AGENT_LIMITS, BUDGETS, CLAUDE_ROLES, Run, accounted, lock, new_state, scoped, source_context,
+from .fusion import (AGENT_LIMITS, BUDGETS, CLAUDE_ROLES, UNRESTRICTED, Run, accounted, lock, new_state, scoped, source_context,
                      task_intent, task_path, totals)
 from .fusion_git import repository, ref, verification_argv
 from .hosts import atomic
@@ -122,7 +122,10 @@ def parser():
     run.add_argument("--dirty", choices=fusion_workspace.DIRTY_MODES, default="ask",
                      help="How an agentic task treats uncommitted changes")
     run.add_argument("--workspace", action="store_true", help="Use the saved repositories, toolchains and commands")
-    run.add_argument("--budget", choices=(*BUDGETS, "research"),
+    run.add_argument("--unrestricted", action="store_const", const="unrestricted", dest="budget",
+                     help="No AutoRouter token, call, phase or duration caps; runs until done, cancelled, stuck or "
+                          "stopped by a provider. Sandbox, permissions and paid-use opt-in are unchanged")
+    run.add_argument("--budget", choices=(*BUDGETS, "research", "unrestricted"),
                      help="Frontier token budget profile (default follows --mode; research needs --max-tokens)")
     run.add_argument("--claude", action="append", default=[], choices=tuple(CLAUDE_ROLES),
                      help="Add a subtask for your own Claude Code session")
@@ -315,7 +318,7 @@ def intent_gate(root, options):
     if options.resume or options.task or not text or options.spec:
         return None
     # Explicit execution options show that a command line was meant to run; questions and chat never do.
-    explicit = getattr(options, "provided", set()) & {"--provider", "--mode", "--max-tokens", "--budget", "--model",
+    explicit = getattr(options, "provided", set()) & {"--provider", "--mode", "--max-tokens", "--budget", "--model", "--unrestricted",
                                                      "--max-calls", "--context-bytes", "--mock"}
     shaped = bool(options.file or options.verify or options.graph or options.strategy or options.plan_only
                   or options.collaborate or options.collaborate_with or options.repo or options.claude
@@ -509,8 +512,16 @@ def resume_state(state, options, root=None):
     }.items():
         if "--" + argument in flags:
             state["limits"][key] = getattr(options, argument.replace("-", "_"))
-    if "--budget" in flags and "--max-tokens" not in flags and options.budget in BUDGETS:
-        state["limits"]["tokens"] = BUDGETS[options.budget]
+    if "--unrestricted" in flags or ("--budget" in flags and options.budget == "unrestricted"):
+        state["limits"].update(UNRESTRICTED, unrestricted=True)
+        previous = state["limits"]["tokens"]  # explicit per-phase caps no longer apply; leave them as recorded
+    elif "--budget" in flags and options.budget in (*BUDGETS, "research"):
+        if state["limits"].pop("unrestricted", None):
+            for key in UNRESTRICTED:
+                state["limits"][key] = AGENT_LIMITS[key] if key in AGENT_LIMITS else BUDGETS["auto"]
+            previous = state["limits"]["tokens"]
+        if "--max-tokens" not in flags and options.budget in BUDGETS:
+            state["limits"]["tokens"] = BUDGETS[options.budget]
     limit = state["limits"]["tokens"]
     if limit != previous:
         # Consumed usage is untouched; explicit per-phase token caps keep their share of the task budget.
@@ -606,6 +617,14 @@ def apply_workspace(root, options):
 def apply_budget(options, objective):
     """Open-ended work gets tool-run floors and a profile budget; constrained runs keep their small defaults."""
     provided = getattr(options, "provided", set())
+    if options.budget == "unrestricted":
+        if options.allow_paid:
+            raise ValueError("--unrestricted cannot be combined with --allow-paid: paid usage must stay token-bounded")
+        for key, value in UNRESTRICTED.items():
+            setattr(options, {"calls": "max_calls", "seconds": "max_seconds", "tokens": "max_tokens"}.get(key, key), value)
+        options.context_bytes = max(options.context_bytes, 1_000_000)
+        options.max_objective = 1_048_576
+        return
     if options.budget == "research" and "--max-tokens" not in provided:
         raise ValueError("The research budget needs an explicit --max-tokens as your authorization")
     shaped = options.file or options.graph or options.strategy or options.collaborate_with or options.collaborate
@@ -645,6 +664,8 @@ def restart_options(root, store, options):
     if "--max-tokens" not in flags and old.get("files"):
         fresh.max_tokens = old["limits"]["tokens"]
         fresh.provided = flags | {"--max-tokens"}
+    if old["limits"].get("unrestricted") and "--budget" not in flags and "--unrestricted" not in flags:
+        fresh.budget = "unrestricted"
     fresh.workspace = True
     return fresh, old
 

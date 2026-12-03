@@ -160,6 +160,15 @@ class Continuation(Base):
         self.assertEqual(ref(self.bench), subprocess.run(["git", "-C", str(self.bench), "rev-parse", "HEAD"],
                                                          capture_output=True, text=True).stdout.strip())
 
+    def test_unrestricted_run_stops_when_repair_makes_no_progress(self):
+        broken = call("write_file", path="ledger/money.py", content="def parse_amount(text):\n    return 0\n")
+        state = self.fusion(fixture(broken), "--unrestricted", "--verify", self.VERIFY, "Continue")
+        self.assertTrue(state["limits"]["unrestricted"])
+        self.assertEqual(state["status"], "failed")
+        self.assertNotIn("branch", state)
+        self.assertIn("no progress", state["stalled"])
+        self.assertLess(sum(a["node"] == "implement" for a in state["attempts"]), 8)
+
     def test_failing_candidate_is_not_published(self):
         broken = call("write_file", path="ledger/money.py", content="def parse_amount(text):\n    return 0\n")
         state = self.fusion(fixture(broken), "--verify", self.VERIFY, "Continue")

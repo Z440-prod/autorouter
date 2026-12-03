@@ -126,6 +126,7 @@ class Workbench:
         self.withheld = set()
         self.writable, self.rules = set(writable), list(rules)
         self.max_calls, self.calls, self.read_only = max_calls, 0, False
+        self.max_files, self.repeats = 60, {}
         self.output_limit = MAX_OUTPUT
         self.notify = lambda text: None
         self.exhausted = lambda: False
@@ -446,8 +447,8 @@ class Workbench:
             return
         else:
             self.overlay[repo][path] = content
-        if sum(len(files) for files in self.overlay.values()) > 60:
-            raise ValueError("Candidate exceeds 60 changed files")
+        if sum(len(files) for files in self.overlay.values()) > self.max_files:
+            raise ValueError(f"Candidate exceeds {self.max_files} changed files")
         if self.persist:
             atomic(self.store, json.dumps(self.overlay).encode())  # persisted before the model is told it happened
 
@@ -470,13 +471,25 @@ class Workbench:
         self.put(repo, path, None)
         return f"deleted {path}"
 
+    def repetition(self, name, args, ok, text):
+        """How often this exact call has produced this exact result since the candidate last changed."""
+        if name in {"write_file", "replace_in_file", "delete_file"} and ok:
+            self.repeats.clear()
+            return 1
+        key = integrity.digest(json.dumps([name, args, ok, re.sub(r"\d+(\.\d+)?s\b", "", text)], sort_keys=True,
+                                          default=str))
+        self.repeats[key] = self.repeats.get(key, 0) + 1
+        return self.repeats[key]
+
     def call(self, name, args):
         """Returns (success, text). Errors go back to the model so that it can correct itself."""
         self.calls += 1
         args = args if isinstance(args, dict) else {}
         label = f"{name} {str(args.get('path') or args.get('query') or args.get('argv') or args.get('prefix') or '')[:120]}"
         self.notify(label)
-        if self.calls > self.max_calls or self.exhausted():
+        if max(self.repeats.values(), default=0) >= 8:
+            ok, text = False, "Loop detected: the same call kept returning the same result. Return your final result now."
+        elif self.calls > self.max_calls or self.exhausted():
             ok, text = False, "Tool budget exhausted. Stop calling tools and return your final result now."
         else:
             handler = getattr(self, "t_" + name, None) if name in {s["name"] for s in SPECS} else None
@@ -487,6 +500,9 @@ class Workbench:
             except (ValueError, TypeError, KeyError, OSError, RuntimeError, UnicodeError,
                     subprocess.SubprocessError) as error:
                 ok, text = False, clip(str(error) or type(error).__name__, 600, self.directory)
+        count = self.repetition(name, args, ok, text)
+        if count >= 4:
+            text += f"\n[This exact call has returned this result {count} times. Change approach.]"
         if ok and self.pressure() >= .8:
             text += "\n[AutoRouter: over 80% of the task's token budget is used. Finish now.]"
         self.log.append({"tool": name, "target": label[len(name) + 1:], "ok": ok, "chars": len(text)})

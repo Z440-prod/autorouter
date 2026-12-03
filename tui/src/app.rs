@@ -1040,10 +1040,10 @@ impl App {
                 else { self.req("workspace", json!({"action": "dirty", "values": [arg]}), Pending::Workspace); }
             }
             "/budget" => {
-                if ["eco", "auto", "turbo", "deep"].contains(&arg) { self.settings.budget = Some(arg.into()); self.settings.max_tokens = None; }
+                if ["eco", "auto", "turbo", "deep", "unrestricted"].contains(&arg) { self.settings.budget = Some(arg.into()); self.settings.max_tokens = None; }
                 else if arg == "default" { self.settings.budget = None; }
-                else if !arg.is_empty() { self.notice(Kind::Error, "Budget", "Use eco, auto, turbo, deep or default; larger research budgets need /limits tokens=N"); return; }
-                self.note(&format!("budget profile {} (eco 30k · auto 100k · turbo 200k · deep 300k reported frontier tokens)", self.settings.budget.clone().unwrap_or_else(|| "follows mode".into())));
+                else if !arg.is_empty() { self.notice(Kind::Error, "Budget", "Use eco, auto, turbo, deep, unrestricted or default; larger research budgets need /limits tokens=N"); return; }
+                self.note(&format!("budget profile {} (eco 30k · auto 100k · turbo 200k · deep 300k reported frontier tokens · unrestricted: no AutoRouter caps, stops only when done, cancelled, stuck or provider-limited)", self.settings.budget.clone().unwrap_or_else(|| "follows mode".into())));
             }
             "/agentic" => {
                 let parts: Vec<&str> = arg.split_whitespace().collect();

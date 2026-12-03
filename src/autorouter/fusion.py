@@ -895,6 +895,15 @@ class Run:
     def affordable(self):
         return self.state["limits"]["tokens"] - self.accounted_tokens() >= min(12_000, self.state["limits"]["tokens"] // 4)
 
+    def stalled(self, history, failures, bench):
+        """No progress: a candidate that already failed returns, or the same failure survives STALL_ROUNDS repairs."""
+        candidate = hashlib.sha256(encode(bench.overlay).encode()).hexdigest()
+        outcome = re.sub(r"\d+", "0", encode(failures))  # ignore durations, addresses and counters
+        seen = any(candidate == c for c, _ in history)
+        history.append((candidate, outcome))
+        recent = [o for _, o in history[-STALL_ROUNDS - 1:]]
+        return seen or (len(recent) > STALL_ROUNDS and len(set(recent)) == 1)
+
     def investigation_cache(self):
         state = self.state
         key = encode([state["objective"], state["base"], sorted((k, v["base"]) for k, v in state.get("repos", {}).items())])
@@ -932,6 +941,9 @@ class Run:
         bench.notify = lambda text: self.q.put(("agent", {"kind": "tool-output", "text": text + "\n"}))
         bench.exhausted = lambda: self.over_budget(1.0)
         bench.pressure = lambda: 1.0 if self.over_budget(.8) else 0.0
+        unrestricted = state["limits"].get("unrestricted", False)
+        if unrestricted:
+            bench.max_calls, bench.max_files = UNRESTRICTED["calls"], 2000
         nodes = state["nodes"]
         read_only = state.get("read_only", False)
         fusion_preflight.require_toolchains(self.root, state, every_kind=False)
@@ -942,7 +954,9 @@ class Run:
         fusion_preflight.require_dependencies(checks)
         if read_only:
             # Smaller tool results and fewer rounds: every round resends the whole thread.
-            bench.output_limit, bench.max_calls = 4000, 40
+            bench.output_limit = 4000
+            if not unrestricted:
+                bench.max_calls = 40
         if not nodes:
             # Eco investigates and implements in one turn; the other modes keep a read-only first phase.
             phases = [("investigate", "Explore the repositories, find the unresolved work and plan it", []),
@@ -1044,9 +1058,14 @@ class Run:
                         {"scope": scope, "plan": plan, "unresolved": report["blockers"],
                          "candidate_already_changes": bench.changed()}, thread)
                     thread = attempt["thread"]
-                for round_number in range(2):
+                history, round_number = [], -1
+                while True:
+                    round_number += 1
                     failures = self.agent_checks()
-                    if not failures or not self.affordable():
+                    if not failures or not self.affordable() or (not unrestricted and round_number >= 2):
+                        break
+                    if unrestricted and self.stalled(history, failures, bench):
+                        state["stalled"] = "Repair stopped: repeated attempts made no progress"
                         break
                     self.save("repair-started", round=round_number + 1)
                     report, attempt = self.agent_turn(
@@ -1354,6 +1373,11 @@ class Run:
 AGENT_LIMITS = {"calls": 8, "seconds": 2400, "request_seconds": 900}
 # Reported frontier tokens (input including cached, plus output) per task. "research" needs --max-tokens.
 BUDGETS = {"eco": 30_000, "auto": 100_000, "turbo": 200_000, "deep": 300_000}
+# "Unrestricted" removes AutoRouter's own task counters. Values are far beyond any real run so existing comparisons
+# keep working. Per-request timeouts, concurrency, sandbox, permissions and provider limits are unaffected, and a
+# stalled task still stops (see Run.stalled and Workbench.repetition).
+UNRESTRICTED = {"tokens": 10**12, "calls": 10**6, "seconds": 10**9, "request_seconds": 1800}
+STALL_ROUNDS = 4  # repair rounds with an identical failure before an unrestricted task is judged stuck
 CLAUDE_ROLES = {
     "architecture": ("before", False, "Assess the plan's architecture; recommend concrete changes."),
     "investigation": ("before", False, "Independently investigate the repositories and report what the plan misses."),
@@ -1451,6 +1475,8 @@ def new_state(root, objective, options, providers, statuses, store):
     limits = {"tokens": options.max_tokens, "calls": options.max_calls, "seconds": options.max_seconds,
               "request_seconds": options.request_seconds, "jobs": options.jobs,
               "output": options.max_output, "context_bytes": options.context_bytes}
+    if getattr(options, "budget", None) == "unrestricted":
+        limits["unrestricted"] = True
     groups = None
     if len(files) > 1:
         from . import repo_index

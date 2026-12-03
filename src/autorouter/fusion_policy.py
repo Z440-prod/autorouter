@@ -76,6 +76,8 @@ def load_policy(path):
 
 
 def phase_available(state, role, reservation, account):
+    if state["limits"].get("unrestricted"):
+        return True
     phase = PHASE[role]
     policy = state.get("policy", {})
     attempts = [a for a in state["attempts"] if PHASE.get(a["role"]) == phase]
