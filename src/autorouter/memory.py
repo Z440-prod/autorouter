@@ -10,6 +10,18 @@ SECRET = re.compile(
     r"^\s*(?:api[_-]?key|access[_-]?token|password|secret)\s*[:=]",
     re.M | re.I,
 )
+# One of these must occur (lower-cased) for SECRET to match ASCII text.
+SECRET_ANCHORS = ("private key", "sk-", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_", "akia", "asia", "eyj",
+                  "apikey", "api_key", "api-key", "accesstoken", "access_token", "access-token", "password", "secret")
+
+
+def has_secret(text):
+    """SECRET.search, skipping the regex for ASCII text that cannot match. Same verdict, much cheaper in bulk."""
+    if text.isascii():
+        lowered = text.lower()
+        if not any(anchor in lowered for anchor in SECRET_ANCHORS):
+            return False
+    return SECRET.search(text) is not None
 
 
 SNAPSHOT_SECONDS = 2

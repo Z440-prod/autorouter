@@ -1,0 +1,139 @@
+{
+ "schema": 1,
+ "revision": "6775788",
+ "date": "2026-12-03",
+ "host": {
+  "cpu": "Intel(R) Xeon(R) CPU E5-1650 v3 @ 3.50GHz",
+  "threads": 12,
+  "kernel": "7.0.0-43-generic",
+  "python": "3.12.3"
+ },
+ "metrics": {
+  "python_baseline_ms": {
+   "median": 15.35,
+   "min": 13.77,
+   "max": 16.27,
+   "n": 9
+  },
+  "cli_import_ms": {
+   "median": 32.37,
+   "min": 27.76,
+   "max": 43.21,
+   "n": 9
+  },
+  "backend_import_ms": {
+   "median": 110.7,
+   "min": 103.33,
+   "max": 114.47,
+   "n": 9
+  },
+  "status_question_ms": {
+   "median": 120.36,
+   "min": 118.56,
+   "max": 413.29,
+   "n": 9
+  },
+  "backend_ready_ms": {
+   "median": 99.27,
+   "min": 91.44,
+   "max": 100.53,
+   "n": 9
+  },
+  "backend_pss_mb": {
+   "median": 14.65,
+   "min": 14.63,
+   "max": 14.69,
+   "n": 9
+  },
+  "backend_idle_cpu_ms_per_s": {
+   "median": 0.0,
+   "min": 0.0,
+   "max": 0.0,
+   "n": 1
+  },
+  "mcp_initialize_and_list_ms": {
+   "median": 114.45,
+   "min": 105.19,
+   "max": 116.8,
+   "n": 9
+  },
+  "tui_first_paint_ms": {
+   "median": 4.25,
+   "min": 2.92,
+   "max": 4.5,
+   "n": 9
+  },
+  "tui_first_keystroke_ms": {
+   "median": 4.68,
+   "min": 3.21,
+   "max": 4.97,
+   "n": 9
+  },
+  "tui_tree_pss_mb": {
+   "median": 19.38,
+   "min": 19.25,
+   "max": 19.58,
+   "n": 9
+  },
+  "index_cold_ms@200files": {
+   "median": 777.36,
+   "min": 719.77,
+   "max": 876.33,
+   "n": 9
+  },
+  "index_warm_ms@200files": {
+   "median": 6.6,
+   "min": 2.37,
+   "max": 6.7,
+   "n": 9
+  },
+  "rank_ms@200files": {
+   "median": 5.27,
+   "min": 2.13,
+   "max": 5.8,
+   "n": 9
+  },
+  "search_ms@200files": {
+   "median": 29.74,
+   "min": 20.06,
+   "max": 40.33,
+   "n": 9
+  },
+  "find_symbol_ms@200files": {
+   "median": 6.64,
+   "min": 3.0,
+   "max": 10.01,
+   "n": 9
+  },
+  "index_cold_ms@3000files": {
+   "median": 12986.19,
+   "min": 12314.86,
+   "max": 13247.19,
+   "n": 3
+  },
+  "index_warm_ms@3000files": {
+   "median": 46.13,
+   "min": 43.34,
+   "max": 52.5,
+   "n": 3
+  },
+  "rank_ms@3000files": {
+   "median": 35.04,
+   "min": 34.91,
+   "max": 35.32,
+   "n": 3
+  },
+  "search_ms@3000files": {
+   "median": 244.21,
+   "min": 241.76,
+   "max": 244.53,
+   "n": 3
+  },
+  "find_symbol_ms@3000files": {
+   "median": 54.18,
+   "min": 51.2,
+   "max": 55.48,
+   "n": 3
+  }
+ }
+}

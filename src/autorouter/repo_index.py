@@ -3,13 +3,15 @@
 Built once per commit from committed content (never the working tree) and cached on disk, so a second task on
 the same revision pays nothing. Pure software: symbols, imports and identifier sets, no model call.
 """
+from collections import Counter
+from functools import lru_cache
 import json
 import os
 from pathlib import Path, PurePosixPath
 import re
 
 from .fusion_git import git
-from .memory import SECRET
+from .memory import has_secret
 from .universal import workspace_dir
 
 SUFFIX = {".py", ".rs", ".js", ".ts", ".tsx", ".jsx", ".go", ".c", ".h", ".cpp", ".java", ".sh", ".md", ".toml", ".json"}
@@ -17,15 +19,23 @@ SYMBOL = re.compile(r"^\s*(?:pub(?:\([a-z]+\))?\s+)?(?:async\s+)?(?:def|class|fn
 WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]{2,}")
 STOP = {"the", "and", "for", "that", "with", "this", "from", "self", "def", "return", "import", "not", "are", "use", "pub", "let",
         "none", "true", "false", "str", "int", "class", "fn", "mut", "impl", "std", "new"}
-VERSION = 3
+VERSION = 4
+MAX_FILES = 20_000  # beyond this the index records how many files it left out
+
+
+PARTS = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|\d+")
+
+
+@lru_cache(maxsize=200_000)
+def split_word(word):
+    """Search terms for one identifier: its camel/snake parts and itself. Cached: identifiers repeat heavily."""
+    found = [p.lower() for p in PARTS.findall(word) if len(p) > 2]
+    found.append(word.lower())
+    return tuple(w for w in found if w not in STOP)
 
 
 def words(text):
-    out = []
-    for w in WORD.findall(text):
-        out.extend(p.lower() for p in re.findall(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|\d+", w) if len(p) > 2)
-        out.append(w.lower())
-    return [w for w in out if w not in STOP]
+    return [term for w in WORD.findall(text) for term in split_word(w)]
 
 
 def imports(path, text):
@@ -46,34 +56,55 @@ def imports(path, text):
     return sorted(x for x in found if x)
 
 
-def read(project, path):
-    """Committed blob for indexing only (not sent to a model): larger cap than prompt context, secrets withheld."""
-    entry = project.entries.get(path)
-    if not entry or entry[0] not in ("100644", "100755"):
-        return None
-    if int(git(project.root, "cat-file", "-s", entry[2]).stdout) > 400_000:
-        return None
+def blobs(root, wanted, largest=400_000):
+    """{path: bytes} for [(path, object id)] with two Git processes in total; oversized blobs are left out."""
+    if not wanted:
+        return {}
+    ids = "".join(oid + "\n" for _, oid in wanted).encode()
+    sizes = [line.split() for line in git(root, "cat-file", "--batch-check", data=ids).stdout.splitlines()]
+    small = [item for item, size in zip(wanted, sizes) if len(size) == 3 and int(size[2]) <= largest]
+    out, at = {}, 0
+    if small:
+        raw = git(root, "cat-file", "--batch", data="".join(oid + "\n" for _, oid in small).encode()).stdout
+        for path, _ in small:
+            end = raw.index(b"\n", at)
+            size = int(raw[at:end].split()[2])
+            out[path] = raw[end + 1:end + 1 + size]
+            at = end + size + 2
+    return out
+
+
+def decode(raw):
+    """Committed text for indexing only (not sent to a model); binary and credential-like content is withheld."""
     try:
-        text = git(project.root, "cat-file", "blob", entry[2]).stdout.decode()
+        text = raw.decode()
     except UnicodeDecodeError:
         return None
-    return None if "\x00" in text or SECRET.search(text) else text
+    return None if "\x00" in text or has_secret(text) else text
+
+
+def entry_for(path, text):
+    freq = {}
+    for word, count in Counter(WORD.findall(text)).items():  # first-seen order is preserved for stable ties
+        for term in split_word(word):
+            freq[term] = freq.get(term, 0) + count
+    return {"bytes": len(text.encode()), "symbols": SYMBOL.findall(text)[:80], "imports": imports(path, text),
+            "terms": dict(sorted(freq.items(), key=lambda kv: -kv[1])[:60])}
 
 
 def build(project):
+    candidates = [p for p in sorted(project.entries)
+                  if PurePosixPath(p).suffix in SUFFIX and project.entries[p][0] in ("100644", "100755")]
+    omitted = max(0, len(candidates) - MAX_FILES)
+    candidates = candidates[:MAX_FILES]
     files = {}
-    for path in sorted(project.entries)[:3000]:
-        if PurePosixPath(path).suffix not in SUFFIX:
-            continue
-        text = read(project, path)
-        if text is None:
-            continue
-        freq = {}
-        for w in words(text):
-            freq[w] = freq.get(w, 0) + 1
-        files[path] = {"bytes": len(text.encode()), "symbols": SYMBOL.findall(text)[:80], "imports": imports(path, text),
-                       "terms": dict(sorted(freq.items(), key=lambda kv: -kv[1])[:60])}
-    return {"version": VERSION, "revision": project.revision, "files": files}
+    for start in range(0, len(candidates), 500):  # bounded memory
+        batch = candidates[start:start + 500]
+        for path, raw in blobs(project.root, [(p, project.entries[p][2]) for p in batch]).items():
+            text = decode(raw)
+            if text is not None:
+                files[path] = entry_for(path, text)
+    return {"version": VERSION, "revision": project.revision, "files": files, "omitted_files": omitted}
 
 
 def load(root, project):

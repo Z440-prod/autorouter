@@ -345,7 +345,8 @@ class Workbench:
     def t_find_symbol(self, name, repo=MAIN):
         from . import repo_index
         project = self.project(repo)
-        index = repo_index.load(project.root, project)["files"]
+        data = repo_index.load(project.root, project)
+        index = data["files"]
         needle = name.lower()
         found = [(path, symbol) for path, item in index.items() for symbol in item["symbols"]
                  if needle in symbol.lower() and safe(path)]
@@ -356,6 +357,8 @@ class Workbench:
         users = [path for path, item in index.items()
                  if any(imported.rsplit(".", 1)[-1] in stems for imported in item["imports"])]
         rows = [f"{path}: {symbol}" for path, symbol in found]
+        if data.get("omitted_files"):
+            rows.append(f"[index incomplete: {data['omitted_files']} files not indexed; use search]")
         if extra:
             rows.append(f"[truncated: {extra} more definitions; search for the exact name]")
         if users:
