@@ -14,7 +14,6 @@ import json
 import os
 from pathlib import Path
 import runpy
-import shutil
 import statistics
 import subprocess
 import sys

@@ -119,7 +119,7 @@ pub fn highlight(lang: &str, line: &str) -> Vec<Span<'static>> {
     let push = |out: &mut Vec<Span<'static>>, s: String, st: Style| out.push(Span::styled(s, st));
     while i < chars.len() {
         let c = chars[i];
-        if (slash_comment && c == '/' && chars.get(i + 1) == Some(&'/')) || (hash_comment && c == '#' && lang != "" ) || (lang.is_empty() && false) {
+        if (slash_comment && c == '/' && chars.get(i + 1) == Some(&'/')) || (hash_comment && c == '#' && !lang.is_empty()) {
             push(&mut out, chars[i..].iter().collect(), theme::comment());
             break;
         }

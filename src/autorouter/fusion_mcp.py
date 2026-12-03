@@ -11,7 +11,6 @@ Security model
 - Verification runs in the existing Bubblewrap verifier, never by the submitting model.
 - No provider credentials, config or network inference are reachable from any tool.
 """
-from contextlib import closing
 import hashlib
 import json
 import contextlib
@@ -31,7 +30,6 @@ from .routing import schema
 from .fusion import Run, lock, relevant_context, source_context, task_path
 from .fusion_cli import config, directory_store, import_handoff, parser, report, run_task
 from .fusion_git import Project, ref, repository
-from .fusion_policy import FusionStore
 from .memory import SECRET
 
 PROVIDER = os.environ.get("FUSION_MCP_PROVIDER", "anthropic")

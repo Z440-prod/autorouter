@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src")); sys.path.insert(0, str(ROOT / "benchmarks/fusion-suite"))
 from autorouter import repo_index                      # noqa: E402
 from autorouter.fusion_policy import CATEGORIES, classify  # noqa: E402
-from autorouter.fusion_plan import FAILURES, classify_failure  # noqa: E402
+from autorouter.fusion_plan import FAILURES  # noqa: E402
 
 HOME = Path.home()
 LOCAL = Path(os.environ.get("AUTOROUTER_MODELS") or HOME / ".local/share/autorouter/local")
