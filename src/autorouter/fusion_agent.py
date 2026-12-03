@@ -34,6 +34,7 @@ MAX_OUTPUT = 8_000        # characters returned by one tool call
 NOTICE = re.compile(r"\[PARTIAL(?: line)?: \d+ of \d+ ")  # a truncation notice as it appears in tool output
 GIT_METADATA = re.compile(r"(?:^|/)\.(?:gitignore|gitattributes|gitleaksignore|github)(?:/|$)")
 MAX_TREE = 200_000_000    # bytes materialized for one command
+SMALL_REPO = 12_000       # characters: a repository this small is sent whole, saving list/read round trips
 
 STR = {"type": "string"}
 LIST = {"type": "array", "items": STR}
@@ -296,6 +297,27 @@ class Workbench:
                                        .stdout.decode(errors="replace"), 1200),
             }
         return result
+
+    def small_sources(self):
+        """{repo: {path: text}} when every authorized file together is tiny, else None. All or nothing, so the
+        model can be told truthfully that it has the complete tracked content."""
+        out, total = {}, 0
+        for name, project in self.repos.items():
+            names = self.paths(name)
+            tracked = sum(mode in ("100644", "100755", "120000") for mode, _, _ in project.entries.values())
+            if len(names) > 40 or len(names) < tracked:  # many files, or some are withheld
+                return None
+            out[name] = {}
+            for path in names:
+                try:
+                    text = self.text(name, path)
+                except (ValueError, UnicodeError):
+                    return None
+                total += len(text) + len(path)
+                if total > SMALL_REPO:
+                    return None
+                out[name][path] = text
+        return out
 
     # ---- tools --------------------------------------------------------------------------------
     def t_list_files(self, repo=MAIN, prefix=""):

@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 import subprocess
 
-from autorouter import memory, repo_index
+from autorouter import fusion_agent, memory, repo_index
 from autorouter.fusion_git import Project, ref
 
 SECRETS = ["-----BEGIN RSA PRIVATE KEY-----", "sk-" + "A1" * 10, "ghp_" + "a" * 36, "gho_" + "b" * 36,
@@ -75,6 +75,27 @@ class IndexParity(unittest.TestCase):
             finally:
                 repo_index.MAX_FILES = limit
 
+
+
+class SmallRepositoryTests(unittest.TestCase):
+    def bench(self, files):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name) / "r"
+        root.mkdir()
+        for name, text in files.items():
+            (root / name).write_text(text)
+        git = ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+        for argv in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "i"]):
+            subprocess.run([*git, *argv], check=True)
+        return fusion_agent.Workbench({"main": Project(root, ref(root))}, Path(temporary.name), persist=False)
+
+    def test_all_or_nothing(self):
+        files = {"calc.py": "def add(a, b):\n    return a - b\n", "t.py": "x = 1\n"}
+        self.assertEqual(self.bench(files).small_sources(), {"main": files})
+        for extra in ({"big.py": "x" * 13_000}, {".env": "A=1"}, {"s.py": "password = x\n"},
+                      {f"f{i}.py": "" for i in range(41)}):
+            self.assertIsNone(self.bench({**files, **extra}).small_sources(), list(extra)[:1])
 
 if __name__ == "__main__":
     unittest.main()

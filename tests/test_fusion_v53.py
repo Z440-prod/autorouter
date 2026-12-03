@@ -169,6 +169,11 @@ class Continuation(Base):
         self.assertIn("no progress", state["stalled"])
         self.assertLess(sum(a["node"] == "implement" for a in state["attempts"]), 8)
 
+    def test_claiming_success_without_editing_gets_a_repair_round(self):
+        state = self.fusion(fixture(), "--verify", "false", "Continue")
+        self.assertEqual(state["status"], "failed", state.get("error"))
+        self.assertGreater(sum(a["node"] == "implement" for a in state["attempts"]), 1)
+
     def test_failing_candidate_is_not_published(self):
         broken = call("write_file", path="ledger/money.py", content="def parse_amount(text):\n    return 0\n")
         state = self.fusion(fixture(broken), "--verify", self.VERIFY, "Continue")
