@@ -26,6 +26,25 @@ class ProviderError(RuntimeError):
         self.usage = usage or {}
 
 
+# First match wins. Only the provider's own words are used; anything unrecognised stays unknown.
+ERROR_KINDS = (
+    ("context_exhausted", r"contextwindowexceeded|context_length_exceeded|context window|prompt is too long"),
+    ("subscription_exhausted", r"usagelimit|usage limit|usage_limit"),
+    ("rate_limit", r"\b429\b|rate_?limit|too many requests"),
+    ("overloaded", r"overloaded|\b(?:503|529)\b|server_?busy"),
+    ("authentication", r"\b40[13]\b|unauthenticated|unauthorized|expired token"),
+    ("model_unavailable", r"model_not_found|model not found|unsupported model|model .{0,60}does not exist"),
+    ("process_exit", r"disconnected"),
+    ("transport", r"connection (?:refused|reset|error)|network|name resolution|unreachable"),
+)
+LIMITED = {"subscription_exhausted", "rate_limit"}
+
+
+def error_kind(text):
+    text = str(text).lower()
+    return next((kind for kind, pattern in ERROR_KINDS if re.search(pattern, text)), None)
+
+
 class Interrupted(KeyboardInterrupt):
     """Interrupts the native provider turn and lets the scheduler checkpoint it."""
 
@@ -325,13 +344,11 @@ class Codex:
             raise ProviderError(str(error), thread=thread, kind="cancelled", usage=self.usage) from error
         except (RuntimeError, OSError, TimeoutError, KeyError, ValueError) as error:
             error_text = str(error).lower()
-            limited = any(x in error_text for x in ("429", "usagelimit", "rate_limit", "ratelimit"))
+            kind = "timeout" if isinstance(error, TimeoutError) else error_kind(error_text)
+            limited = kind in LIMITED
             self.close()
             if isinstance(error, ProviderError):
                 raise
-            kind = ("timeout" if isinstance(error, TimeoutError) else "authentication"
-                    if any(s in error_text for s in ("401", "unauthenticated", "expired token")) else
-                    "process_exit" if "disconnected" in error_text else None)
             raise ProviderError("Codex turn failed or was interrupted", limited=limited,
                                 thread=thread, kind=kind, usage=self.usage) from error
         finally:
@@ -403,7 +420,8 @@ def request(url, headers, body=None, timeout=15):
         retry = error.headers.get("retry-after", "")
         error.close()
         raise ProviderError(f"Provider returned HTTP {error.code}", limited=error.code == 429,
-                            kind="authentication" if error.code in (401, 403) else None,
+                            kind={401: "authentication", 403: "authentication", 404: "model_unavailable",
+                                  503: "overloaded", 529: "overloaded"}.get(error.code),
                             reset=time.time() + int(retry) if retry.isdecimal() and len(retry) < 10 else None) from error
     except (OSError, URLError, ValueError) as error:
         raise ProviderError("Provider transport or JSON response failed",

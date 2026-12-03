@@ -22,7 +22,7 @@ from .fusion_protocol import HANDOFF, PLAN, REVIEW, SUMMARY, decode, encode, gra
 from .hosts import atomic
 from .local_assist import ask
 from .memory import Memory, SECRET
-from .providers import Interrupted, ProviderError, native_binary
+from .providers import LIMITED, Interrupted, ProviderError, native_binary
 from . import __version__
 from .fusion_policy import (POLICY_VERSION, classify, load_policy, measured_preference, phase_available,
                             reviewer_choice, select_strategy)
@@ -221,6 +221,18 @@ def accounted(attempt):
     return attempt["reserved_tokens"] if attempt.get("dispatched", True) is not False else 0
 
 
+def read_breaker(path):
+    """Per-provider circuit breaker. Accepts the pre-6.0 format, a bare timestamp."""
+    empty = {"until": 0.0, "kind": "rate_limit", "failures": 0}
+    try:
+        data = json.loads(path.read_text())
+        if isinstance(data, (int, float)):
+            return {**empty, "until": float(data)}
+        return {"until": float(data["until"]), "kind": str(data["kind"]), "failures": int(data["failures"])}
+    except (OSError, ValueError, KeyError, TypeError):
+        return empty
+
+
 class Run:
     def __init__(self, root, directory, store, state, providers, statuses, emit, knowledge=()):
         self.root, self.directory, self.store, self.state = root, directory, store, state
@@ -343,8 +355,12 @@ class Run:
         try:
             with lock(circuit / f"{name}.lock"):
                 cutoff = circuit / f"{name}.until"
-                if cutoff.is_file() and float(cutoff.read_text()) > time.time():
-                    raise ProviderError(f"{name} is cooling down after a provider failure")
+                breaker = read_breaker(cutoff)
+                if breaker["until"] > time.time():
+                    when = time.strftime("%Y-%m-%d %H:%M:%S %Z", time.localtime(breaker["until"]))
+                    raise ProviderError(f"{name} is cooling down ({breaker['kind']}) until {when}",
+                                        limited=breaker["kind"] in LIMITED, reset=breaker["until"],
+                                        kind=breaker["kind"])
                 try:
                     if hasattr(provider, "emit"):
                         provider.emit = lambda event: self.q.put((node, event))
@@ -367,9 +383,13 @@ class Run:
                         raise ProviderError(str(error), thread=reply.thread, usage=reply.usage,
                                             kind="cancelled") from error
                 except ProviderError as error:
-                    if error.limited:
-                        atomic(cutoff, str(error.reset or (time.time() + 300)).encode())
+                    if error.limited or error.kind == "overloaded":
+                        failures = breaker["failures"] + 1
+                        wait_seconds = 300 if error.limited else min(900, 15 * 2 ** failures)
+                        atomic(cutoff, json.dumps({"until": error.reset or time.time() + wait_seconds,
+                                                   "kind": error.kind, "failures": failures}).encode())
                     raise
+                cutoff.unlink(missing_ok=True)  # a success closes the breaker
             return reply, round(time.monotonic() - started, 3), None
         except Interrupted as error:
             return None, round(time.monotonic() - started, 3), ProviderError(str(error), kind="cancelled")

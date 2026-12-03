@@ -58,6 +58,14 @@ def effort_for(role, mode, profile, objective_bytes=0, prior_failures=0):
 
 FAILURES = {
     "rate_limited": ("pause", False, "provider limit reached; checkpoint and resume after the reset"),
+    "subscription_exhausted": ("pause", False, "included subscription usage is exhausted; resume after the reset"),
+    "rate_limit": ("pause", False, "provider rate limit; checkpoint and resume after the reset"),
+    "overloaded": ("back-off", True, "provider overloaded; bounded exponential back-off"),
+    "authentication": ("operator", False, "sign in again with the provider's official client"),
+    "model_unavailable": ("switch-model", False, "the model is not available to this account"),
+    "context_exhausted": ("reduce-context", False, "the request exceeds the model context window"),
+    "transport": ("retry-once", True, "network failure; retry once"),
+    "process_exit": ("retry-once", True, "the provider process exited; retry once"),
     "cancelled": ("stop", False, "operator interrupted"),
     "timeout": ("retry-once", True, "retry once with the same context; a second timeout stops"),
     "invalid_output": ("retry-once", True, "one retry; an identical request is refused"),
@@ -68,6 +76,7 @@ FAILURES = {
 
 
 def classify_failure(kind=None, limited=False):
-    key = "rate_limited" if limited else (kind or "unavailable")
+    key = (kind if kind in {"subscription_exhausted", "rate_limit"} else "rate_limited") if limited else (
+        kind or "unavailable")
     action, retryable, note = FAILURES.get(key, FAILURES["unavailable"])
     return {"kind": key, "action": action, "retryable": retryable, "note": note}
