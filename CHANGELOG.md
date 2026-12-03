@@ -1,5 +1,16 @@
 # Changelog
 
+## 6.0.0-rc.1 (2026-12-03)
+
+- Fixed: tool results could be incomplete without saying so (search skipped large files, files past the first 3,000
+  and long-line tails; handoffs dropped findings and blockers; MCP file reads cut silently). Every cut is now stated
+  and the original is retrievable (`read_output`, `fusion_output`, `next_offset`).
+- Fixed: uncommitted files over 2 MB entered snapshots without a credential scan.
+- Added: unrestricted mode (`--unrestricted`, `/budget unrestricted`) with loop and stall detection.
+- Added: provider failures are classified; overload backs off exponentially; cooldowns say why and until when.
+- Added: `fusion_tasks` reports handoffs waiting in other workspaces.
+- Status, verified scope and pending live checks: `docs/v6.md`.
+
 ## 5.4.2 (2026-12-02)
 
 - Fixed: a message such as "whats happening" was scheduled as an agentic task (about 129,000 reported tokens).
