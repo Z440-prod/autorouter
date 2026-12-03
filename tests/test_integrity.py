@@ -5,7 +5,7 @@ import tempfile
 import time
 import unittest
 
-from autorouter import fusion_agent as fa, fusion_mcp, fusion_workspace, integrity, memory
+from autorouter import fusion_agent as fa, fusion_cli, fusion_mcp, fusion_workspace, integrity, memory
 
 
 def bench(files, directory):
@@ -127,6 +127,20 @@ class IntegrityTests(unittest.TestCase):
         self.assertTrue(fusion_workspace.file_has_secret(path))
         path.write_text("a" * 999_990 + "\npassword = 'hunter2hunter2hunter2'\n")  # across a window boundary
         self.assertTrue(fusion_workspace.file_has_secret(path))
+
+    def test_handoffs_waiting_in_another_workspace_are_reported(self):
+        os.environ["XDG_STATE_HOME"], old = str(self.dir / "state"), os.environ.get("XDG_STATE_HOME")
+        self.addCleanup(lambda: os.environ.__setitem__("XDG_STATE_HOME", old) if old
+                        else os.environ.pop("XDG_STATE_HOME"))
+        project, other = self.dir / "project", self.dir / "other"
+        project.mkdir(), other.mkdir()
+        store = fusion_cli.directory_store(project)
+        assignments = fusion_mcp.Assignments(store)
+        assignments.assign({"id": "a" * 24, "nodes": {"n": {"status": "pending"}}}, "n")
+        store.db.close()
+        found = fusion_mcp.waiting_elsewhere(other, "anthropic")
+        self.assertEqual(found, [{"workspace": str(project), "awaiting": 1}])
+        self.assertEqual(fusion_mcp.waiting_elsewhere(project, "anthropic"), [])
 
 
 if __name__ == "__main__":

@@ -500,6 +500,9 @@ def discover(stack, names, options, cfg):
 def directory_store(root):
     directory = workspace_dir(root) / "fusion"
     directory.mkdir(parents=True, mode=0o700, exist_ok=True)
+    marker = directory / "root"  # lets a session in another folder be told where its handoffs wait
+    if not marker.is_file():
+        atomic(marker, os.fsencode(str(root)))
     return FusionStore(directory / "tasks.sqlite")
 
 
