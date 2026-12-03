@@ -11,9 +11,7 @@ import subprocess
 import tempfile
 import time
 import tomllib
-from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit, urlencode
-from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 from .rpc import RPC
 
@@ -402,12 +400,15 @@ class Codex:
                                "cached": usage.get("cached_input_tokens")})
 
 
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None
-
-
 def request(url, headers, body=None, timeout=15):
+    # Imported on first use: urllib.request costs about 20 ms that most runs never need.
+    from urllib.error import HTTPError, URLError
+    from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+
+    class NoRedirect(HTTPRedirectHandler):
+        def redirect_request(self, *args, **kwargs):
+            return None
+
     opener = build_opener(ProxyHandler({}), NoRedirect())
     try:
         with opener.open(Request(url, None if body is None else json.dumps(body).encode(),
