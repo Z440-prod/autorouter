@@ -107,11 +107,22 @@ def build(project):
     return {"version": VERSION, "revision": project.revision, "files": files, "omitted_files": omitted}
 
 
+_loaded = {}  # the last parsed index; callers treat it as read-only
+
+
 def load(root, project):
     cache = workspace_dir(Path(root)) / "index" / f"{project.revision}.json"
     try:
+        stat = cache.stat()
+        key = (str(cache), stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+        if _loaded.get("key") == key:
+            return _loaded["data"]
+    except OSError:
+        key = None
+    try:
         data = json.loads(cache.read_text())
         if data.get("version") == VERSION and data.get("revision") == project.revision:
+            _loaded.update(key=key, data=data)
             return data
     except (OSError, ValueError):
         pass

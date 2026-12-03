@@ -320,7 +320,11 @@ class Workbench:
                 if b"\0" in raw:
                     binary.append(path)
                     continue
-                for number, line in enumerate(raw.decode(errors="replace").splitlines(), 1):
+                text = raw.decode(errors="replace")
+                lowered = text.lower()
+                if not any(n in lowered for n in needles):
+                    continue  # a line can only match if the file does
+                for number, line in enumerate(text.splitlines(), 1):
                     if any(n in line.lower() for n in needles):
                         total += 1
                         if len(hits) < 80:
