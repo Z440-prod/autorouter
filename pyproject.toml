@@ -3,7 +3,7 @@ requires = ["setuptools==82.0.1"]
 build-backend = "setuptools.build_meta"
 [project]
 name = "autorouter-engine"
-version = "6.0.0rc1"
+version = "6.0.0rc2"
 description = "Native coding-agent orchestration and scoped project memory"
 requires-python = ">=3.11"
 readme = "README.md"

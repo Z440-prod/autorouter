@@ -1,5 +1,14 @@
 # Changelog
 
+## 6.0.0-rc.2
+
+- Release process repair. 6.0.0-rc.1 was tagged and published while CI on `main` had not been checked; that run then
+  failed because GitHub never assigned a macOS runner. No code defect was found in that failure.
+- `main` and `v*` tags are protected by rulesets; `CI / Release Gate` is required; releases go through the `Release`
+  workflow.
+- `scripts/verify.sh` is the one verification procedure. Terminal tests, previously skipped in CI, now run there.
+- Clippy, pyflakes and formatting findings fixed. No intended behaviour change.
+
 ## 6.0.0-rc.1 (2026-12-03)
 
 - Fixed: tool results could be incomplete without saying so (search skipped large files, files past the first 3,000
