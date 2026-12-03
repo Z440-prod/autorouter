@@ -224,13 +224,26 @@ pub fn workspace_report(data: &Value) -> String {
     let mut s = format!("uncommitted changes: **{}**\n\n", data["dirty"].as_str().unwrap_or("ask"));
     let list = |v: &Value| v.as_array().map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(" · ")).unwrap_or_default();
     for r in data["repositories"].as_array().cloned().unwrap_or_default() {
-        s.push_str(&format!("**{}** `{}` at `{}` · {} uncommitted\n", r["name"].as_str().unwrap_or("?"), r["path"].as_str().unwrap_or("?"), r["revision"].as_str().unwrap_or("?"), r["uncommitted"].as_u64().unwrap_or(0)));
+        s.push_str(&format!(
+            "**{}** `{}` at `{}` · {} uncommitted\n",
+            r["name"].as_str().unwrap_or("?"),
+            r["path"].as_str().unwrap_or("?"),
+            r["revision"].as_str().unwrap_or("?"),
+            r["uncommitted"].as_u64().unwrap_or(0)
+        ));
         for (label, key) in [("toolchain", "toolchains"), ("checks", "verify"), ("suggested toolchain", "suggested_toolchains")] {
             let value = list(&r[key]);
-            if !value.is_empty() { s.push_str(&format!("- {}: {}\n", label, value)); }
+            if !value.is_empty() {
+                s.push_str(&format!("- {}: {}\n", label, value));
+            }
         }
         if let Some(t) = r["tasks"].as_array() {
-            if !t.is_empty() { s.push_str(&format!("- tasks: {}\n", t.iter().map(|x| format!("{} {}", short(&x["id"]), x["status"].as_str().unwrap_or(""))).collect::<Vec<_>>().join(", "))); }
+            if !t.is_empty() {
+                s.push_str(&format!(
+                    "- tasks: {}\n",
+                    t.iter().map(|x| format!("{} {}", short(&x["id"]), x["status"].as_str().unwrap_or(""))).collect::<Vec<_>>().join(", ")
+                ));
+            }
         }
         s.push('\n');
     }
@@ -242,7 +255,12 @@ pub fn workspace_report(data: &Value) -> String {
 pub fn agentic_report(t: &Value) -> String {
     let mut s = String::new();
     if let Some(limit) = t["budget"]["limit"].as_u64() {
-        s.push_str(&format!("**Budget** {} · {} of {} reported frontier tokens\n\n", t["budget"]["profile"].as_str().unwrap_or("?"), tokens(&t["budget"]["used"]), tokens(&json!(limit))));
+        s.push_str(&format!(
+            "**Budget** {} · {} of {} reported frontier tokens\n\n",
+            t["budget"]["profile"].as_str().unwrap_or("?"),
+            tokens(&t["budget"]["used"]),
+            tokens(&json!(limit))
+        ));
     }
     if let Some(r) = t["local_first"]["result"].as_str() {
         s.push_str(&format!("**Local-first** {} {}\n\n", r, t["local_first"]["reason"].as_str().unwrap_or("")));
@@ -250,7 +268,11 @@ pub fn agentic_report(t: &Value) -> String {
     if let Some(nodes) = t["nodes"].as_object() {
         for (name, n) in nodes {
             if name.starts_with("claude-") && n["status"] != "done" {
-                s.push_str(&format!("**Claude assignment** `{}` is waiting. In your terminal:\n\n```\ncd {} && claude\n/fusion-task\n```\n\n", name, t["root"].as_str().unwrap_or(".")));
+                s.push_str(&format!(
+                    "**Claude assignment** `{}` is waiting. In your terminal:\n\n```\ncd {} && claude\n/fusion-task\n```\n\n",
+                    name,
+                    t["root"].as_str().unwrap_or(".")
+                ));
             }
         }
     }
@@ -259,13 +281,17 @@ pub fn agentic_report(t: &Value) -> String {
     }
     if let Some(steps) = t["recovery"].as_array().filter(|a| !a.is_empty()) {
         s.push_str("**Recovery**\n\n");
-        for step in steps { s.push_str(&format!("- `{}`\n", step.as_str().unwrap_or(""))); }
+        for step in steps {
+            s.push_str(&format!("- `{}`\n", step.as_str().unwrap_or("")));
+        }
         s.push('\n');
     }
     if matches!(t["status"].as_str(), Some("verified" | "reported" | "paused" | "failed")) {
         if let Some(map) = t["contributions"].as_object() {
             s.push_str("**Providers**\n\n");
-            for (name, why) in map { s.push_str(&format!("- {}: {}\n", name, why.as_str().unwrap_or(""))); }
+            for (name, why) in map {
+                s.push_str(&format!("- {}: {}\n", name, why.as_str().unwrap_or("")));
+            }
             s.push('\n');
         }
     }
@@ -386,7 +412,9 @@ impl App {
         if !ok {
             let e = error.unwrap_or_else(|| "request failed".into());
             if kind == Pending::Run || kind == Pending::Ask {
-                if kind == Pending::Run { self.running = false; }
+                if kind == Pending::Run {
+                    self.running = false;
+                }
                 self.held = None;
                 self.restore_draft();
             }
@@ -459,7 +487,12 @@ impl App {
                 for a in &new {
                     let prev = self.assignments.iter().find(|p| p["task"] == a["task"] && p["node"] == a["node"]);
                     if prev.map(|p| p["status"] != a["status"]).unwrap_or(old > 0 || a["status"] != "awaiting-user") {
-                        self.push_activity(format!("claude {}: {} → {}", a["task"].as_str().unwrap_or("").chars().take(8).collect::<String>(), a["node"].as_str().unwrap_or(""), a["status"].as_str().unwrap_or("")));
+                        self.push_activity(format!(
+                            "claude {}: {} → {}",
+                            a["task"].as_str().unwrap_or("").chars().take(8).collect::<String>(),
+                            a["node"].as_str().unwrap_or(""),
+                            a["status"].as_str().unwrap_or("")
+                        ));
                     }
                 }
                 self.assignments = new.into_iter().filter(|a| a["status"] != "submitted" && a["status"] != "accepted" || true).collect();
@@ -481,7 +514,15 @@ impl App {
             Pending::Logs => {
                 let verif = self.task.as_ref().and_then(|t| t["verification"].as_array().cloned()).unwrap_or_default();
                 for (i, l) in data.as_array().cloned().unwrap_or_default().iter().enumerate() {
-                    let (cmd, code) = verif.get(i).map(|r| (r["argv"].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(" ")).unwrap_or_default(), r["exit_code"].to_string())).unwrap_or_default();
+                    let (cmd, code) = verif
+                        .get(i)
+                        .map(|r| {
+                            (
+                                r["argv"].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(" ")).unwrap_or_default(),
+                                r["exit_code"].to_string(),
+                            )
+                        })
+                        .unwrap_or_default();
                     let title = format!("verification · $ {} · exit {} · Ctrl+O expands", cmd, code);
                     self.messages.push(Message::new(Kind::Tool, &title, l["tail"].as_str().unwrap_or("").trim_end()));
                 }
@@ -501,7 +542,11 @@ impl App {
             entry.integration = v["integration"].as_str().unwrap_or("").to_string();
             if name == "openai" && !probing && self.limit_wait.is_some() && st["connection"] == "connected" && !is_limited(&st) {
                 self.limit_wait = None;
-                self.notice(Kind::Notice, "Codex allowance available", "The reported window is no longer exhausted. `/resume` continues the checkpointed task; nothing was resumed automatically.");
+                self.notice(
+                    Kind::Notice,
+                    "Codex allowance available",
+                    "The reported window is no longer exhausted. `/resume` continues the checkpointed task; nothing was resumed automatically.",
+                );
             }
         }
     }
@@ -543,17 +588,29 @@ impl App {
                 match self.streams.get(&key).copied() {
                     Some(i) if i < self.messages.len() => {
                         let m = &mut self.messages[i];
-                        if kind == "tool-output" { m.text.push_str(&text); if m.text.len() > 8000 { let cut = m.text.len() - 8000; m.text = m.text[cut..].to_string(); } } else { m.text = text; }
+                        if kind == "tool-output" {
+                            m.text.push_str(&text);
+                            if m.text.len() > 8000 {
+                                let cut = m.text.len() - 8000;
+                                m.text = m.text[cut..].to_string();
+                            }
+                        } else {
+                            m.text = text;
+                        }
                         m.rev += 1;
                     }
                     _ => {
                         let mut m = Message::new(mk, &title, &text);
-                        if kind == "tool-output" { m.expanded = false; }
+                        if kind == "tool-output" {
+                            m.expanded = false;
+                        }
                         self.messages.push(m);
                         self.streams.insert(key, self.messages.len() - 1);
                     }
                 }
-                if self.scroll_back == 0 { self.scroll_back = 0; }
+                if self.scroll_back == 0 {
+                    self.scroll_back = 0;
+                }
             }
             _ => {}
         }
@@ -574,7 +631,13 @@ impl App {
             "created" => Some(format!("task {} created", short(&task["id"]))),
             "started" => Some("task started".to_string()),
             "plan-ready" => Some(format!("plan ready · {} subtasks", task["nodes"].as_object().map(|n| n.len()).unwrap_or(0))),
-            "provider-reserved" => Some(format!("{} reserved for {} · {} / {}", d["provider"].as_str().unwrap_or("?"), node, d["model"].as_str().unwrap_or("?"), d["effort"].as_str().unwrap_or("default"))),
+            "provider-reserved" => Some(format!(
+                "{} reserved for {} · {} / {}",
+                d["provider"].as_str().unwrap_or("?"),
+                node,
+                d["model"].as_str().unwrap_or("?"),
+                d["effort"].as_str().unwrap_or("default")
+            )),
             "worker-started" => Some(format!("{} started", node)),
             "provider-event" => match d["kind"].as_str() {
                 Some("item/started") => Some(format!("{}: {} started", node, d["item"].as_str().unwrap_or("item"))),
@@ -636,7 +699,13 @@ impl App {
         if let Some(v) = t["verification"].as_array() {
             for r in v {
                 let ok = r["passed"].as_bool().unwrap_or(false);
-                s.push_str(&format!("{} [{}] verification `{}` exit {}\n\n", if ok { "✓" } else { "✕" }, r["repository"].as_str().unwrap_or("main"), r["argv"].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(" ")).unwrap_or_default(), r["exit_code"]));
+                s.push_str(&format!(
+                    "{} [{}] verification `{}` exit {}\n\n",
+                    if ok { "✓" } else { "✕" },
+                    r["repository"].as_str().unwrap_or("main"),
+                    r["argv"].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(" ")).unwrap_or_default(),
+                    r["exit_code"]
+                ));
             }
         }
         if let Some(b) = t["branch"].as_str() {
@@ -671,11 +740,15 @@ impl App {
         if let Some(e) = v["error"].as_str() {
             let mut text = e.to_string();
             let low = e.to_lowercase();
-            if e.contains("--dirty") { text.push_str("\n\n`/dirty snapshot` or `/dirty committed`, then send the objective again."); }
+            if e.contains("--dirty") {
+                text.push_str("\n\n`/dirty snapshot` or `/dirty committed`, then send the objective again.");
+            }
             if v["limited"].as_bool().unwrap_or(false) || low.contains("rate limit") || low.contains("rate-limit") || low.contains("cooling") {
                 text.push_str("\n\nThe provider reported a limit; AutoRouter will not bypass it. Task state is checkpointed.\n- Continue independent work with another provider: `/provider local`\n- Hand a subtask to your own Claude Code session: `/handoff NODE`\n- Resume when the allowance returns: `/resume`");
             } else if low.contains("no authorized") || low.contains("no authorized provider") {
-                text.push_str("\n\nNo provider can execute automatically. Check `/providers`; Qwen can be started with `/local start`. For Claude Code use `/handoff`.");
+                text.push_str(
+                    "\n\nNo provider can execute automatically. Check `/providers`; Qwen can be started with `/local start`. For Claude Code use `/handoff`.",
+                );
             } else if self.task.as_ref().map(|t| t["status"] == "paused").unwrap_or(false) {
                 text.push_str("\n\nThe task is paused and checkpointed — `/resume` continues it.");
             }
@@ -714,7 +787,9 @@ impl App {
         self.last_prompt = Some(text.clone());
         // Ask what the message means first: questions are answered without scheduling anything.
         let mut req = json!({"prompt": t});
-        if !self.settings.specs.is_empty() { req["spec_files"] = json!(self.settings.specs); }
+        if !self.settings.specs.is_empty() {
+            req["spec_files"] = json!(self.settings.specs);
+        }
         self.held = Some(t);
         self.req("ask", req, Pending::Ask);
     }
@@ -741,7 +816,9 @@ impl App {
 
     fn restore_draft(&mut self) {
         if let Some(p) = self.last_prompt.take() {
-            if self.composer.is_empty() { self.composer.set(&p); }
+            if self.composer.is_empty() {
+                self.composer.set(&p);
+            }
         }
     }
 
@@ -757,25 +834,64 @@ impl App {
         }
         self.scroll_back = 0;
         let mut req = json!({"prompt": prompt, "mode": s.mode, "files": s.files, "memory": s.memory, "plan_only": s.plan_only, "collaborate": s.collaborate});
-        if !s.specs.is_empty() { req["spec_files"] = json!(s.specs); }
-        if let Some(v) = s.max_objective { req["max_objective"] = json!(v); }
-        if let Some(v) = s.context_bytes { req["context_bytes"] = json!(v); }
-        if let Some(v) = s.max_tokens { req["max_tokens"] = json!(v); }
-        if let Some(p) = &s.provider { req["provider"] = json!(p); }
-        if let Some(m) = &s.model { req["model"] = json!(m); }
-        if let Some(e) = &s.effort { req["effort"] = json!(e); }
-        if let Some(v) = &s.verify { req["verify"] = json!([v]); }
-        if let Some(m) = &s.mock { req["mock"] = json!(m); }
+        if !s.specs.is_empty() {
+            req["spec_files"] = json!(s.specs);
+        }
+        if let Some(v) = s.max_objective {
+            req["max_objective"] = json!(v);
+        }
+        if let Some(v) = s.context_bytes {
+            req["context_bytes"] = json!(v);
+        }
+        if let Some(v) = s.max_tokens {
+            req["max_tokens"] = json!(v);
+        }
+        if let Some(p) = &s.provider {
+            req["provider"] = json!(p);
+        }
+        if let Some(m) = &s.model {
+            req["model"] = json!(m);
+        }
+        if let Some(e) = &s.effort {
+            req["effort"] = json!(e);
+        }
+        if let Some(v) = &s.verify {
+            req["verify"] = json!([v]);
+        }
+        if let Some(m) = &s.mock {
+            req["mock"] = json!(m);
+        }
         // The saved registration applies to every run; resumed tasks keep what they were created with.
-        if resume.is_none() { req["workspace"] = json!(true); }
-        if let Some(v) = &s.budget { req["budget"] = json!(v); }
-        if !s.claude.is_empty() { req["claude"] = json!(s.claude); }
-        if s.local_first { req["local_first"] = json!(true); }
-        if let Some(d) = &s.diagnostic { req["diagnostic"] = json!(d); }
-        if std::mem::take(&mut self.settings.as_task) { req["task"] = json!(true); }
-        if let Some(flag) = self.settings.resume_as.take() { if resume.is_some() { req[flag] = json!(true); } }
-        if let Some(g) = &s.graph { req["graph"] = json!(g); }
-        if let Some(r) = resume { req["resume"] = json!(r); req["retry"] = json!(true); }
+        if resume.is_none() {
+            req["workspace"] = json!(true);
+        }
+        if let Some(v) = &s.budget {
+            req["budget"] = json!(v);
+        }
+        if !s.claude.is_empty() {
+            req["claude"] = json!(s.claude);
+        }
+        if s.local_first {
+            req["local_first"] = json!(true);
+        }
+        if let Some(d) = &s.diagnostic {
+            req["diagnostic"] = json!(d);
+        }
+        if std::mem::take(&mut self.settings.as_task) {
+            req["task"] = json!(true);
+        }
+        if let Some(flag) = self.settings.resume_as.take() {
+            if resume.is_some() {
+                req[flag] = json!(true);
+            }
+        }
+        if let Some(g) = &s.graph {
+            req["graph"] = json!(g);
+        }
+        if let Some(r) = resume {
+            req["resume"] = json!(r);
+            req["retry"] = json!(true);
+        }
         self.running = true;
         self.run_started = Some(Instant::now());
         self.live_msg = None;
@@ -792,7 +908,9 @@ impl App {
             return;
         }
         let mut req = json!({"task": id, "operation": "cancel"});
-        if let Some(n) = node { req["node"] = json!(n); }
+        if let Some(n) = node {
+            req["node"] = json!(n);
+        }
         self.req("control", req, Pending::Control);
     }
 
@@ -814,7 +932,8 @@ impl App {
             self.note("no active worker to interrupt");
             return;
         }
-        let mut items: Vec<PickItem> = act.iter().map(|(n, p)| PickItem { label: n.clone(), detail: format!("interrupt {} worker on {}", p, n), value: n.clone() }).collect();
+        let mut items: Vec<PickItem> =
+            act.iter().map(|(n, p)| PickItem { label: n.clone(), detail: format!("interrupt {} worker on {}", p, n), value: n.clone() }).collect();
         items.push(PickItem { label: "all workers".into(), detail: "interrupt every active worker; the harness stays open".into(), value: "*".into() });
         self.overlay = Overlay::Picker { title: "Interrupt".into(), items, sel: 0, action: PickAction::Interrupt, filter: String::new() };
     }
@@ -833,25 +952,49 @@ impl App {
             self.notice(Kind::Notice, "Sessions", "No previous Fusion tasks in this repository.");
             return;
         }
-        self.overlay = Overlay::Picker { title: "Sessions — Enter resumes unfinished tasks, inspects finished ones".into(), items, sel: 0, action: PickAction::Session, filter: String::new() };
+        self.overlay = Overlay::Picker {
+            title: "Sessions — Enter resumes unfinished tasks, inspects finished ones".into(),
+            items,
+            sel: 0,
+            action: PickAction::Session,
+            filter: String::new(),
+        };
     }
 
     fn show_task_detail(&mut self, data: Value) {
         let t = &data["task"];
-        let mut s = format!("**Objective:** {}\n\n**Status** `{}` · strategy `{}` · mode `{}`\n\n", t["objective"].as_str().unwrap_or(""), t["status"].as_str().unwrap_or(""), t["strategy"].as_str().unwrap_or(""), t["mode"].as_str().unwrap_or(""));
+        let mut s = format!(
+            "**Objective:** {}\n\n**Status** `{}` · strategy `{}` · mode `{}`\n\n",
+            t["objective"].as_str().unwrap_or(""),
+            t["status"].as_str().unwrap_or(""),
+            t["strategy"].as_str().unwrap_or(""),
+            t["mode"].as_str().unwrap_or("")
+        );
         if let Some(nodes) = t["nodes"].as_object() {
             for (n, v) in nodes {
-                s.push_str(&format!("{} **{}** `{}` {} — {}  \n", glyph(v["status"].as_str().unwrap_or("")), n, v["provider"].as_str().unwrap_or("–"), v["status"].as_str().unwrap_or(""), v["summary"].as_str().unwrap_or("")));
+                s.push_str(&format!(
+                    "{} **{}** `{}` {} — {}  \n",
+                    glyph(v["status"].as_str().unwrap_or("")),
+                    n,
+                    v["provider"].as_str().unwrap_or("–"),
+                    v["status"].as_str().unwrap_or(""),
+                    v["summary"].as_str().unwrap_or("")
+                ));
             }
         }
-        if let Some(e) = t["error"].as_str() { s.push_str(&format!("\n**Stopped:** {}\n", e)); }
+        if let Some(e) = t["error"].as_str() {
+            s.push_str(&format!("\n**Stopped:** {}\n", e));
+        }
         self.last_task_id = t["id"].as_str().map(String::from);
         self.task = Some(t.clone());
         self.notice(Kind::Assistant, &format!("Session {}", short(&t["id"])), &s);
     }
 
     pub fn open_palette(&mut self) {
-        let items = COMMANDS.iter().map(|(c, a, d)| PickItem { label: format!("{} {}", c, a).trim().to_string(), detail: d.to_string(), value: c.to_string() }).collect();
+        let items = COMMANDS
+            .iter()
+            .map(|(c, a, d)| PickItem { label: format!("{} {}", c, a).trim().to_string(), detail: d.to_string(), value: c.to_string() })
+            .collect();
         self.overlay = Overlay::Picker { title: "Command palette".into(), items, sel: 0, action: PickAction::Palette, filter: String::new() };
     }
 
@@ -861,12 +1004,20 @@ impl App {
             if let Some(ms) = self.providers.get(p).and_then(|x| x.status["models"].as_array()) {
                 for m in ms {
                     let name = m["model"].as_str().unwrap_or("").to_string();
-                    let effs = m["supportedReasoningEfforts"].as_array().map(|a| a.iter().filter_map(|e| e["reasoningEffort"].as_str()).collect::<Vec<_>>().join("/")).unwrap_or_default();
-                    items.push(PickItem { label: name.clone(), detail: format!("{}{}", p, if effs.is_empty() { String::new() } else { format!(" · efforts {}", effs) }), value: name });
+                    let effs = m["supportedReasoningEfforts"]
+                        .as_array()
+                        .map(|a| a.iter().filter_map(|e| e["reasoningEffort"].as_str()).collect::<Vec<_>>().join("/"))
+                        .unwrap_or_default();
+                    items.push(PickItem {
+                        label: name.clone(),
+                        detail: format!("{}{}", p, if effs.is_empty() { String::new() } else { format!(" · efforts {}", effs) }),
+                        value: name,
+                    });
                 }
             }
         }
-        self.overlay = Overlay::Picker { title: "Model (applies to the lead provider)".into(), items, sel: 0, action: PickAction::Model, filter: String::new() };
+        self.overlay =
+            Overlay::Picker { title: "Model (applies to the lead provider)".into(), items, sel: 0, action: PickAction::Model, filter: String::new() };
     }
 
     pub fn open_effort_picker(&mut self) {
@@ -874,7 +1025,13 @@ impl App {
         for e in ["none", "minimal", "low", "medium", "high", "xhigh", "max"] {
             items.push(PickItem { label: e.into(), detail: "".into(), value: e.into() });
         }
-        self.overlay = Overlay::Picker { title: "Reasoning effort (must be advertised by the model)".into(), items, sel: 0, action: PickAction::Effort, filter: String::new() };
+        self.overlay = Overlay::Picker {
+            title: "Reasoning effort (must be advertised by the model)".into(),
+            items,
+            sel: 0,
+            action: PickAction::Effort,
+            filter: String::new(),
+        };
     }
 
     pub fn open_mode_picker(&mut self) {
@@ -886,11 +1043,19 @@ impl App {
     pub fn open_providers(&mut self) {
         let items = vec![
             PickItem { label: "re-check all providers".into(), detail: "probe Codex, Claude Code and Qwen again".into(), value: "probe".into() },
-            PickItem { label: "start local Qwen worker".into(), detail: "launch the configured llama.cpp server (loopback only)".into(), value: "local-start".into() },
+            PickItem {
+                label: "start local Qwen worker".into(),
+                detail: "launch the configured llama.cpp server (loopback only)".into(),
+                value: "local-start".into(),
+            },
             PickItem { label: "stop local Qwen worker".into(), detail: "only stops a worker started by AutoRouter".into(), value: "local-stop".into() },
             PickItem { label: "disconnect Qwen".into(), detail: "remove the local endpoint from routing".into(), value: "local-off".into() },
             PickItem { label: "Codex sign-in help".into(), detail: "sign in with the official client: codex login".into(), value: "codex-help".into() },
-            PickItem { label: "Claude Code setup help".into(), detail: "native session + Fusion MCP (no tokens are shared)".into(), value: "claude-help".into() },
+            PickItem {
+                label: "Claude Code setup help".into(),
+                detail: "native session + Fusion MCP (no tokens are shared)".into(),
+                value: "claude-help".into(),
+            },
         ];
         self.overlay = Overlay::Picker { title: "Provider connections".into(), items, sel: 0, action: PickAction::Providers, filter: String::new() };
     }
@@ -934,46 +1099,137 @@ impl App {
         match cmd {
             "/help" | "/?" => self.overlay = Overlay::Help { scroll: 0 },
             "/quit" | "/exit" | "/q" => self.quit = true,
-            "/clear" => { self.messages.clear(); self.live_msg = None; self.streams.clear(); }
-            "/model" => if arg.is_empty() { self.open_model_picker() } else { self.settings.model = if arg == "auto" { None } else { Some(arg.into()) }; },
-            "/effort" => if arg.is_empty() { self.open_effort_picker() } else if ["auto", "none", "minimal", "low", "medium", "high", "xhigh", "max"].contains(&arg) { self.settings.effort = if arg == "auto" { None } else { Some(arg.into()) }; } else { self.notice(Kind::Error, "Effort", "Use none, minimal, low, medium, high, xhigh, max or auto"); },
-            "/mode" => if arg.is_empty() { self.open_mode_picker() } else if MODES.iter().any(|(m, _)| *m == arg) { self.settings.mode = arg.into(); } else { self.notice(Kind::Error, "Mode", "Use eco, auto, turbo, deep or manual"); },
-            "/provider" => if arg == "auto" || arg.is_empty() { self.settings.provider = None } else if ["openai", "anthropic", "local", "mock"].contains(&arg) { self.settings.provider = Some(arg.into()) } else { self.notice(Kind::Error, "Provider", "Use openai, anthropic, local, mock or auto") },
+            "/clear" => {
+                self.messages.clear();
+                self.live_msg = None;
+                self.streams.clear();
+            }
+            "/model" => {
+                if arg.is_empty() {
+                    self.open_model_picker()
+                } else {
+                    self.settings.model = if arg == "auto" { None } else { Some(arg.into()) };
+                }
+            }
+            "/effort" => {
+                if arg.is_empty() {
+                    self.open_effort_picker()
+                } else if ["auto", "none", "minimal", "low", "medium", "high", "xhigh", "max"].contains(&arg) {
+                    self.settings.effort = if arg == "auto" { None } else { Some(arg.into()) };
+                } else {
+                    self.notice(Kind::Error, "Effort", "Use none, minimal, low, medium, high, xhigh, max or auto");
+                }
+            }
+            "/mode" => {
+                if arg.is_empty() {
+                    self.open_mode_picker()
+                } else if MODES.iter().any(|(m, _)| *m == arg) {
+                    self.settings.mode = arg.into();
+                } else {
+                    self.notice(Kind::Error, "Mode", "Use eco, auto, turbo, deep or manual");
+                }
+            }
+            "/provider" => {
+                if arg == "auto" || arg.is_empty() {
+                    self.settings.provider = None
+                } else if ["openai", "anthropic", "local", "mock"].contains(&arg) {
+                    self.settings.provider = Some(arg.into())
+                } else {
+                    self.notice(Kind::Error, "Provider", "Use openai, anthropic, local, mock or auto")
+                }
+            }
             "/providers" => self.open_providers(),
             "/agents" => self.overlay = Overlay::Agents { focus: None },
             "/tasks" => self.overlay = Overlay::Tasks { scroll: 0 },
             "/usage" => self.overlay = Overlay::Usage,
-            "/memory" => { self.req("memory", json!({"query": arg}), Pending::Memory); }
+            "/memory" => {
+                self.req("memory", json!({"query": arg}), Pending::Memory);
+            }
             "/diff" => {
                 if let Some(id) = if arg.is_empty() { self.last_task_id.clone() } else { Some(arg.to_string()) } {
                     let branch = self.task.as_ref().and_then(|t| t["branch"].as_str()).is_some() || !arg.is_empty();
-                    if branch { self.req("diff", json!({"task": id}), Pending::Diff); } else { self.req("working-diff", json!({}), Pending::Diff); }
+                    if branch {
+                        self.req("diff", json!({"task": id}), Pending::Diff);
+                    } else {
+                        self.req("working-diff", json!({}), Pending::Diff);
+                    }
                 } else {
                     self.req("working-diff", json!({}), Pending::Diff);
                 }
             }
-            "/resume" => if arg.is_empty() { self.req("history", json!({"limit": 30}), Pending::History(true)); } else { self.start_run("", Some(arg)); },
-            "/restart" | "/migrate" => if arg.is_empty() { self.notice(Kind::Error, "Recovery", "Name the task: `/restart TASK` or `/migrate TASK` (see `/resume` for the list)"); }
-                else if self.running { self.note("a task is running — /interrupt it first"); }
-                else { self.settings.resume_as = Some(if cmd == "/restart" { "restart" } else { "migrate" }); self.start_run("", Some(arg)); },
+            "/resume" => {
+                if arg.is_empty() {
+                    self.req("history", json!({"limit": 30}), Pending::History(true));
+                } else {
+                    self.start_run("", Some(arg));
+                }
+            }
+            "/restart" | "/migrate" => {
+                if arg.is_empty() {
+                    self.notice(Kind::Error, "Recovery", "Name the task: `/restart TASK` or `/migrate TASK` (see `/resume` for the list)");
+                } else if self.running {
+                    self.note("a task is running — /interrupt it first");
+                } else {
+                    self.settings.resume_as = Some(if cmd == "/restart" { "restart" } else { "migrate" });
+                    self.start_run("", Some(arg));
+                }
+            }
             "/task" => {
                 let text = if arg.is_empty() { self.unscheduled.take() } else { Some(arg.to_string()) };
                 match text {
                     _ if self.running => self.note("a task is running — /interrupt it first"),
-                    Some(t) => { self.settings.as_task = true; self.last_prompt = Some(t.clone()); self.start_run(&t, None); }
+                    Some(t) => {
+                        self.settings.as_task = true;
+                        self.last_prompt = Some(t.clone());
+                        self.start_run(&t, None);
+                    }
                     None => self.notice(Kind::Error, "Task", "Use `/task TEXT`"),
                 }
             }
-            "/diagnose" => if ["auto", "on", "off", ""].contains(&arg) {
-                self.settings.diagnostic = match arg { "on" | "off" => Some(arg.into()), "auto" => None, _ => self.settings.diagnostic.clone() };
-                self.note(&format!("read-only diagnostic: {}", self.settings.diagnostic.clone().unwrap_or_else(|| "auto".into())));
-            } else { self.notice(Kind::Error, "Diagnose", "Use auto, on or off"); },
-            "/interrupt" => if arg.is_empty() { if self.active_nodes().len() > 1 { self.open_interrupt_picker() } else { self.interrupt(None) } } else { self.interrupt(Some(arg)) },
-            "/files" => { self.settings.files = arg.split_whitespace().map(String::from).collect(); self.note(&format!("workers may edit: {}", if self.settings.files.is_empty() { "nothing (read-only)".into() } else { self.settings.files.join(", ") })); }
-            "/verify" => { self.settings.verify = if arg.is_empty() { None } else { Some(arg.into()) }; }
-            "/plan" => { self.settings.plan_only = !self.settings.plan_only; self.note(&format!("plan-only {}", if self.settings.plan_only { "on" } else { "off" })); }
-            "/collab" => { self.settings.collaborate = !self.settings.collaborate; self.note(&format!("collaboration {}", if self.settings.collaborate { "on" } else { "off" })); }
-            "/memory-on" => { self.settings.memory = !self.settings.memory; }
+            "/diagnose" => {
+                if ["auto", "on", "off", ""].contains(&arg) {
+                    self.settings.diagnostic = match arg {
+                        "on" | "off" => Some(arg.into()),
+                        "auto" => None,
+                        _ => self.settings.diagnostic.clone(),
+                    };
+                    self.note(&format!("read-only diagnostic: {}", self.settings.diagnostic.clone().unwrap_or_else(|| "auto".into())));
+                } else {
+                    self.notice(Kind::Error, "Diagnose", "Use auto, on or off");
+                }
+            }
+            "/interrupt" => {
+                if arg.is_empty() {
+                    if self.active_nodes().len() > 1 {
+                        self.open_interrupt_picker()
+                    } else {
+                        self.interrupt(None)
+                    }
+                } else {
+                    self.interrupt(Some(arg))
+                }
+            }
+            "/files" => {
+                self.settings.files = arg.split_whitespace().map(String::from).collect();
+                self.note(&format!(
+                    "workers may edit: {}",
+                    if self.settings.files.is_empty() { "nothing (read-only)".into() } else { self.settings.files.join(", ") }
+                ));
+            }
+            "/verify" => {
+                self.settings.verify = if arg.is_empty() { None } else { Some(arg.into()) };
+            }
+            "/plan" => {
+                self.settings.plan_only = !self.settings.plan_only;
+                self.note(&format!("plan-only {}", if self.settings.plan_only { "on" } else { "off" }));
+            }
+            "/collab" => {
+                self.settings.collaborate = !self.settings.collaborate;
+                self.note(&format!("collaboration {}", if self.settings.collaborate { "on" } else { "off" }));
+            }
+            "/memory-on" => {
+                self.settings.memory = !self.settings.memory;
+            }
             "/local" => {
                 let a = if arg.is_empty() { "status" } else { arg };
                 match a {
@@ -983,9 +1239,15 @@ impl App {
                 }
             }
             "/handoff" => {
-                let node = if arg.is_empty() { self.task.as_ref().and_then(|t| t["nodes"].as_object()).and_then(|n| n.iter().find(|(_, v)| v["status"] != "done").map(|(k, _)| k.clone())) } else { Some(arg.to_string()) };
+                let node = if arg.is_empty() {
+                    self.task.as_ref().and_then(|t| t["nodes"].as_object()).and_then(|n| n.iter().find(|(_, v)| v["status"] != "done").map(|(k, _)| k.clone()))
+                } else {
+                    Some(arg.to_string())
+                };
                 match (self.last_task_id.clone(), node) {
-                    (Some(id), Some(n)) => { self.req("assign", json!({"task": id, "node": n}), Pending::Assign); }
+                    (Some(id), Some(n)) => {
+                        self.req("assign", json!({"task": id, "node": n}), Pending::Assign);
+                    }
                     _ => self.notice(Kind::Error, "Handoff", "No unfinished subtask. Run a task with `/plan` first, then `/handoff NODE`."),
                 }
             }
@@ -996,8 +1258,16 @@ impl App {
             "/limits" => {
                 for kv in arg.split_whitespace() {
                     let Some((k, v)) = kv.split_once('=') else { continue };
-                    let Ok(n) = v.replace('_', "").parse::<u64>() else { self.notice(Kind::Error, "Limits", "Values are whole numbers of bytes/tokens"); continue };
-                    match k { "objective" => self.settings.max_objective = Some(n), "context" => self.settings.context_bytes = Some(n), "tokens" => self.settings.max_tokens = Some(n), _ => self.notice(Kind::Error, "Limits", "Use objective=, context= or tokens=") }
+                    let Ok(n) = v.replace('_', "").parse::<u64>() else {
+                        self.notice(Kind::Error, "Limits", "Values are whole numbers of bytes/tokens");
+                        continue;
+                    };
+                    match k {
+                        "objective" => self.settings.max_objective = Some(n),
+                        "context" => self.settings.context_bytes = Some(n),
+                        "tokens" => self.settings.max_tokens = Some(n),
+                        _ => self.notice(Kind::Error, "Limits", "Use objective=, context= or tokens="),
+                    }
                 }
                 let l = &self.hello["limits"];
                 let text = format!("objective **{}** bytes (hard cap {}) · context **{}** bytes (hard cap {}) · tokens **{}**\n\nThe backend rejects a prompt that does not fit these together; it never truncates.", self.settings.max_objective.unwrap_or(l["objective"].as_u64().unwrap_or(0)), l["objective_hard"], self.settings.context_bytes.unwrap_or(l["context_bytes"].as_u64().unwrap_or(0)), l["context_hard"], self.settings.max_tokens.unwrap_or(l["tokens"].as_u64().unwrap_or(0)));
@@ -1005,25 +1275,39 @@ impl App {
             }
             "/fixture" => {
                 let parts: Vec<&str> = arg.split_whitespace().collect();
-                if parts.is_empty() { self.settings.mock = None; self.settings.graph = None; self.settings.provider = None; self.note("offline fixture cleared"); } else {
+                if parts.is_empty() {
+                    self.settings.mock = None;
+                    self.settings.graph = None;
+                    self.settings.provider = None;
+                    self.note("offline fixture cleared");
+                } else {
                     self.settings.mock = Some(parts[0].into());
                     self.settings.graph = parts.get(1).map(|s| s.to_string());
                     self.settings.provider = Some("mock".into());
                     self.note("offline mock provider selected — no inference");
                 }
             }
-            "/workspace" => { self.req("workspace", json!({}), Pending::Workspace); }
+            "/workspace" => {
+                self.req("workspace", json!({}), Pending::Workspace);
+            }
             "/repo" => {
                 let parts: Vec<&str> = arg.split_whitespace().collect();
                 match parts.as_slice() {
-                    ["remove", name] => { self.req("workspace", json!({"action": "remove-repo", "name": name}), Pending::Workspace); }
-                    [name, path @ ..] if !path.is_empty() => { self.req("workspace", json!({"action": "add-repo", "name": name, "values": [path.join(" ")]}), Pending::Workspace); }
+                    ["remove", name] => {
+                        self.req("workspace", json!({"action": "remove-repo", "name": name}), Pending::Workspace);
+                    }
+                    [name, path @ ..] if !path.is_empty() => {
+                        self.req("workspace", json!({"action": "add-repo", "name": name, "values": [path.join(" ")]}), Pending::Workspace);
+                    }
                     _ => self.notice(Kind::Error, "Repository", "Use /repo NAME PATH or /repo remove NAME"),
                 }
             }
             "/toolchain" => {
                 let mut parts: Vec<&str> = arg.split_whitespace().collect();
-                if parts.is_empty() { self.req("workspace", json!({}), Pending::Workspace); return; }
+                if parts.is_empty() {
+                    self.req("workspace", json!({}), Pending::Workspace);
+                    return;
+                }
                 // A first word that is not a path, a profile list or rust is the repository name.
                 let name = if parts.len() > 1 && !parts[0].contains('/') && !parts[0].starts_with("rust") { parts.remove(0) } else { "main" };
                 let values: Vec<&str> = if parts == ["clear"] { vec![] } else { parts };
@@ -1031,39 +1315,76 @@ impl App {
             }
             "/check" => {
                 let (name, command) = arg.split_once(' ').unwrap_or((arg, ""));
-                if name.is_empty() { self.notice(Kind::Error, "Check", "Use /check REPO COMMAND (REPO is main or a registered name)"); return; }
+                if name.is_empty() {
+                    self.notice(Kind::Error, "Check", "Use /check REPO COMMAND (REPO is main or a registered name)");
+                    return;
+                }
                 let values: Vec<&str> = if command.trim().is_empty() { vec![] } else { vec![command.trim()] };
                 self.req("workspace", json!({"action": "verify", "name": name, "values": values}), Pending::Workspace);
             }
             "/dirty" => {
-                if arg.is_empty() { self.req("workspace", json!({}), Pending::Workspace); }
-                else { self.req("workspace", json!({"action": "dirty", "values": [arg]}), Pending::Workspace); }
+                if arg.is_empty() {
+                    self.req("workspace", json!({}), Pending::Workspace);
+                } else {
+                    self.req("workspace", json!({"action": "dirty", "values": [arg]}), Pending::Workspace);
+                }
             }
             "/budget" => {
-                if ["eco", "auto", "turbo", "deep", "unrestricted"].contains(&arg) { self.settings.budget = Some(arg.into()); self.settings.max_tokens = None; }
-                else if arg == "default" { self.settings.budget = None; }
-                else if !arg.is_empty() { self.notice(Kind::Error, "Budget", "Use eco, auto, turbo, deep, unrestricted or default; larger research budgets need /limits tokens=N"); return; }
+                if ["eco", "auto", "turbo", "deep", "unrestricted"].contains(&arg) {
+                    self.settings.budget = Some(arg.into());
+                    self.settings.max_tokens = None;
+                } else if arg == "default" {
+                    self.settings.budget = None;
+                } else if !arg.is_empty() {
+                    self.notice(Kind::Error, "Budget", "Use eco, auto, turbo, deep, unrestricted or default; larger research budgets need /limits tokens=N");
+                    return;
+                }
                 self.note(&format!("budget profile {} (eco 30k · auto 100k · turbo 200k · deep 300k reported frontier tokens · unrestricted: no AutoRouter caps, stops only when done, cancelled, stuck or provider-limited)", self.settings.budget.clone().unwrap_or_else(|| "follows mode".into())));
             }
             "/agentic" => {
                 let parts: Vec<&str> = arg.split_whitespace().collect();
                 match parts.as_slice() {
                     ["claude", role] if ["architecture", "investigation", "implementation", "debugging", "security-review", "code-review"].contains(role) => {
-                        if !self.settings.claude.iter().any(|r| r == role) { self.settings.claude.push((*role).into()); }
+                        if !self.settings.claude.iter().any(|r| r == role) {
+                            self.settings.claude.push((*role).into());
+                        }
                     }
                     ["local-first"] => self.settings.local_first = !self.settings.local_first,
-                    ["off"] => { self.settings.claude.clear(); self.settings.local_first = false; }
+                    ["off"] => {
+                        self.settings.claude.clear();
+                        self.settings.local_first = false;
+                    }
                     [] => {}
-                    _ => { self.notice(Kind::Error, "Agentic", "Use claude ROLE (architecture, investigation, implementation, debugging, security-review, code-review), local-first or off"); return; }
+                    _ => {
+                        self.notice(
+                            Kind::Error,
+                            "Agentic",
+                            "Use claude ROLE (architecture, investigation, implementation, debugging, security-review, code-review), local-first or off",
+                        );
+                        return;
+                    }
                 }
-                self.note(&format!("Claude subtasks: {} · local-first (experimental): {}", if self.settings.claude.is_empty() { "none".into() } else { self.settings.claude.join(", ") }, if self.settings.local_first { "on" } else { "off" }));
+                self.note(&format!(
+                    "Claude subtasks: {} · local-first (experimental): {}",
+                    if self.settings.claude.is_empty() { "none".into() } else { self.settings.claude.join(", ") },
+                    if self.settings.local_first { "on" } else { "off" }
+                ));
             }
             "/publication" => match self.last_task_id.clone() {
-                Some(id) => { let action = if arg.is_empty() { "show" } else { arg }; self.req("publication", json!({"task": id, "action": action}), Pending::Publication); }
+                Some(id) => {
+                    let action = if arg.is_empty() { "show" } else { arg };
+                    self.req("publication", json!({"task": id, "action": action}), Pending::Publication);
+                }
                 None => self.notice(Kind::Error, "Publication", "No task yet"),
             },
-            "/native" => { self.exec = Some("native".into()); self.quit = true; }
-            "/classic" => { self.exec = Some("classic".into()); self.quit = true; }
+            "/native" => {
+                self.exec = Some("native".into());
+                self.quit = true;
+            }
+            "/classic" => {
+                self.exec = Some("classic".into());
+                self.quit = true;
+            }
             _ => self.notice(Kind::Error, "Unknown command", &format!("`{}` — press F1 or Ctrl+P to list commands", cmd)),
         }
     }
@@ -1084,18 +1405,33 @@ impl App {
         match &mut self.overlay {
             Overlay::None => {}
             Overlay::Picker { items, sel, filter, action, .. } => {
-                let visible: Vec<usize> = items.iter().enumerate().filter(|(_, i)| filter.is_empty() || i.label.to_lowercase().contains(&filter.to_lowercase()) || i.detail.to_lowercase().contains(&filter.to_lowercase())).map(|(n, _)| n).collect();
+                let visible: Vec<usize> = items
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, i)| {
+                        filter.is_empty() || i.label.to_lowercase().contains(&filter.to_lowercase()) || i.detail.to_lowercase().contains(&filter.to_lowercase())
+                    })
+                    .map(|(n, _)| n)
+                    .collect();
                 match k.code {
                     KeyCode::Esc => self.overlay = Overlay::None,
                     KeyCode::Up => *sel = sel.saturating_sub(1),
                     KeyCode::Down => *sel = (*sel + 1).min(visible.len().saturating_sub(1)),
-                    KeyCode::Backspace => { filter.pop(); *sel = 0; }
-                    KeyCode::Char(c) if !ctrl => { filter.push(c); *sel = 0; }
+                    KeyCode::Backspace => {
+                        filter.pop();
+                        *sel = 0;
+                    }
+                    KeyCode::Char(c) if !ctrl => {
+                        filter.push(c);
+                        *sel = 0;
+                    }
                     KeyCode::Enter => {
                         let chosen = visible.get(*sel).map(|&n| items[n].value.clone());
                         let act = *action;
                         self.overlay = Overlay::None;
-                        if let Some(v) = chosen { self.apply_pick(act, v); }
+                        if let Some(v) = chosen {
+                            self.apply_pick(act, v);
+                        }
                     }
                     _ => {}
                 }
@@ -1115,7 +1451,9 @@ impl App {
                 return;
             }
             Overlay::Usage => {
-                if matches!(k.code, KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q')) { self.overlay = Overlay::None; }
+                if matches!(k.code, KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q')) {
+                    self.overlay = Overlay::None;
+                }
                 return;
             }
             Overlay::Diff { scroll, lines, .. } => {
@@ -1127,8 +1465,16 @@ impl App {
                     KeyCode::PageDown | KeyCode::Char(' ') => *scroll = (*scroll + 20).min(lines.len().saturating_sub(1)),
                     KeyCode::Home | KeyCode::Char('g') => *scroll = 0,
                     KeyCode::End | KeyCode::Char('G') => *scroll = lines.len().saturating_sub(1),
-                    KeyCode::Char('n') => { if let Some(p) = lines.iter().skip(*scroll + 1).position(|l| l.starts_with("diff --git")) { *scroll += p + 1; } }
-                    KeyCode::Char('p') => { if let Some(p) = lines[..*scroll].iter().rposition(|l| l.starts_with("diff --git")) { *scroll = p; } }
+                    KeyCode::Char('n') => {
+                        if let Some(p) = lines.iter().skip(*scroll + 1).position(|l| l.starts_with("diff --git")) {
+                            *scroll += p + 1;
+                        }
+                    }
+                    KeyCode::Char('p') => {
+                        if let Some(p) = lines[..*scroll].iter().rposition(|l| l.starts_with("diff --git")) {
+                            *scroll = p;
+                        }
+                    }
                     _ => {}
                 }
                 return;
@@ -1163,7 +1509,9 @@ impl App {
                     if self.running {
                         self.interrupt(None);
                         self.note("interrupting active workers (press Ctrl+C again to force quit)");
-                        if self.ctrl_c.map(|t| t.elapsed() < Duration::from_secs(2)).unwrap_or(false) { self.quit = true; }
+                        if self.ctrl_c.map(|t| t.elapsed() < Duration::from_secs(2)).unwrap_or(false) {
+                            self.quit = true;
+                        }
                         self.ctrl_c = Some(Instant::now());
                     } else if !self.composer.is_empty() {
                         self.composer.clear();
@@ -1175,23 +1523,81 @@ impl App {
                     }
                     return;
                 }
-                KeyCode::Char('d') if self.composer.is_empty() => { self.quit = true; return; }
-                KeyCode::Char('p') => { self.open_palette(); return; }
-                KeyCode::Char('k') => { self.open_model_picker(); return; }
-                KeyCode::Char('e') => { self.open_effort_picker(); return; }
-                KeyCode::Char('a') if self.composer.is_empty() => { self.overlay = Overlay::Agents { focus: None }; return; }
-                KeyCode::Char('t') => { self.overlay = Overlay::Tasks { scroll: 0 }; return; }
-                KeyCode::Char('g') => { self.command("/diff"); return; }
-                KeyCode::Char('r') => { self.command("/resume"); return; }
-                KeyCode::Char('n') => { self.open_providers(); return; }
-                KeyCode::Char('x') => { if self.active_nodes().len() > 1 { self.open_interrupt_picker() } else { self.interrupt(None) } return; }
-                KeyCode::Char('b') => { self.sidebar = !self.sidebar; return; }
-                KeyCode::Char('o') => { if let Some(m) = self.messages.iter_mut().rev().find(|m| m.kind == Kind::Tool) { m.expanded = !m.expanded; } return; }
-                KeyCode::Char('j') => { self.composer.insert('\n'); return; }
-                KeyCode::Char('u') => { self.composer.kill_to_start(); return; }
-                KeyCode::Char('w') => { self.composer.kill_word(); return; }
-                KeyCode::Char('l') => { self.messages.clear(); self.live_msg = None; return; }
-                KeyCode::Home => { self.scroll_back = usize::MAX / 2; return; }
+                KeyCode::Char('d') if self.composer.is_empty() => {
+                    self.quit = true;
+                    return;
+                }
+                KeyCode::Char('p') => {
+                    self.open_palette();
+                    return;
+                }
+                KeyCode::Char('k') => {
+                    self.open_model_picker();
+                    return;
+                }
+                KeyCode::Char('e') => {
+                    self.open_effort_picker();
+                    return;
+                }
+                KeyCode::Char('a') if self.composer.is_empty() => {
+                    self.overlay = Overlay::Agents { focus: None };
+                    return;
+                }
+                KeyCode::Char('t') => {
+                    self.overlay = Overlay::Tasks { scroll: 0 };
+                    return;
+                }
+                KeyCode::Char('g') => {
+                    self.command("/diff");
+                    return;
+                }
+                KeyCode::Char('r') => {
+                    self.command("/resume");
+                    return;
+                }
+                KeyCode::Char('n') => {
+                    self.open_providers();
+                    return;
+                }
+                KeyCode::Char('x') => {
+                    if self.active_nodes().len() > 1 {
+                        self.open_interrupt_picker()
+                    } else {
+                        self.interrupt(None)
+                    }
+                    return;
+                }
+                KeyCode::Char('b') => {
+                    self.sidebar = !self.sidebar;
+                    return;
+                }
+                KeyCode::Char('o') => {
+                    if let Some(m) = self.messages.iter_mut().rev().find(|m| m.kind == Kind::Tool) {
+                        m.expanded = !m.expanded;
+                    }
+                    return;
+                }
+                KeyCode::Char('j') => {
+                    self.composer.insert('\n');
+                    return;
+                }
+                KeyCode::Char('u') => {
+                    self.composer.kill_to_start();
+                    return;
+                }
+                KeyCode::Char('w') => {
+                    self.composer.kill_word();
+                    return;
+                }
+                KeyCode::Char('l') => {
+                    self.messages.clear();
+                    self.live_msg = None;
+                    return;
+                }
+                KeyCode::Home => {
+                    self.scroll_back = usize::MAX / 2;
+                    return;
+                }
                 _ => {}
             }
         }
@@ -1208,7 +1614,11 @@ impl App {
                 if !m.is_empty() && !m.iter().any(|(c, _, _)| *c == t) {
                     let pick = m[self.slash_sel.min(m.len() - 1)].0;
                     self.composer.set(pick);
-                    if !t.contains(' ') && COMMANDS.iter().any(|(c, a, _)| *c == pick && a.is_empty()) { self.submit(); } else { self.composer.insert(' '); }
+                    if !t.contains(' ') && COMMANDS.iter().any(|(c, a, _)| *c == pick && a.is_empty()) {
+                        self.submit();
+                    } else {
+                        self.composer.insert(' ');
+                    }
                 } else if t.ends_with('\\') {
                     self.composer.backspace();
                     self.composer.insert('\n');
@@ -1218,32 +1628,56 @@ impl App {
             }
             KeyCode::Tab => {
                 let m = self.slash_matches();
-                if let Some(c) = m.get(self.slash_sel.min(m.len().saturating_sub(1))) { self.composer.set(&format!("{} ", c.0)); }
+                if let Some(c) = m.get(self.slash_sel.min(m.len().saturating_sub(1))) {
+                    self.composer.set(&format!("{} ", c.0));
+                }
             }
             KeyCode::Esc => {
-                if self.running { self.note("Esc: use Ctrl+X to interrupt a worker, Ctrl+C to interrupt all"); } else { self.composer.clear(); self.scroll_back = 0; }
+                if self.running {
+                    self.note("Esc: use Ctrl+X to interrupt a worker, Ctrl+C to interrupt all");
+                } else {
+                    self.composer.clear();
+                    self.scroll_back = 0;
+                }
             }
             KeyCode::Backspace => self.composer.backspace(),
             KeyCode::Delete => self.composer.delete(),
             KeyCode::Left => self.composer.left(),
             KeyCode::Right => self.composer.right(),
             KeyCode::Home => self.composer.home(),
-            KeyCode::End => { if self.composer.is_empty() { self.scroll_back = 0 } else { self.composer.end() } }
+            KeyCode::End => {
+                if self.composer.is_empty() {
+                    self.scroll_back = 0
+                } else {
+                    self.composer.end()
+                }
+            }
             KeyCode::Up => {
-                if !self.slash_matches().is_empty() { self.slash_sel = self.slash_sel.saturating_sub(1); }
-                else if self.composer.is_empty() || (self.composer.on_first_line() && self.composer.cur == 0) { self.composer.history_prev(); }
-                else { self.composer.up(); }
+                if !self.slash_matches().is_empty() {
+                    self.slash_sel = self.slash_sel.saturating_sub(1);
+                } else if self.composer.is_empty() || (self.composer.on_first_line() && self.composer.cur == 0) {
+                    self.composer.history_prev();
+                } else {
+                    self.composer.up();
+                }
             }
             KeyCode::Down => {
                 let n = self.slash_matches().len();
-                if n > 0 { self.slash_sel = (self.slash_sel + 1).min(n - 1); }
-                else if self.composer.on_last_line() { self.composer.history_next(); }
-                else { self.composer.down(); }
+                if n > 0 {
+                    self.slash_sel = (self.slash_sel + 1).min(n - 1);
+                } else if self.composer.on_last_line() {
+                    self.composer.history_next();
+                } else {
+                    self.composer.down();
+                }
             }
             KeyCode::PageUp => self.scroll_back = self.scroll_back.saturating_add(10),
             KeyCode::PageDown => self.scroll_back = self.scroll_back.saturating_sub(10),
             KeyCode::Char('?') if self.composer.is_empty() => self.overlay = Overlay::Help { scroll: 0 },
-            KeyCode::Char(c) if !ctrl => { self.composer.insert(c); self.slash_sel = 0; }
+            KeyCode::Char(c) if !ctrl => {
+                self.composer.insert(c);
+                self.slash_sel = 0;
+            }
             _ => {}
         }
     }
@@ -1253,10 +1687,18 @@ impl App {
         let down = matches!(kind, MouseEventKind::ScrollDown);
         match &mut self.overlay {
             Overlay::Diff { scroll, lines, .. } => {
-                if up { *scroll = scroll.saturating_sub(3) } else if down { *scroll = (*scroll + 3).min(lines.len().saturating_sub(1)) }
+                if up {
+                    *scroll = scroll.saturating_sub(3)
+                } else if down {
+                    *scroll = (*scroll + 3).min(lines.len().saturating_sub(1))
+                }
             }
             Overlay::None => {
-                if up { self.scroll_back = self.scroll_back.saturating_add(3) } else if down { self.scroll_back = self.scroll_back.saturating_sub(3) }
+                if up {
+                    self.scroll_back = self.scroll_back.saturating_add(3)
+                } else if down {
+                    self.scroll_back = self.scroll_back.saturating_sub(3)
+                }
             }
             _ => {}
         }
@@ -1278,7 +1720,9 @@ impl App {
             }
         }
         if let Some((t, _)) = &self.footer_note {
-            if t.elapsed() > Duration::from_secs(5) { self.footer_note = None; }
+            if t.elapsed() > Duration::from_secs(5) {
+                self.footer_note = None;
+            }
         }
     }
 
@@ -1291,7 +1735,10 @@ impl App {
 }
 
 pub fn is_limited(st: &Value) -> bool {
-    st["allowance"].as_object().map(|o| o.values().any(|w| w.as_array().map(|a| a.iter().any(|x| x["usedPercent"].as_f64().map(|u| u >= 100.0).unwrap_or(false))).unwrap_or(false))).unwrap_or(false)
+    st["allowance"]
+        .as_object()
+        .map(|o| o.values().any(|w| w.as_array().map(|a| a.iter().any(|x| x["usedPercent"].as_f64().map(|u| u >= 100.0).unwrap_or(false))).unwrap_or(false)))
+        .unwrap_or(false)
 }
 
 pub fn short(v: &Value) -> String {

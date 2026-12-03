@@ -31,7 +31,6 @@ class Lines:
         self.p.stdin.write(json.dumps(obj) + "\n"); self.p.stdin.flush()
 
     def read(self, timeout=30):
-        end = time.time() + timeout
         line = self.p.stdout.readline()
         if not line:
             raise EOFError

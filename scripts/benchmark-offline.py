@@ -56,7 +56,6 @@ def local(port):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp) / "r"; bs.materialize(task, work)
             name = task["owned"][0]; src = (work / name).read_text()
-            t = time.time()
             body = {"type": "object", "properties": {"content": {"type": "string"}}, "required": ["content"]}
             r, lat, usage = ask_usage(ev, body, task["prompt"], name, src)
             ok = False
