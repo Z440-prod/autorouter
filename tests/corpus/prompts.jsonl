@@ -1,0 +1,666 @@
+{"category": "conversational", "expect": "free", "text": "hello"}
+{"category": "conversational", "expect": "free", "text": "Hello"}
+{"category": "conversational", "expect": "free", "text": "HELLO"}
+{"category": "conversational", "expect": "free", "text": "  hello  "}
+{"category": "conversational", "expect": "free", "text": "hi"}
+{"category": "conversational", "expect": "free", "text": "Hi"}
+{"category": "conversational", "expect": "free", "text": "HI"}
+{"category": "conversational", "expect": "free", "text": "  hi  "}
+{"category": "conversational", "expect": "free", "text": "hey there"}
+{"category": "conversational", "expect": "free", "text": "Hey there"}
+{"category": "conversational", "expect": "free", "text": "HEY THERE"}
+{"category": "conversational", "expect": "free", "text": "  hey there  "}
+{"category": "conversational", "expect": "free", "text": "thanks"}
+{"category": "conversational", "expect": "free", "text": "Thanks"}
+{"category": "conversational", "expect": "free", "text": "THANKS"}
+{"category": "conversational", "expect": "free", "text": "  thanks  "}
+{"category": "conversational", "expect": "free", "text": "thank you so much"}
+{"category": "conversational", "expect": "free", "text": "Thank you so much"}
+{"category": "conversational", "expect": "free", "text": "THANK YOU SO MUCH"}
+{"category": "conversational", "expect": "free", "text": "  thank you so much  "}
+{"category": "conversational", "expect": "free", "text": "ok"}
+{"category": "conversational", "expect": "free", "text": "Ok"}
+{"category": "conversational", "expect": "free", "text": "OK"}
+{"category": "conversational", "expect": "free", "text": "  ok  "}
+{"category": "conversational", "expect": "free", "text": "cool"}
+{"category": "conversational", "expect": "free", "text": "Cool"}
+{"category": "conversational", "expect": "free", "text": "COOL"}
+{"category": "conversational", "expect": "free", "text": "  cool  "}
+{"category": "conversational", "expect": "free", "text": "good morning"}
+{"category": "conversational", "expect": "free", "text": "Good morning"}
+{"category": "conversational", "expect": "free", "text": "GOOD MORNING"}
+{"category": "conversational", "expect": "free", "text": "  good morning  "}
+{"category": "conversational", "expect": "free", "text": "how are you"}
+{"category": "conversational", "expect": "free", "text": "How are you"}
+{"category": "conversational", "expect": "free", "text": "HOW ARE YOU"}
+{"category": "conversational", "expect": "free", "text": "  how are you  "}
+{"category": "conversational", "expect": "free", "text": "who are you"}
+{"category": "conversational", "expect": "free", "text": "Who are you"}
+{"category": "conversational", "expect": "free", "text": "WHO ARE YOU"}
+{"category": "conversational", "expect": "free", "text": "  who are you  "}
+{"category": "conversational", "expect": "free", "text": "what can you do"}
+{"category": "conversational", "expect": "free", "text": "What can you do"}
+{"category": "conversational", "expect": "free", "text": "WHAT CAN YOU DO"}
+{"category": "conversational", "expect": "free", "text": "  what can you do  "}
+{"category": "conversational", "expect": "free", "text": "whats happening"}
+{"category": "conversational", "expect": "free", "text": "Whats happening"}
+{"category": "conversational", "expect": "free", "text": "WHATS HAPPENING"}
+{"category": "conversational", "expect": "free", "text": "  whats happening  "}
+{"category": "conversational", "expect": "free", "text": "what's happening?"}
+{"category": "conversational", "expect": "free", "text": "What's happening?"}
+{"category": "conversational", "expect": "free", "text": "WHAT'S HAPPENING?"}
+{"category": "conversational", "expect": "free", "text": "  what's happening?  "}
+{"category": "conversational", "expect": "free", "text": "what are you doing?"}
+{"category": "conversational", "expect": "free", "text": "What are you doing?"}
+{"category": "conversational", "expect": "free", "text": "WHAT ARE YOU DOING?"}
+{"category": "conversational", "expect": "free", "text": "  what are you doing?  "}
+{"category": "conversational", "expect": "free", "text": "what is it doing"}
+{"category": "conversational", "expect": "free", "text": "What is it doing"}
+{"category": "conversational", "expect": "free", "text": "WHAT IS IT DOING"}
+{"category": "conversational", "expect": "free", "text": "  what is it doing  "}
+{"category": "conversational", "expect": "free", "text": "are you still working"}
+{"category": "conversational", "expect": "free", "text": "Are you still working"}
+{"category": "conversational", "expect": "free", "text": "ARE YOU STILL WORKING"}
+{"category": "conversational", "expect": "free", "text": "  are you still working  "}
+{"category": "conversational", "expect": "free", "text": "is it done yet"}
+{"category": "conversational", "expect": "free", "text": "Is it done yet"}
+{"category": "conversational", "expect": "free", "text": "IS IT DONE YET"}
+{"category": "conversational", "expect": "free", "text": "  is it done yet  "}
+{"category": "conversational", "expect": "free", "text": "any update?"}
+{"category": "conversational", "expect": "free", "text": "Any update?"}
+{"category": "conversational", "expect": "free", "text": "ANY UPDATE?"}
+{"category": "conversational", "expect": "free", "text": "  any update?  "}
+{"category": "conversational", "expect": "free", "text": "any updates"}
+{"category": "conversational", "expect": "free", "text": "Any updates"}
+{"category": "conversational", "expect": "free", "text": "ANY UPDATES"}
+{"category": "conversational", "expect": "free", "text": "  any updates  "}
+{"category": "conversational", "expect": "free", "text": "status"}
+{"category": "conversational", "expect": "free", "text": "Status"}
+{"category": "conversational", "expect": "free", "text": "STATUS"}
+{"category": "conversational", "expect": "free", "text": "  status  "}
+{"category": "conversational", "expect": "free", "text": "status?"}
+{"category": "conversational", "expect": "free", "text": "Status?"}
+{"category": "conversational", "expect": "free", "text": "STATUS?"}
+{"category": "conversational", "expect": "free", "text": "  status?  "}
+{"category": "conversational", "expect": "free", "text": "progress"}
+{"category": "conversational", "expect": "free", "text": "Progress"}
+{"category": "conversational", "expect": "free", "text": "PROGRESS"}
+{"category": "conversational", "expect": "free", "text": "  progress  "}
+{"category": "conversational", "expect": "free", "text": "show me the status"}
+{"category": "conversational", "expect": "free", "text": "Show me the status"}
+{"category": "conversational", "expect": "free", "text": "SHOW ME THE STATUS"}
+{"category": "conversational", "expect": "free", "text": "  show me the status  "}
+{"category": "conversational", "expect": "free", "text": "check the progress"}
+{"category": "conversational", "expect": "free", "text": "Check the progress"}
+{"category": "conversational", "expect": "free", "text": "CHECK THE PROGRESS"}
+{"category": "conversational", "expect": "free", "text": "  check the progress  "}
+{"category": "conversational", "expect": "free", "text": "are you stuck"}
+{"category": "conversational", "expect": "free", "text": "Are you stuck"}
+{"category": "conversational", "expect": "free", "text": "ARE YOU STUCK"}
+{"category": "conversational", "expect": "free", "text": "  are you stuck  "}
+{"category": "conversational", "expect": "free", "text": "is this frozen"}
+{"category": "conversational", "expect": "free", "text": "Is this frozen"}
+{"category": "conversational", "expect": "free", "text": "IS THIS FROZEN"}
+{"category": "conversational", "expect": "free", "text": "  is this frozen  "}
+{"category": "conversational", "expect": "free", "text": "how long will it take"}
+{"category": "conversational", "expect": "free", "text": "How long will it take"}
+{"category": "conversational", "expect": "free", "text": "HOW LONG WILL IT TAKE"}
+{"category": "conversational", "expect": "free", "text": "  how long will it take  "}
+{"category": "conversational", "expect": "free", "text": "how far along are you"}
+{"category": "conversational", "expect": "free", "text": "How far along are you"}
+{"category": "conversational", "expect": "free", "text": "HOW FAR ALONG ARE YOU"}
+{"category": "conversational", "expect": "free", "text": "  how far along are you  "}
+{"category": "conversational", "expect": "free", "text": "how much usage remains?"}
+{"category": "conversational", "expect": "free", "text": "How much usage remains?"}
+{"category": "conversational", "expect": "free", "text": "HOW MUCH USAGE REMAINS?"}
+{"category": "conversational", "expect": "free", "text": "  how much usage remains?  "}
+{"category": "conversational", "expect": "free", "text": "how many tokens were used"}
+{"category": "conversational", "expect": "free", "text": "How many tokens were used"}
+{"category": "conversational", "expect": "free", "text": "HOW MANY TOKENS WERE USED"}
+{"category": "conversational", "expect": "free", "text": "  how many tokens were used  "}
+{"category": "conversational", "expect": "free", "text": "what did it cost"}
+{"category": "conversational", "expect": "free", "text": "What did it cost"}
+{"category": "conversational", "expect": "free", "text": "WHAT DID IT COST"}
+{"category": "conversational", "expect": "free", "text": "  what did it cost  "}
+{"category": "conversational", "expect": "free", "text": "what changed?"}
+{"category": "conversational", "expect": "free", "text": "What changed?"}
+{"category": "conversational", "expect": "free", "text": "WHAT CHANGED?"}
+{"category": "conversational", "expect": "free", "text": "  what changed?  "}
+{"category": "conversational", "expect": "free", "text": "what happened"}
+{"category": "conversational", "expect": "free", "text": "What happened"}
+{"category": "conversational", "expect": "free", "text": "WHAT HAPPENED"}
+{"category": "conversational", "expect": "free", "text": "  what happened  "}
+{"category": "conversational", "expect": "free", "text": "why did you stop?"}
+{"category": "conversational", "expect": "free", "text": "Why did you stop?"}
+{"category": "conversational", "expect": "free", "text": "WHY DID YOU STOP?"}
+{"category": "conversational", "expect": "free", "text": "  why did you stop?  "}
+{"category": "conversational", "expect": "free", "text": "why did it fail?"}
+{"category": "conversational", "expect": "free", "text": "Why did it fail?"}
+{"category": "conversational", "expect": "free", "text": "WHY DID IT FAIL?"}
+{"category": "conversational", "expect": "free", "text": "  why did it fail?  "}
+{"category": "conversational", "expect": "free", "text": "did the tests pass?"}
+{"category": "conversational", "expect": "free", "text": "Did the tests pass?"}
+{"category": "conversational", "expect": "free", "text": "DID THE TESTS PASS?"}
+{"category": "conversational", "expect": "free", "text": "  did the tests pass?  "}
+{"category": "conversational", "expect": "free", "text": "did it work"}
+{"category": "conversational", "expect": "free", "text": "Did it work"}
+{"category": "conversational", "expect": "free", "text": "DID IT WORK"}
+{"category": "conversational", "expect": "free", "text": "  did it work  "}
+{"category": "conversational", "expect": "free", "text": "show me the results"}
+{"category": "conversational", "expect": "free", "text": "Show me the results"}
+{"category": "conversational", "expect": "free", "text": "SHOW ME THE RESULTS"}
+{"category": "conversational", "expect": "free", "text": "  show me the results  "}
+{"category": "conversational", "expect": "free", "text": "summarize the last task"}
+{"category": "conversational", "expect": "free", "text": "Summarize the last task"}
+{"category": "conversational", "expect": "free", "text": "SUMMARIZE THE LAST TASK"}
+{"category": "conversational", "expect": "free", "text": "  summarize the last task  "}
+{"category": "conversational", "expect": "free", "text": "report the latest results"}
+{"category": "conversational", "expect": "free", "text": "Report the latest results"}
+{"category": "conversational", "expect": "free", "text": "REPORT THE LATEST RESULTS"}
+{"category": "conversational", "expect": "free", "text": "  report the latest results  "}
+{"category": "conversational", "expect": "free", "text": "show the diff"}
+{"category": "conversational", "expect": "free", "text": "Show the diff"}
+{"category": "conversational", "expect": "free", "text": "SHOW THE DIFF"}
+{"category": "conversational", "expect": "free", "text": "  show the diff  "}
+{"category": "conversational", "expect": "free", "text": "any errors?"}
+{"category": "conversational", "expect": "free", "text": "Any errors?"}
+{"category": "conversational", "expect": "free", "text": "ANY ERRORS?"}
+{"category": "conversational", "expect": "free", "text": "  any errors?  "}
+{"category": "conversational", "expect": "free", "text": "what are the blockers"}
+{"category": "conversational", "expect": "free", "text": "What are the blockers"}
+{"category": "conversational", "expect": "free", "text": "WHAT ARE THE BLOCKERS"}
+{"category": "conversational", "expect": "free", "text": "  what are the blockers  "}
+{"category": "conversational", "expect": "free", "text": "explain the previous result"}
+{"category": "conversational", "expect": "free", "text": "Explain the previous result"}
+{"category": "conversational", "expect": "free", "text": "EXPLAIN THE PREVIOUS RESULT"}
+{"category": "conversational", "expect": "free", "text": "  explain the previous result  "}
+{"category": "conversational", "expect": "free", "text": "what do you mean?"}
+{"category": "conversational", "expect": "free", "text": "What do you mean?"}
+{"category": "conversational", "expect": "free", "text": "WHAT DO YOU MEAN?"}
+{"category": "conversational", "expect": "free", "text": "  what do you mean?  "}
+{"category": "conversational", "expect": "free", "text": "what does that mean"}
+{"category": "conversational", "expect": "free", "text": "What does that mean"}
+{"category": "conversational", "expect": "free", "text": "WHAT DOES THAT MEAN"}
+{"category": "conversational", "expect": "free", "text": "  what does that mean  "}
+{"category": "conversational", "expect": "free", "text": "which file"}
+{"category": "conversational", "expect": "free", "text": "Which file"}
+{"category": "conversational", "expect": "free", "text": "WHICH FILE"}
+{"category": "conversational", "expect": "free", "text": "  which file  "}
+{"category": "conversational", "expect": "free", "text": "i don't understand"}
+{"category": "conversational", "expect": "free", "text": "I don't understand"}
+{"category": "conversational", "expect": "free", "text": "I DON'T UNDERSTAND"}
+{"category": "conversational", "expect": "free", "text": "  i don't understand  "}
+{"category": "conversational", "expect": "free", "text": "continue"}
+{"category": "conversational", "expect": "free", "text": "Continue"}
+{"category": "conversational", "expect": "free", "text": "CONTINUE"}
+{"category": "conversational", "expect": "free", "text": "  continue  "}
+{"category": "conversational", "expect": "free", "text": "continue."}
+{"category": "conversational", "expect": "free", "text": "Continue."}
+{"category": "conversational", "expect": "free", "text": "CONTINUE."}
+{"category": "conversational", "expect": "free", "text": "  continue.  "}
+{"category": "conversational", "expect": "free", "text": "continue please"}
+{"category": "conversational", "expect": "free", "text": "Continue please"}
+{"category": "conversational", "expect": "free", "text": "CONTINUE PLEASE"}
+{"category": "conversational", "expect": "free", "text": "  continue please  "}
+{"category": "conversational", "expect": "free", "text": "fix it"}
+{"category": "conversational", "expect": "free", "text": "Fix it"}
+{"category": "conversational", "expect": "free", "text": "FIX IT"}
+{"category": "conversational", "expect": "free", "text": "  fix it  "}
+{"category": "conversational", "expect": "free", "text": "do it"}
+{"category": "conversational", "expect": "free", "text": "Do it"}
+{"category": "conversational", "expect": "free", "text": "DO IT"}
+{"category": "conversational", "expect": "free", "text": "  do it  "}
+{"category": "conversational", "expect": "free", "text": "cancel"}
+{"category": "conversational", "expect": "free", "text": "Cancel"}
+{"category": "conversational", "expect": "free", "text": "CANCEL"}
+{"category": "conversational", "expect": "free", "text": "  cancel  "}
+{"category": "conversational", "expect": "free", "text": "cancel."}
+{"category": "conversational", "expect": "free", "text": "Cancel."}
+{"category": "conversational", "expect": "free", "text": "CANCEL."}
+{"category": "conversational", "expect": "free", "text": "  cancel.  "}
+{"category": "conversational", "expect": "free", "text": "stop"}
+{"category": "conversational", "expect": "free", "text": "Stop"}
+{"category": "conversational", "expect": "free", "text": "STOP"}
+{"category": "conversational", "expect": "free", "text": "  stop  "}
+{"category": "conversational", "expect": "free", "text": "stop."}
+{"category": "conversational", "expect": "free", "text": "Stop."}
+{"category": "conversational", "expect": "free", "text": "STOP."}
+{"category": "conversational", "expect": "free", "text": "  stop.  "}
+{"category": "conversational", "expect": "free", "text": "wait"}
+{"category": "conversational", "expect": "free", "text": "Wait"}
+{"category": "conversational", "expect": "free", "text": "WAIT"}
+{"category": "conversational", "expect": "free", "text": "  wait  "}
+{"category": "conversational", "expect": "free", "text": "pause"}
+{"category": "conversational", "expect": "free", "text": "Pause"}
+{"category": "conversational", "expect": "free", "text": "PAUSE"}
+{"category": "conversational", "expect": "free", "text": "  pause  "}
+{"category": "conversational", "expect": "free", "text": "abort"}
+{"category": "conversational", "expect": "free", "text": "Abort"}
+{"category": "conversational", "expect": "free", "text": "ABORT"}
+{"category": "conversational", "expect": "free", "text": "  abort  "}
+{"category": "conversational", "expect": "free", "text": "never mind"}
+{"category": "conversational", "expect": "free", "text": "Never mind"}
+{"category": "conversational", "expect": "free", "text": "NEVER MIND"}
+{"category": "conversational", "expect": "free", "text": "  never mind  "}
+{"category": "conversational", "expect": "free", "text": "nevermind"}
+{"category": "conversational", "expect": "free", "text": "Nevermind"}
+{"category": "conversational", "expect": "free", "text": "NEVERMIND"}
+{"category": "conversational", "expect": "free", "text": "  nevermind  "}
+{"category": "conversational", "expect": "free", "text": "forget it"}
+{"category": "conversational", "expect": "free", "text": "Forget it"}
+{"category": "conversational", "expect": "free", "text": "FORGET IT"}
+{"category": "conversational", "expect": "free", "text": "  forget it  "}
+{"category": "conversational", "expect": "free", "text": "go"}
+{"category": "conversational", "expect": "free", "text": "Go"}
+{"category": "conversational", "expect": "free", "text": "GO"}
+{"category": "conversational", "expect": "free", "text": "  go  "}
+{"category": "conversational", "expect": "free", "text": "yes"}
+{"category": "conversational", "expect": "free", "text": "Yes"}
+{"category": "conversational", "expect": "free", "text": "YES"}
+{"category": "conversational", "expect": "free", "text": "  yes  "}
+{"category": "conversational", "expect": "free", "text": "no"}
+{"category": "conversational", "expect": "free", "text": "No"}
+{"category": "conversational", "expect": "free", "text": "NO"}
+{"category": "conversational", "expect": "free", "text": "  no  "}
+{"category": "conversational", "expect": "free", "text": "yep"}
+{"category": "conversational", "expect": "free", "text": "Yep"}
+{"category": "conversational", "expect": "free", "text": "YEP"}
+{"category": "conversational", "expect": "free", "text": "  yep  "}
+{"category": "conversational", "expect": "free", "text": "sure"}
+{"category": "conversational", "expect": "free", "text": "Sure"}
+{"category": "conversational", "expect": "free", "text": "SURE"}
+{"category": "conversational", "expect": "free", "text": "  sure  "}
+{"category": "conversational", "expect": "free", "text": "go ahead"}
+{"category": "conversational", "expect": "free", "text": "Go ahead"}
+{"category": "conversational", "expect": "free", "text": "GO AHEAD"}
+{"category": "conversational", "expect": "free", "text": "  go ahead  "}
+{"category": "conversational", "expect": "free", "text": "please continue"}
+{"category": "conversational", "expect": "free", "text": "Please continue"}
+{"category": "conversational", "expect": "free", "text": "PLEASE CONTINUE"}
+{"category": "conversational", "expect": "free", "text": "  please continue  "}
+{"category": "conversational", "expect": "free", "text": "can you tell me what is going on"}
+{"category": "conversational", "expect": "free", "text": "Can you tell me what is going on"}
+{"category": "conversational", "expect": "free", "text": "CAN YOU TELL ME WHAT IS GOING ON"}
+{"category": "conversational", "expect": "free", "text": "  can you tell me what is going on  "}
+{"category": "conversational", "expect": "free", "text": "what did you change in the last run"}
+{"category": "conversational", "expect": "free", "text": "What did you change in the last run"}
+{"category": "conversational", "expect": "free", "text": "WHAT DID YOU CHANGE IN THE LAST RUN"}
+{"category": "conversational", "expect": "free", "text": "  what did you change in the last run  "}
+{"category": "conversational", "expect": "free", "text": "is the build failing"}
+{"category": "conversational", "expect": "free", "text": "Is the build failing"}
+{"category": "conversational", "expect": "free", "text": "IS THE BUILD FAILING"}
+{"category": "conversational", "expect": "free", "text": "  is the build failing  "}
+{"category": "conversational", "expect": "free", "text": "what's the budget"}
+{"category": "conversational", "expect": "free", "text": "What's the budget"}
+{"category": "conversational", "expect": "free", "text": "WHAT'S THE BUDGET"}
+{"category": "conversational", "expect": "free", "text": "  what's the budget  "}
+{"category": "conversational", "expect": "free", "text": "how do I cancel a task"}
+{"category": "conversational", "expect": "free", "text": "How do I cancel a task"}
+{"category": "conversational", "expect": "free", "text": "HOW DO I CANCEL A TASK"}
+{"category": "conversational", "expect": "free", "text": "  how do I cancel a task  "}
+{"category": "conversational", "expect": "free", "text": "what is a checkpoint"}
+{"category": "conversational", "expect": "free", "text": "What is a checkpoint"}
+{"category": "conversational", "expect": "free", "text": "WHAT IS A CHECKPOINT"}
+{"category": "conversational", "expect": "free", "text": "  what is a checkpoint  "}
+{"category": "conversational", "expect": "free", "text": "what is autorouter"}
+{"category": "conversational", "expect": "free", "text": "What is autorouter"}
+{"category": "conversational", "expect": "free", "text": "WHAT IS AUTOROUTER"}
+{"category": "conversational", "expect": "free", "text": "  what is autorouter  "}
+{"category": "conversational", "expect": "free", "text": "hmm"}
+{"category": "conversational", "expect": "free", "text": "Hmm"}
+{"category": "conversational", "expect": "free", "text": "HMM"}
+{"category": "conversational", "expect": "free", "text": "  hmm  "}
+{"category": "conversational", "expect": "free", "text": "lol"}
+{"category": "conversational", "expect": "free", "text": "Lol"}
+{"category": "conversational", "expect": "free", "text": "LOL"}
+{"category": "conversational", "expect": "free", "text": "  lol  "}
+{"category": "conversational", "expect": "free", "text": "wow"}
+{"category": "conversational", "expect": "free", "text": "Wow"}
+{"category": "conversational", "expect": "free", "text": "WOW"}
+{"category": "conversational", "expect": "free", "text": "  wow  "}
+{"category": "conversational", "expect": "free", "text": "bye"}
+{"category": "conversational", "expect": "free", "text": "Bye"}
+{"category": "conversational", "expect": "free", "text": "BYE"}
+{"category": "conversational", "expect": "free", "text": "  bye  "}
+{"category": "conversational", "expect": "free", "text": "good job"}
+{"category": "conversational", "expect": "free", "text": "Good job"}
+{"category": "conversational", "expect": "free", "text": "GOOD JOB"}
+{"category": "conversational", "expect": "free", "text": "  good job  "}
+{"category": "conversational", "expect": "free", "text": "nice work"}
+{"category": "conversational", "expect": "free", "text": "Nice work"}
+{"category": "conversational", "expect": "free", "text": "NICE WORK"}
+{"category": "conversational", "expect": "free", "text": "  nice work  "}
+{"category": "trivial", "expect": "work", "text": "fix a typo in README.md"}
+{"category": "trivial", "expect": "work", "text": "Fix a typo in README.md."}
+{"category": "trivial", "expect": "work", "text": "please fix a typo in README.md"}
+{"category": "trivial", "expect": "work", "text": "can you fix a typo in README.md?"}
+{"category": "trivial", "expect": "work", "text": "Hey, could you fix a typo in README.md"}
+{"category": "trivial", "expect": "work", "text": "I want you to fix a typo in README.md"}
+{"category": "trivial", "expect": "work", "text": "fix the typo in the docstring of add"}
+{"category": "trivial", "expect": "work", "text": "Fix the typo in the docstring of add."}
+{"category": "trivial", "expect": "work", "text": "please fix the typo in the docstring of add"}
+{"category": "trivial", "expect": "work", "text": "can you fix the typo in the docstring of add?"}
+{"category": "trivial", "expect": "work", "text": "Hey, could you fix the typo in the docstring of add"}
+{"category": "trivial", "expect": "work", "text": "I want you to fix the typo in the docstring of add"}
+{"category": "trivial", "expect": "work", "text": "rename the variable x to total in calc.py"}
+{"category": "trivial", "expect": "work", "text": "Rename the variable x to total in calc.py."}
+{"category": "trivial", "expect": "work", "text": "please rename the variable x to total in calc.py"}
+{"category": "trivial", "expect": "work", "text": "can you rename the variable x to total in calc.py?"}
+{"category": "trivial", "expect": "work", "text": "Hey, could you rename the variable x to total in calc.py"}
+{"category": "trivial", "expect": "work", "text": "I want you to rename the variable x to total in calc.py"}
+{"category": "trivial", "expect": "work", "text": "change the constant MAX_RETRIES to 5"}
+{"category": "trivial", "expect": "work", "text": "Change the constant MAX_RETRIES to 5."}
+{"category": "trivial", "expect": "work", "text": "please change the constant MAX_RETRIES to 5"}
+{"category": "trivial", "expect": "work", "text": "can you change the constant MAX_RETRIES to 5?"}
+{"category": "trivial", "expect": "work", "text": "Hey, could you change the constant MAX_RETRIES to 5"}
+{"category": "trivial", "expect": "work", "text": "I want you to change the constant MAX_RETRIES to 5"}
+{"category": "trivial", "expect": "work", "text": "repair the off-by-one bug in paginate()"}
+{"category": "trivial", "expect": "work", "text": "Repair the off-by-one bug in paginate()."}
+{"category": "trivial", "expect": "work", "text": "please repair the off-by-one bug in paginate()"}
+{"category": "trivial", "expect": "work", "text": "can you repair the off-by-one bug in paginate()?"}
+{"category": "trivial", "expect": "work", "text": "Hey, could you repair the off-by-one bug in paginate()"}
+{"category": "trivial", "expect": "work", "text": "I want you to repair the off-by-one bug in paginate()"}
+{"category": "trivial", "expect": "work", "text": "add the missing import for os in util.py"}
+{"category": "trivial", "expect": "work", "text": "Add the missing import for os in util.py."}
+{"category": "trivial", "expect": "work", "text": "please add the missing import for os in util.py"}
+{"category": "trivial", "expect": "work", "text": "can you add the missing import for os in util.py?"}
+{"category": "trivial", "expect": "work", "text": "Hey, could you add the missing import for os in util.py"}
+{"category": "trivial", "expect": "work", "text": "I want you to add the missing import for os in util.py"}
+{"category": "trivial", "expect": "work", "text": "run the formatter on src"}
+{"category": "trivial", "expect": "work", "text": "Run the formatter on src."}
+{"category": "trivial", "expect": "work", "text": "please run the formatter on src"}
+{"category": "trivial", "expect": "work", "text": "can you run the formatter on src?"}
+{"category": "trivial", "expect": "work", "text": "Hey, could you run the formatter on src"}
+{"category": "trivial", "expect": "work", "text": "I want you to run the formatter on src"}
+{"category": "trivial", "expect": "work", "text": "update the version to 2.0"}
+{"category": "trivial", "expect": "work", "text": "Update the version to 2.0."}
+{"category": "trivial", "expect": "work", "text": "please update the version to 2.0"}
+{"category": "trivial", "expect": "work", "text": "can you update the version to 2.0?"}
+{"category": "trivial", "expect": "work", "text": "Hey, could you update the version to 2.0"}
+{"category": "trivial", "expect": "work", "text": "I want you to update the version to 2.0"}
+{"category": "trivial", "expect": "work", "text": "bump the version number"}
+{"category": "trivial", "expect": "work", "text": "Bump the version number."}
+{"category": "trivial", "expect": "work", "text": "please bump the version number"}
+{"category": "trivial", "expect": "work", "text": "can you bump the version number?"}
+{"category": "trivial", "expect": "work", "text": "Hey, could you bump the version number"}
+{"category": "trivial", "expect": "work", "text": "I want you to bump the version number"}
+{"category": "trivial", "expect": "work", "text": "remove the unused variable in main.py"}
+{"category": "trivial", "expect": "work", "text": "Remove the unused variable in main.py."}
+{"category": "trivial", "expect": "work", "text": "please remove the unused variable in main.py"}
+{"category": "trivial", "expect": "work", "text": "can you remove the unused variable in main.py?"}
+{"category": "trivial", "expect": "work", "text": "Hey, could you remove the unused variable in main.py"}
+{"category": "trivial", "expect": "work", "text": "I want you to remove the unused variable in main.py"}
+{"category": "trivial", "expect": "work", "text": "delete the dead function old_parse"}
+{"category": "trivial", "expect": "work", "text": "Delete the dead function old_parse."}
+{"category": "trivial", "expect": "work", "text": "please delete the dead function old_parse"}
+{"category": "trivial", "expect": "work", "text": "can you delete the dead function old_parse?"}
+{"category": "trivial", "expect": "work", "text": "Hey, could you delete the dead function old_parse"}
+{"category": "trivial", "expect": "work", "text": "I want you to delete the dead function old_parse"}
+{"category": "trivial", "expect": "work", "text": "add a docstring to the Ledger class"}
+{"category": "trivial", "expect": "work", "text": "Add a docstring to the Ledger class."}
+{"category": "trivial", "expect": "work", "text": "please add a docstring to the Ledger class"}
+{"category": "trivial", "expect": "work", "text": "can you add a docstring to the Ledger class?"}
+{"category": "trivial", "expect": "work", "text": "Hey, could you add a docstring to the Ledger class"}
+{"category": "trivial", "expect": "work", "text": "I want you to add a docstring to the Ledger class"}
+{"category": "trivial", "expect": "work", "text": "increase the timeout to 30 seconds"}
+{"category": "trivial", "expect": "work", "text": "Increase the timeout to 30 seconds."}
+{"category": "trivial", "expect": "work", "text": "please increase the timeout to 30 seconds"}
+{"category": "trivial", "expect": "work", "text": "can you increase the timeout to 30 seconds?"}
+{"category": "trivial", "expect": "work", "text": "Hey, could you increase the timeout to 30 seconds"}
+{"category": "trivial", "expect": "work", "text": "I want you to increase the timeout to 30 seconds"}
+{"category": "trivial", "expect": "work", "text": "disable the debug flag"}
+{"category": "trivial", "expect": "work", "text": "Disable the debug flag."}
+{"category": "trivial", "expect": "work", "text": "please disable the debug flag"}
+{"category": "trivial", "expect": "work", "text": "can you disable the debug flag?"}
+{"category": "trivial", "expect": "work", "text": "Hey, could you disable the debug flag"}
+{"category": "trivial", "expect": "work", "text": "I want you to disable the debug flag"}
+{"category": "trivial", "expect": "work", "text": "enable strict mode in config"}
+{"category": "trivial", "expect": "work", "text": "Enable strict mode in config."}
+{"category": "trivial", "expect": "work", "text": "please enable strict mode in config"}
+{"category": "trivial", "expect": "work", "text": "can you enable strict mode in config?"}
+{"category": "trivial", "expect": "work", "text": "Hey, could you enable strict mode in config"}
+{"category": "trivial", "expect": "work", "text": "I want you to enable strict mode in config"}
+{"category": "trivial", "expect": "work", "text": "run the linter with --fix on src"}
+{"category": "trivial", "expect": "work", "text": "Run the linter with --fix on src."}
+{"category": "trivial", "expect": "work", "text": "please run the linter with --fix on src"}
+{"category": "trivial", "expect": "work", "text": "can you run the linter with --fix on src?"}
+{"category": "trivial", "expect": "work", "text": "Hey, could you run the linter with --fix on src"}
+{"category": "trivial", "expect": "work", "text": "I want you to run the linter with --fix on src"}
+{"category": "complex", "expect": "work", "text": "implement a multi-file feature for exporting ledgers as CSV"}
+{"category": "complex", "expect": "work", "text": "Implement a multi-file feature for exporting ledgers as CSV."}
+{"category": "complex", "expect": "work", "text": "please implement a multi-file feature for exporting ledgers as CSV"}
+{"category": "complex", "expect": "work", "text": "can you implement a multi-file feature for exporting ledgers as CSV?"}
+{"category": "complex", "expect": "work", "text": "Hey, could you implement a multi-file feature for exporting ledgers as CSV"}
+{"category": "complex", "expect": "work", "text": "I want you to implement a multi-file feature for exporting ledgers as CSV"}
+{"category": "complex", "expect": "work", "text": "continue the previous development phase from the report in docs/phase2.md"}
+{"category": "complex", "expect": "work", "text": "Continue the previous development phase from the report in docs/phase2.md."}
+{"category": "complex", "expect": "work", "text": "please continue the previous development phase from the report in docs/phase2.md"}
+{"category": "complex", "expect": "work", "text": "can you continue the previous development phase from the report in docs/phase2.md?"}
+{"category": "complex", "expect": "work", "text": "Hey, could you continue the previous development phase from the report in docs/phase2.md"}
+{"category": "complex", "expect": "work", "text": "I want you to continue the previous development phase from the report in docs/phase2.md"}
+{"category": "complex", "expect": "work", "text": "repair the architectural defect in the scheduler"}
+{"category": "complex", "expect": "work", "text": "Repair the architectural defect in the scheduler."}
+{"category": "complex", "expect": "work", "text": "please repair the architectural defect in the scheduler"}
+{"category": "complex", "expect": "work", "text": "can you repair the architectural defect in the scheduler?"}
+{"category": "complex", "expect": "work", "text": "Hey, could you repair the architectural defect in the scheduler"}
+{"category": "complex", "expect": "work", "text": "I want you to repair the architectural defect in the scheduler"}
+{"category": "complex", "expect": "work", "text": "refactor the dependency graph so providers do not import the CLI"}
+{"category": "complex", "expect": "work", "text": "Refactor the dependency graph so providers do not import the CLI."}
+{"category": "complex", "expect": "work", "text": "please refactor the dependency graph so providers do not import the CLI"}
+{"category": "complex", "expect": "work", "text": "can you refactor the dependency graph so providers do not import the CLI?"}
+{"category": "complex", "expect": "work", "text": "Hey, could you refactor the dependency graph so providers do not import the CLI"}
+{"category": "complex", "expect": "work", "text": "I want you to refactor the dependency graph so providers do not import the CLI"}
+{"category": "complex", "expect": "work", "text": "implement a Rust subsystem for content hashing"}
+{"category": "complex", "expect": "work", "text": "Implement a Rust subsystem for content hashing."}
+{"category": "complex", "expect": "work", "text": "please implement a Rust subsystem for content hashing"}
+{"category": "complex", "expect": "work", "text": "can you implement a Rust subsystem for content hashing?"}
+{"category": "complex", "expect": "work", "text": "Hey, could you implement a Rust subsystem for content hashing"}
+{"category": "complex", "expect": "work", "text": "I want you to implement a Rust subsystem for content hashing"}
+{"category": "complex", "expect": "work", "text": "develop an application from the specification in SPEC.md"}
+{"category": "complex", "expect": "work", "text": "Develop an application from the specification in SPEC.md."}
+{"category": "complex", "expect": "work", "text": "please develop an application from the specification in SPEC.md"}
+{"category": "complex", "expect": "work", "text": "can you develop an application from the specification in SPEC.md?"}
+{"category": "complex", "expect": "work", "text": "Hey, could you develop an application from the specification in SPEC.md"}
+{"category": "complex", "expect": "work", "text": "I want you to develop an application from the specification in SPEC.md"}
+{"category": "complex", "expect": "work", "text": "build a REST API for the ledger with tests"}
+{"category": "complex", "expect": "work", "text": "Build a REST API for the ledger with tests."}
+{"category": "complex", "expect": "work", "text": "please build a REST API for the ledger with tests"}
+{"category": "complex", "expect": "work", "text": "can you build a REST API for the ledger with tests?"}
+{"category": "complex", "expect": "work", "text": "Hey, could you build a REST API for the ledger with tests"}
+{"category": "complex", "expect": "work", "text": "I want you to build a REST API for the ledger with tests"}
+{"category": "complex", "expect": "work", "text": "migrate the persistence layer to SQLite"}
+{"category": "complex", "expect": "work", "text": "Migrate the persistence layer to SQLite."}
+{"category": "complex", "expect": "work", "text": "please migrate the persistence layer to SQLite"}
+{"category": "complex", "expect": "work", "text": "can you migrate the persistence layer to SQLite?"}
+{"category": "complex", "expect": "work", "text": "Hey, could you migrate the persistence layer to SQLite"}
+{"category": "complex", "expect": "work", "text": "I want you to migrate the persistence layer to SQLite"}
+{"category": "complex", "expect": "work", "text": "harden the sandbox against symlink attacks"}
+{"category": "complex", "expect": "work", "text": "Harden the sandbox against symlink attacks."}
+{"category": "complex", "expect": "work", "text": "please harden the sandbox against symlink attacks"}
+{"category": "complex", "expect": "work", "text": "can you harden the sandbox against symlink attacks?"}
+{"category": "complex", "expect": "work", "text": "Hey, could you harden the sandbox against symlink attacks"}
+{"category": "complex", "expect": "work", "text": "I want you to harden the sandbox against symlink attacks"}
+{"category": "complex", "expect": "work", "text": "add support for multiple repositories"}
+{"category": "complex", "expect": "work", "text": "Add support for multiple repositories."}
+{"category": "complex", "expect": "work", "text": "please add support for multiple repositories"}
+{"category": "complex", "expect": "work", "text": "can you add support for multiple repositories?"}
+{"category": "complex", "expect": "work", "text": "Hey, could you add support for multiple repositories"}
+{"category": "complex", "expect": "work", "text": "I want you to add support for multiple repositories"}
+{"category": "complex", "expect": "work", "text": "rewrite the parser to handle nested quotes"}
+{"category": "complex", "expect": "work", "text": "Rewrite the parser to handle nested quotes."}
+{"category": "complex", "expect": "work", "text": "please rewrite the parser to handle nested quotes"}
+{"category": "complex", "expect": "work", "text": "can you rewrite the parser to handle nested quotes?"}
+{"category": "complex", "expect": "work", "text": "Hey, could you rewrite the parser to handle nested quotes"}
+{"category": "complex", "expect": "work", "text": "I want you to rewrite the parser to handle nested quotes"}
+{"category": "complex", "expect": "work", "text": "optimize the search so it is twice as fast"}
+{"category": "complex", "expect": "work", "text": "Optimize the search so it is twice as fast."}
+{"category": "complex", "expect": "work", "text": "please optimize the search so it is twice as fast"}
+{"category": "complex", "expect": "work", "text": "can you optimize the search so it is twice as fast?"}
+{"category": "complex", "expect": "work", "text": "Hey, could you optimize the search so it is twice as fast"}
+{"category": "complex", "expect": "work", "text": "I want you to optimize the search so it is twice as fast"}
+{"category": "complex", "expect": "work", "text": "integrate the new authentication provider"}
+{"category": "complex", "expect": "work", "text": "Integrate the new authentication provider."}
+{"category": "complex", "expect": "work", "text": "please integrate the new authentication provider"}
+{"category": "complex", "expect": "work", "text": "can you integrate the new authentication provider?"}
+{"category": "complex", "expect": "work", "text": "Hey, could you integrate the new authentication provider"}
+{"category": "complex", "expect": "work", "text": "I want you to integrate the new authentication provider"}
+{"category": "complex", "expect": "work", "text": "debug the deadlock between the writer and the watcher"}
+{"category": "complex", "expect": "work", "text": "Debug the deadlock between the writer and the watcher."}
+{"category": "complex", "expect": "work", "text": "please debug the deadlock between the writer and the watcher"}
+{"category": "complex", "expect": "work", "text": "can you debug the deadlock between the writer and the watcher?"}
+{"category": "complex", "expect": "work", "text": "Hey, could you debug the deadlock between the writer and the watcher"}
+{"category": "complex", "expect": "work", "text": "I want you to debug the deadlock between the writer and the watcher"}
+{"category": "complex", "expect": "work", "text": "resume the V6 work in CHECKPOINT.md"}
+{"category": "complex", "expect": "work", "text": "Resume the V6 work in CHECKPOINT.md."}
+{"category": "complex", "expect": "work", "text": "please resume the V6 work in CHECKPOINT.md"}
+{"category": "complex", "expect": "work", "text": "can you resume the V6 work in CHECKPOINT.md?"}
+{"category": "complex", "expect": "work", "text": "Hey, could you resume the V6 work in CHECKPOINT.md"}
+{"category": "complex", "expect": "work", "text": "I want you to resume the V6 work in CHECKPOINT.md"}
+{"category": "complex", "expect": "work", "text": "complete the remaining items in tasks/todo.md"}
+{"category": "complex", "expect": "work", "text": "Complete the remaining items in tasks/todo.md."}
+{"category": "complex", "expect": "work", "text": "please complete the remaining items in tasks/todo.md"}
+{"category": "complex", "expect": "work", "text": "can you complete the remaining items in tasks/todo.md?"}
+{"category": "complex", "expect": "work", "text": "Hey, could you complete the remaining items in tasks/todo.md"}
+{"category": "complex", "expect": "work", "text": "I want you to complete the remaining items in tasks/todo.md"}
+{"category": "complex", "expect": "work", "text": "write integration tests for recovery after a crash"}
+{"category": "complex", "expect": "work", "text": "Write integration tests for recovery after a crash."}
+{"category": "complex", "expect": "work", "text": "please write integration tests for recovery after a crash"}
+{"category": "complex", "expect": "work", "text": "can you write integration tests for recovery after a crash?"}
+{"category": "complex", "expect": "work", "text": "Hey, could you write integration tests for recovery after a crash"}
+{"category": "complex", "expect": "work", "text": "I want you to write integration tests for recovery after a crash"}
+{"category": "complex", "expect": "work", "text": "split fusion.py into smaller modules"}
+{"category": "complex", "expect": "work", "text": "Split fusion.py into smaller modules."}
+{"category": "complex", "expect": "work", "text": "please split fusion.py into smaller modules"}
+{"category": "complex", "expect": "work", "text": "can you split fusion.py into smaller modules?"}
+{"category": "complex", "expect": "work", "text": "Hey, could you split fusion.py into smaller modules"}
+{"category": "complex", "expect": "work", "text": "I want you to split fusion.py into smaller modules"}
+{"category": "ambiguous", "expect": "any", "text": "fix everything"}
+{"category": "ambiguous", "expect": "any", "text": "Fix everything."}
+{"category": "ambiguous", "expect": "any", "text": "make it faster"}
+{"category": "ambiguous", "expect": "any", "text": "Make it faster."}
+{"category": "ambiguous", "expect": "any", "text": "continue where we stopped"}
+{"category": "ambiguous", "expect": "any", "text": "Continue where we stopped."}
+{"category": "ambiguous", "expect": "any", "text": "make the project work"}
+{"category": "ambiguous", "expect": "any", "text": "Make the project work."}
+{"category": "ambiguous", "expect": "any", "text": "improve this"}
+{"category": "ambiguous", "expect": "any", "text": "Improve this."}
+{"category": "ambiguous", "expect": "any", "text": "what's wrong with the parser and can you fix it"}
+{"category": "ambiguous", "expect": "any", "text": "What's wrong with the parser and can you fix it."}
+{"category": "ambiguous", "expect": "any", "text": "why is the test failing? fix it"}
+{"category": "ambiguous", "expect": "any", "text": "Why is the test failing? fix it."}
+{"category": "ambiguous", "expect": "any", "text": "clean up"}
+{"category": "ambiguous", "expect": "any", "text": "Clean up."}
+{"category": "investigation", "expect": "look", "text": "inspect the repository and list unfinished work"}
+{"category": "investigation", "expect": "look", "text": "Inspect the repository and list unfinished work."}
+{"category": "investigation", "expect": "look", "text": "please inspect the repository and list unfinished work"}
+{"category": "investigation", "expect": "look", "text": "can you inspect the repository and list unfinished work?"}
+{"category": "investigation", "expect": "look", "text": "Hey, could you inspect the repository and list unfinished work"}
+{"category": "investigation", "expect": "look", "text": "I want you to inspect the repository and list unfinished work"}
+{"category": "investigation", "expect": "look", "text": "analyze the dependency graph"}
+{"category": "investigation", "expect": "look", "text": "Analyze the dependency graph."}
+{"category": "investigation", "expect": "look", "text": "please analyze the dependency graph"}
+{"category": "investigation", "expect": "look", "text": "can you analyze the dependency graph?"}
+{"category": "investigation", "expect": "look", "text": "Hey, could you analyze the dependency graph"}
+{"category": "investigation", "expect": "look", "text": "I want you to analyze the dependency graph"}
+{"category": "investigation", "expect": "look", "text": "review the diff for security problems"}
+{"category": "investigation", "expect": "look", "text": "Review the diff for security problems."}
+{"category": "investigation", "expect": "look", "text": "please review the diff for security problems"}
+{"category": "investigation", "expect": "look", "text": "can you review the diff for security problems?"}
+{"category": "investigation", "expect": "look", "text": "Hey, could you review the diff for security problems"}
+{"category": "investigation", "expect": "look", "text": "I want you to review the diff for security problems"}
+{"category": "investigation", "expect": "look", "text": "audit the MCP permissions"}
+{"category": "investigation", "expect": "look", "text": "Audit the MCP permissions."}
+{"category": "investigation", "expect": "look", "text": "please audit the MCP permissions"}
+{"category": "investigation", "expect": "look", "text": "can you audit the MCP permissions?"}
+{"category": "investigation", "expect": "look", "text": "Hey, could you audit the MCP permissions"}
+{"category": "investigation", "expect": "look", "text": "I want you to audit the MCP permissions"}
+{"category": "investigation", "expect": "look", "text": "explain how routing works in this code"}
+{"category": "investigation", "expect": "look", "text": "Explain how routing works in this code."}
+{"category": "investigation", "expect": "look", "text": "please explain how routing works in this code"}
+{"category": "investigation", "expect": "look", "text": "can you explain how routing works in this code?"}
+{"category": "investigation", "expect": "look", "text": "Hey, could you explain how routing works in this code"}
+{"category": "investigation", "expect": "look", "text": "I want you to explain how routing works in this code"}
+{"category": "investigation", "expect": "look", "text": "find where tokens are counted"}
+{"category": "investigation", "expect": "look", "text": "Find where tokens are counted."}
+{"category": "investigation", "expect": "look", "text": "please find where tokens are counted"}
+{"category": "investigation", "expect": "look", "text": "can you find where tokens are counted?"}
+{"category": "investigation", "expect": "look", "text": "Hey, could you find where tokens are counted"}
+{"category": "investigation", "expect": "look", "text": "I want you to find where tokens are counted"}
+{"category": "investigation", "expect": "look", "text": "search the code for TODO comments"}
+{"category": "investigation", "expect": "look", "text": "Search the code for TODO comments."}
+{"category": "investigation", "expect": "look", "text": "please search the code for TODO comments"}
+{"category": "investigation", "expect": "look", "text": "can you search the code for TODO comments?"}
+{"category": "investigation", "expect": "look", "text": "Hey, could you search the code for TODO comments"}
+{"category": "investigation", "expect": "look", "text": "I want you to search the code for TODO comments"}
+{"category": "investigation", "expect": "look", "text": "list the public functions in ledger/core.py"}
+{"category": "investigation", "expect": "look", "text": "List the public functions in ledger/core.py."}
+{"category": "investigation", "expect": "look", "text": "please list the public functions in ledger/core.py"}
+{"category": "investigation", "expect": "look", "text": "can you list the public functions in ledger/core.py?"}
+{"category": "investigation", "expect": "look", "text": "Hey, could you list the public functions in ledger/core.py"}
+{"category": "investigation", "expect": "look", "text": "I want you to list the public functions in ledger/core.py"}
+{"category": "investigation", "expect": "look", "text": "diagnose the failing test without changing anything"}
+{"category": "investigation", "expect": "look", "text": "Diagnose the failing test without changing anything."}
+{"category": "investigation", "expect": "look", "text": "please diagnose the failing test without changing anything"}
+{"category": "investigation", "expect": "look", "text": "can you diagnose the failing test without changing anything?"}
+{"category": "investigation", "expect": "look", "text": "Hey, could you diagnose the failing test without changing anything"}
+{"category": "investigation", "expect": "look", "text": "I want you to diagnose the failing test without changing anything"}
+{"category": "investigation", "expect": "look", "text": "summarize the architecture of this project"}
+{"category": "investigation", "expect": "look", "text": "Summarize the architecture of this project."}
+{"category": "investigation", "expect": "look", "text": "please summarize the architecture of this project"}
+{"category": "investigation", "expect": "look", "text": "can you summarize the architecture of this project?"}
+{"category": "investigation", "expect": "look", "text": "Hey, could you summarize the architecture of this project"}
+{"category": "investigation", "expect": "look", "text": "I want you to summarize the architecture of this project"}
+{"category": "investigation", "expect": "look", "text": "execute the existing tests"}
+{"category": "investigation", "expect": "look", "text": "Execute the existing tests."}
+{"category": "investigation", "expect": "look", "text": "please execute the existing tests"}
+{"category": "investigation", "expect": "look", "text": "can you execute the existing tests?"}
+{"category": "investigation", "expect": "look", "text": "Hey, could you execute the existing tests"}
+{"category": "investigation", "expect": "look", "text": "I want you to execute the existing tests"}
+{"category": "investigation", "expect": "look", "text": "run the tests"}
+{"category": "investigation", "expect": "look", "text": "Run the tests."}
+{"category": "investigation", "expect": "look", "text": "please run the tests"}
+{"category": "investigation", "expect": "look", "text": "can you run the tests?"}
+{"category": "investigation", "expect": "look", "text": "Hey, could you run the tests"}
+{"category": "investigation", "expect": "look", "text": "I want you to run the tests"}
+{"category": "investigation", "expect": "look", "text": "run the test suite"}
+{"category": "investigation", "expect": "look", "text": "Run the test suite."}
+{"category": "investigation", "expect": "look", "text": "please run the test suite"}
+{"category": "investigation", "expect": "look", "text": "can you run the test suite?"}
+{"category": "investigation", "expect": "look", "text": "Hey, could you run the test suite"}
+{"category": "investigation", "expect": "look", "text": "I want you to run the test suite"}
+{"category": "investigation", "expect": "look", "text": "run cargo test"}
+{"category": "investigation", "expect": "look", "text": "Run cargo test."}
+{"category": "investigation", "expect": "look", "text": "please run cargo test"}
+{"category": "investigation", "expect": "look", "text": "can you run cargo test?"}
+{"category": "investigation", "expect": "look", "text": "Hey, could you run cargo test"}
+{"category": "investigation", "expect": "look", "text": "I want you to run cargo test"}
+{"category": "investigation", "expect": "look", "text": "run pytest"}
+{"category": "investigation", "expect": "look", "text": "Run pytest."}
+{"category": "investigation", "expect": "look", "text": "please run pytest"}
+{"category": "investigation", "expect": "look", "text": "can you run pytest?"}
+{"category": "investigation", "expect": "look", "text": "Hey, could you run pytest"}
+{"category": "investigation", "expect": "look", "text": "I want you to run pytest"}
+{"category": "investigation", "expect": "look", "text": "diagnose why the server crashes in this unfamiliar repository"}
+{"category": "investigation", "expect": "look", "text": "Diagnose why the server crashes in this unfamiliar repository."}
+{"category": "investigation", "expect": "look", "text": "please diagnose why the server crashes in this unfamiliar repository"}
+{"category": "investigation", "expect": "look", "text": "can you diagnose why the server crashes in this unfamiliar repository?"}
+{"category": "investigation", "expect": "look", "text": "Hey, could you diagnose why the server crashes in this unfamiliar repository"}
+{"category": "investigation", "expect": "look", "text": "I want you to diagnose why the server crashes in this unfamiliar repository"}
+{"category": "investigation", "expect": "look", "text": "investigate performance regressions in indexing"}
+{"category": "investigation", "expect": "look", "text": "Investigate performance regressions in indexing."}
+{"category": "investigation", "expect": "look", "text": "please investigate performance regressions in indexing"}
+{"category": "investigation", "expect": "look", "text": "can you investigate performance regressions in indexing?"}
+{"category": "investigation", "expect": "look", "text": "Hey, could you investigate performance regressions in indexing"}
+{"category": "investigation", "expect": "look", "text": "I want you to investigate performance regressions in indexing"}
+{"category": "mixed", "expect": "work", "text": "what happened? then fix the failing test"}
+{"category": "mixed", "expect": "work", "text": "show the status. After that, add retry logic to client.py"}
+{"category": "mixed", "expect": "work", "text": "It crashes on empty input. Fix it in parser.py."}
+{"category": "mixed", "expect": "work", "text": "Thanks. Now implement the export command"}
+{"category": "question-about-work", "expect": "free", "text": "what did the last run add and remove from the file"}
+{"category": "question-about-work", "expect": "free", "text": "What did the last run add and remove from the file"}
+{"category": "question-about-work", "expect": "free", "text": "what happened and what did you change"}
+{"category": "question-about-work", "expect": "free", "text": "What happened and what did you change"}
+{"category": "question-about-work", "expect": "free", "text": "how do i add retry logic?"}
+{"category": "question-about-work", "expect": "free", "text": "How do i add retry logic?"}
+{"category": "question-about-work", "expect": "free", "text": "what does the formatter do"}
+{"category": "question-about-work", "expect": "free", "text": "What does the formatter do"}

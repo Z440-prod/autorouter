@@ -16,13 +16,15 @@ SPENDS = {ENGINEERING, INVESTIGATION}
 CHANGE = (r"fix|implement|add|create|build|write|refactor|remove|delete|rename|update|upgrade|migrate|port|optimi[sz]e|"
           r"improve|resume|continue|finish|complete|prepare|make|integrate|replace|support|harden|debug|resolve|"
           r"repair|extend|convert|document|move|split|merge|bump|wire|enable|disable|rewrite|reduce|increase|apply|"
-          r"change|modify|adjust")
+          r"change|modify|adjust|develop|format|reformat|lint")
 LOOK = (r"inspect|investigate|analy[sz]e|review|audit|explain|find|check|run|search|list|diagnose|summari[sz]e|"
-        r"identify|examine|verify|test|compare|trace|profile|measure|report|show|give|tell|describe|discover|read|look")
+        r"identify|examine|execute|verify|test|compare|trace|profile|measure|report|show|give|tell|describe|discover|read|look")
 POLITE = re.compile(r"^(?:(?:hey|hi|ok|okay|so|now|also|then|and|please|pls|kindly|just|go ahead and|"
                     r"(?:can|could|would|will) (?:you|u)|i (?:want|need|would like) you to|i'd like you to|let'?s)[ ,]+)+")
 QUESTION = re.compile(r"^(?:what|whats|why|how|hows|is|isnt|are|am|did|didnt|does|do|was|were|where|when|which|who|"
                       r"has|have|had|can|could|should|would|will|any|so what)\b")
+# Running a tool that rewrites files is a change, even though it starts with "run".
+REWRITES = re.compile(r"^(?:run|execute|apply)\b.*(?:\b(?:formatter|autoformat\w*|rustfmt|black|prettier|gofmt|codemod)\b|(?<!\S)--fix\b)")
 STATUS = re.compile(
     r"\b(?:happening|going on|status|progress|stuck|frozen|hanging|still (?:running|working|there|going)|"
     r"(?:are|is) (?:you|it|this) (?:done|finished|working|running|alive)|done yet|finished yet|how long|"
@@ -63,8 +65,14 @@ def classify(text):
         # A bare "fix it" or "continue" names no work: it needs a question back, not a task.
         if not match or not re.sub(r"\b(?:it|that|this|them|again|please|now|me|us|on|the)\b", "", match[3]).strip():
             continue
-        asks_change |= bool(match[1])
+        asks_change |= bool(match[1]) or bool(REWRITES.match(body))
         asks_look |= bool(match[2])
+    # "What happened? Fix the test." The later instruction must not be swallowed by the question before it.
+    later = [POLITE.sub("", re.sub(r"^after that,? ", "", normalize(x)))
+             for x in re.split(r"(?<=[.!?])\s+|\n+", raw)[1:]]
+    if any((m := re.match(rf"(?:then )?(?:{CHANGE})\b\s*(.*)", x)) and
+           re.sub(r"\b(?:it|that|this|them|again|please|now|me|us|on|the)\b", "", m[1]).strip() for x in later):
+        return ENGINEERING
     first = POLITE.sub("", plain)
     short = len(plain.split()) <= 25
     question = bool(QUESTION.match(first)) or (raw.endswith("?") and not (asks_change or asks_look))
