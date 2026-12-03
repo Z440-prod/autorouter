@@ -927,7 +927,8 @@ class Run:
     def workspace_view(self, bench):
         """What a new provider thread is told about the repositories."""
         view = {"workspace": bench.orientation()}
-        sources = bench.small_sources()
+        # Only where a claim can be checked: seen live, a model handed the sources reports edits it never made.
+        sources = bench.small_sources() if self.commands() or self.state.get("read_only") else None
         if sources:
             view["complete_sources"] = sources
             view["complete_sources_note"] = ("Every tracked file is included here in full; do not list or read them "
@@ -1138,7 +1139,10 @@ class Run:
         if blockers:
             implement.update(status="blocked", error="; ".join(blockers)[:1200])
             raise ProviderError("Open blockers: " + "; ".join(blockers)[:1200])
-        state["status"] = "verified" if self.commands() else "reported"
+        # Passing checks on an untouched repository verify nothing this task did.
+        state["status"] = "verified" if self.commands() and bench.changed() else "reported"
+        if not bench.changed() and self.commands():
+            implement["handoff"]["summary"] = "No files were changed. " + implement["handoff"]["summary"]
         if bench.changed() and not self.commands():
             state["unpublished"] = ("No --verify command was supplied: the candidate patch is saved, not published "
                                     f"({self.directory / 'integration.patch'})")
