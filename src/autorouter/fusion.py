@@ -1404,6 +1404,9 @@ class Run:
             for a in state["attempts"]:
                 if a["status"] in {"active", "received"}:
                     a["status"] = "lost"
+            for node in state["nodes"].values():
+                if node["status"] == "running":
+                    node["status"] = "pending"  # nothing runs once this returns; resume picks it up
             state["wall_seconds"] = round(state.get("wall_seconds", 0) + time.monotonic() - self.start, 3)
             self.save("finished", status=state["status"])
 
