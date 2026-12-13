@@ -1,13 +1,14 @@
 # AutoRouter Velocity 6.2.0-rc.4
 
-RC4 is installed on the Z440 from `34c192a`. It is **not Stable**: Fusion, the provider adapters and most administration commands are still Python. The [migration inventory](native-migration.md) lists each one.
+The version is **not Stable**: most administration commands are still Python. The [migration inventory](native-migration.md) lists each one.
 
-## Native orchestration, in the repository (not installed)
+## Installed now: `8a4e797` (2026-12-13)
 
-`status TASK` and `fusion-history` run in Rust. `AUTOROUTER_NATIVE_FUSION=1` also executes
-`single`, `parallel`, `delegated` and `consensus` tasks in Rust. Open-ended (`agentic`) runs,
-toolchains, extra repositories, memory, skills, local-first and `--split` stay in Python. A blocked
-one-shot worker that escalates continues in Python. The installed build is still `d241e0c`.
+`run` (including Claude roles), the Fusion terminal, `fusion-mcp`, `handoff`, `status TASK`,
+history, control, publication, workspace and memory watching run in Rust. Administration, updates and
+evaluation are still Python. Roll back with
+`~/.local/lib/autorouter/releases/fusion-8a4e797/rollback.sh`. Not promoted to Stable. Evidence and
+the continuation point are in the [migration inventory](native-migration.md).
 
 ## Installed build `d241e0c` (2026-12-13)
 

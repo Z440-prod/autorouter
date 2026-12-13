@@ -121,7 +121,22 @@ anything.
 
 ## Installed state and continuation point
 
-INSTALL_STATE
+`8a4e797` is installed; roll back with
+`~/.local/lib/autorouter/releases/fusion-8a4e797/rollback.sh`, which restores `115c309`. It has not
+been promoted to Stable, because administration, updates and evaluation still run in Python, and
+nothing was pushed.
+
+Checked before the switch: Python and ledger suites (260 and 16 tests, 4 skipped), Rust and TUI
+tests, workspace-wide strict Clippy, formatting, `cargo audit` on both lockfiles, the oracle on the
+native implementation, the provider, routing and job scripts, the terminal tests in a real PTY, the
+Forge consumer, and an install and rollback rehearsal in an isolated HOME. After the switch: one live
+OpenAI task (`gpt-6.2-sol`, verified, no AutoRouter Python module imported) and the memory watcher
+running from the new release. No live Anthropic request was made, and no Claude Code session has
+used the native `fusion-mcp` yet. `autorouter-velocity.service` was not restarted; it runs the same
+pinned engine binary and picks up the new launcher at its next start.
+
+Known defect in the test tooling: `scripts/test-velocity-routing.py` leaves its fixture engine
+processes and `~/.velocity-routing-*` directories behind.
 
 Next: the reading commands of `fusion_cli` (`doctor`, `providers`, `status`), then `claude`, `local`,
 `remember` and `toolchain`, then the two timers and `cli.py`.
