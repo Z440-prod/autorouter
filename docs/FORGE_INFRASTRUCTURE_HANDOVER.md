@@ -28,6 +28,50 @@ graph::refresh(root, directory, force)?; graph::status(root, directory); graph::
 mcp::Server::new(state_dir, projects, vault)?.serve()?;   // .handle(line), .knowledge(args)
 ```
 
+## Reuse now: `autorouter-providers` (`runtime/providers`)
+
+Kept separate from the core because it is the only vendor-specific crate. It depends on neither the
+core nor the runtime.
+
+```rust
+pub trait Provider {
+    fn status(&mut self, models: bool, host: &mut dyn Host) -> Result<Value, ProviderError>;
+    fn models(&mut self, host: &mut dyn Host) -> Result<Value, ProviderError>;
+    fn run(&mut self, turn: &Turn, host: &mut dyn Host) -> Result<Reply, ProviderError>;
+}
+pub trait Host {                       // implemented by the orchestrator
+    fn event(&mut self, event: Value);
+    fn usage(&mut self, usage: &Map<String, Value>);
+    fn tool(&mut self, params: &Value) -> (bool, String);
+    fn poll(&mut self) -> Result<Option<String>, Cancelled>;   // steer or stop
+}
+```
+
+A complete caller, for a loopback model:
+
+```rust
+struct Quiet;
+impl Host for Quiet {
+    fn event(&mut self, _: Value) {}
+    fn usage(&mut self, _: &Map<String, Value>) {}
+    fn tool(&mut self, _: &Value) -> (bool, String) { (false, "no tools".into()) }
+    fn poll(&mut self) -> Result<Option<String>, Cancelled> { Ok(None) }
+}
+
+let mut model = Local::new("http://127.0.0.1:11434/v1")?;
+let reply = model.run(&Turn {
+    prompt: "Reply with JSON", schema: &json!({"type": "object"}), model: "qwen3", effort: None,
+    max_output: 512, thread: None, timeout: Duration::from_secs(120),
+}, &mut Quiet)?;
+```
+
+`Anthropic::from_env()` bills an API key, so the caller must obtain the paid opt-in first.
+`OpenAi::new(binary, "app-server", timeout)` refuses any turn that could spend credits.
+
+Out of process, the same adapters speak JSON lines through `autorouter-runtime provider`: one request
+object per line; `event`, `usage` and `tool` lines come back, `steer`, `cancel` and tool answers go
+in; `ok` or `error` ends the request. `src/autorouter/providers_native.py` is a working client.
+
 ## Still inside the application
 
 | Component | Where | What would have to change to share it |
@@ -38,7 +82,7 @@ mcp::Server::new(state_dir, projects, vault)?.serve()?;   // .handle(line), .kno
 | Relay, daemon | `relay.rs`, `main.rs` | Codex protocol throughout |
 | Benchmark and fixtures | `scripts/` | arm commands and Responses events |
 
-Not available in Rust at all: multi-provider orchestration, provider-independent resource accounting,
+Not available in Rust: multi-provider orchestration, provider-independent resource accounting,
 context assembly, verification and repository indexing. See [native-migration.md](native-migration.md).
 
 The job scheduler is the next extraction, when Forge needs it: the trait should be shaped by that caller.

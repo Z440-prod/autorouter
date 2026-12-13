@@ -2,6 +2,16 @@
 
 RC4 is installed on the Z440 from `34c192a`. It is **not Stable**: Fusion, the provider adapters and most administration commands are still Python. The [migration inventory](native-migration.md) lists each one.
 
+## Installed build `d241e0c` (2026-12-13)
+
+- **Escalation** now needs a test, build or lint that keeps failing after two further rounds of file
+  changes. Reproducing a failure, one failed repair and exploration commands do not count.
+- **Sub-agents:** `autorouter delegation [off|auto|on]`. Auto, the default, passes no setting, so the
+  engine delegates only on request and your Codex configuration applies.
+- **Provider adapters are Rust** for `run`, `connect`, `status`, `doctor` and Fusion.
+  `AUTOROUTER_NATIVE_PROVIDERS=0` selects the Python ones. Orchestration is still Python.
+- Rollback to the previous build: `~/.local/lib/autorouter/releases/fusion-d241e0c/rollback.sh`.
+
 ## Changed since RC3
 
 - **Graph service works.** Graph roots come from `graphs.<name>` in `config.json`, else the root each graph already records, else (for `autorouter`) the installed sources. A missing project is skipped. Nothing depends on a directory beside the release. Existing graph data, including earlier `.corrupt-*` copies, was left in place.
