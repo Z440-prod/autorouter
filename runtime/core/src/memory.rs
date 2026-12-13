@@ -1,6 +1,6 @@
 //! Canonical Markdown with a rebuildable, credential-filtered FTS5 index.
 //! Schema, freshness stamps and filtering match `src/autorouter/memory.py`, so both can share a database.
-use crate::rpc::Result;
+use crate::Result;
 use regex::Regex;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::{Value, json};
@@ -19,8 +19,8 @@ const EXCLUDED: [&str; 4] = ["cache", "node_modules", "credentials", "secrets"];
 const BLOCKED: [&str; 3] = ["passwords", "id_rsa", "id_ed25519"];
 const MAX_NOTE: u64 = 2_000_000;
 
-pub(crate) struct Memory {
-    pub(crate) root: PathBuf,
+pub struct Memory {
+    pub root: PathBuf,
     db: Connection,
     scope: String,
     secret: Regex,
@@ -89,7 +89,7 @@ fn walk(root: &Path, directory: &Path, out: &mut Vec<PathBuf>) {
 }
 
 impl Memory {
-    pub(crate) fn open(vault: &Path, database: &Path) -> Result<Self> {
+    pub fn open(vault: &Path, database: &Path) -> Result<Self> {
         fs::create_dir_all(vault)?;
         let root = vault.canonicalize()?;
         let db = Connection::open(database)?;
@@ -122,7 +122,7 @@ impl Memory {
             .is_some())
     }
 
-    pub(crate) fn ensure_current(&mut self) -> Result<()> {
+    pub fn ensure_current(&mut self) -> Result<()> {
         let fresh =
             "SELECT 1 FROM note_snapshot WHERE id=1 AND scope=? AND updated BETWEEN ? AND ?";
         let time = now();
@@ -149,7 +149,7 @@ impl Memory {
     }
 
     /// Every directory an indexer may read.
-    pub(crate) fn directories(&self) -> Vec<PathBuf> {
+    pub fn directories(&self) -> Vec<PathBuf> {
         let mut found = vec![self.root.clone()];
         let mut index = 0;
         while index < found.len() {
@@ -166,7 +166,7 @@ impl Memory {
     }
 
     /// Tells readers that a watcher is keeping the snapshot current.
-    pub(crate) fn heartbeat(&self) -> Result<()> {
+    pub fn heartbeat(&self) -> Result<()> {
         self.db.execute(
             "INSERT OR REPLACE INTO note_watcher VALUES(?,?)",
             params![self.scope, now()],
@@ -174,7 +174,7 @@ impl Memory {
         Ok(())
     }
 
-    pub(crate) fn reindex(&mut self) -> Result<()> {
+    pub fn reindex(&mut self) -> Result<()> {
         let mut candidates = Vec::new();
         walk(&self.root, &self.root, &mut candidates);
         let tags = Regex::new(r"(?:^|[^\w])#([\w/-]+)")?;
@@ -279,7 +279,7 @@ impl Memory {
         Ok(())
     }
 
-    pub(crate) fn search(&self, query: &str, limit: usize, folder: &str) -> Result<Vec<Value>> {
+    pub fn search(&self, query: &str, limit: usize, folder: &str) -> Result<Vec<Value>> {
         let mut prefix = String::new();
         if !folder.is_empty() {
             for part in Path::new(folder).components() {
@@ -352,7 +352,7 @@ impl Memory {
         Ok(found)
     }
 
-    pub(crate) fn status(&self) -> Result<Value> {
+    pub fn status(&self) -> Result<Value> {
         let notes: i64 = self
             .db
             .query_row("SELECT count(*) FROM notes", [], |r| r.get(0))?;

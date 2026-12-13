@@ -1,7 +1,8 @@
 //! Route at App Server turn boundaries while keeping approvals and tool events on the native connection.
-use crate::registry::{Catalog, Preferences, State, identifier};
+use crate::registry::{Catalog, Preferences, identifier};
 use crate::routing::{self, Demand, Receipt};
 use crate::rpc::{RELAY_FRAME, Result, Rpc};
+use autorouter_core::State;
 use futures_util::{SinkExt, StreamExt, stream::FuturesUnordered};
 use serde_json::{Value, json};
 use std::cell::RefCell;

@@ -1,5 +1,5 @@
 //! Bounded retrieval from Graphify's local, rebuildable project indexes.
-use crate::rpc::Result;
+use crate::Result;
 use md5::Md5;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -138,7 +138,7 @@ fn entry<'a>(root: &Path, manifest: &'a Value, name: &str) -> Option<&'a Value> 
         .or_else(|| manifest.get(&prefixed))
 }
 
-pub(crate) fn query(root: &Path, directory: &Path, topic: &str) -> Value {
+pub fn query(root: &Path, directory: &Path, topic: &str) -> Value {
     let mut report = health(root, directory);
     if report["status"] != "available" {
         report["relationships"] = json!([]);
@@ -240,7 +240,7 @@ const RELEASES: &str = ".local/lib/autorouter/releases";
 /// Source roots of the graphs: configured, else what each graph already records, else the
 /// installed sources. A release directory recorded earlier is superseded by the current one,
 /// and a project whose sources are gone is left out instead of failing the refresh.
-pub(crate) fn projects(
+pub fn projects(
     state: &Path,
     config: &Value,
     release: &Path,
@@ -264,7 +264,7 @@ pub(crate) fn projects(
         .collect()
 }
 
-pub(crate) fn status(root: &Path, directory: &Path) -> Value {
+pub fn status(root: &Path, directory: &Path) -> Value {
     health(root, directory)
 }
 
@@ -347,7 +347,7 @@ fn graphify(root: &Path, output: &Path, force: bool) -> Result<()> {
     }
 }
 
-pub(crate) fn refresh(root: &Path, directory: &Path, force: bool) -> Result<()> {
+pub fn refresh(root: &Path, directory: &Path, force: bool) -> Result<()> {
     let parent = directory.parent().ok_or("Graph directory has no parent")?;
     fs::DirBuilder::new()
         .recursive(true)

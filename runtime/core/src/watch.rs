@@ -1,6 +1,6 @@
 //! Keep the Markdown index current from file events, with a periodic full reconciliation.
+use crate::Result;
 use crate::memory::Memory;
-use crate::rpc::Result;
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::fs::inotify::{self, CreateFlags, ReadFlags, Reader, WatchFlags};
 use std::mem::MaybeUninit;
@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 const RECONCILE: Duration = Duration::from_secs(300);
 
-pub(crate) fn run(mut memory: Memory) -> Result<()> {
+pub fn run(mut memory: Memory) -> Result<()> {
     let mask = WatchFlags::ATTRIB
         | WatchFlags::CLOSE_WRITE
         | WatchFlags::MOVED_FROM

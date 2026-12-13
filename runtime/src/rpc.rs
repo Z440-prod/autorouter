@@ -18,7 +18,7 @@ pub(crate) const FRAME: usize = 2 * 1024 * 1024;
 pub(crate) const RELAY_FRAME: usize = 64 * 1024 * 1024;
 const DEADLINE: Duration = Duration::from_secs(12);
 
-pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+pub use autorouter_core::Result;
 
 pub struct Rpc {
     transport: Transport,

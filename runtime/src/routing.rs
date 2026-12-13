@@ -1,5 +1,6 @@
-use crate::registry::{Catalog, Model, Preferences, State};
+use crate::registry::{Catalog, Model, Preferences};
 use crate::rpc::Result;
+use autorouter_core::State;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

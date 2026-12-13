@@ -1,7 +1,7 @@
 //! Read-only MCP server over the shared memory store, newline-delimited JSON-RPC on stdio.
+use crate::Result;
 use crate::graph;
 use crate::memory::Memory;
-use crate::rpc::Result;
 use serde_json::{Value, json};
 use std::io::{BufRead, Read, Write};
 use std::os::unix::fs::MetadataExt;
@@ -39,13 +39,13 @@ fn tools() -> Value {
     tools
 }
 
-pub(crate) struct Server {
+pub struct Server {
     memory: Memory,
     projects: Vec<(&'static str, PathBuf, PathBuf)>,
 }
 
 impl Server {
-    pub(crate) fn new(
+    pub fn new(
         state: PathBuf,
         projects: Vec<(&'static str, PathBuf, PathBuf)>,
         vault: &Path,
@@ -90,7 +90,7 @@ impl Server {
         }
     }
 
-    pub(crate) fn knowledge(&mut self, args: &Value) -> Result<Value> {
+    pub fn knowledge(&mut self, args: &Value) -> Result<Value> {
         let query = args["query"]
             .as_str()
             .filter(|q| (1..=240).contains(&q.trim().chars().count()))
@@ -123,7 +123,7 @@ impl Server {
     }
 
     /// Returns the reply, or None for a notification.
-    pub(crate) fn handle(&mut self, line: &str) -> Option<Value> {
+    pub fn handle(&mut self, line: &str) -> Option<Value> {
         let fail = |id: Value, message: String| json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32602, "message": message}});
         let message: Value = match serde_json::from_str(line) {
             Ok(message) => message,
@@ -156,7 +156,7 @@ impl Server {
         })
     }
 
-    pub(crate) fn serve(mut self) -> Result<()> {
+    pub fn serve(mut self) -> Result<()> {
         let mut input = std::io::stdin().lock();
         let mut output = std::io::stdout().lock();
         let mut line = String::new();

@@ -1,14 +1,11 @@
-mod graph;
 mod jobs;
-mod mcp;
-mod memory;
 mod registry;
 mod relay;
 mod routing;
 mod rpc;
-mod watch;
 
-use registry::{Catalog, Preferences, State, included_only, usage_view};
+use autorouter_core::{State, graph, mcp, memory, watch};
+use registry::{Catalog, Preferences, included_only, usage_view};
 use rpc::{Result, Rpc};
 use serde_json::{Value, json};
 use std::env;
@@ -644,7 +641,10 @@ fn auth(action: &str, args: &[String]) -> Result<()> {
         return Err(format!("Codex {action} exited with {status}").into());
     }
     if args.is_empty() {
-        state()?.clear_catalog()?;
+        match std::fs::remove_file(state()?.path().join(CATALOG)) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
+            _ => (),
+        }
     }
     Ok(())
 }

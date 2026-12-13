@@ -1,6 +1,7 @@
 //! Durable, explicitly authorized background jobs. A systemd timer runs one worker pass at a time.
-use crate::registry::{self, State};
+use crate::registry;
 use crate::rpc::Result;
+use autorouter_core::State;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::fs::{self, File};

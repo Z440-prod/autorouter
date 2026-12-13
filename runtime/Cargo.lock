@@ -12,10 +12,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "autorouter-runtime"
+name = "autorouter-core"
 version = "6.2.0-rc.4"
 dependencies = [
- "futures-util",
  "md-5",
  "regex",
  "rusqlite",
@@ -23,6 +22,18 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "tempfile",
+]
+
+[[package]]
+name = "autorouter-runtime"
+version = "6.2.0-rc.4"
+dependencies = [
+ "autorouter-core",
+ "futures-util",
+ "rustix",
+ "serde",
+ "serde_json",
  "tempfile",
  "tokio",
  "tokio-tungstenite",
