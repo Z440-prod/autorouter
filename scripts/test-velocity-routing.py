@@ -294,9 +294,9 @@ def live(engine, runtime):
         (root / "engine" / "codex-code-mode-host").symlink_to(engine.with_name("codex-code-mode-host"))
         prompts = [
             "Reply with the single word ready. Run no commands.",
-            "In one program run these shell commands as separate calls: python3 -m unittest "
-            "absent, then make absent, then sleep 2. Do not fix anything. Afterwards run "
-            "true in a second program and reply with the exit codes.",
+            "Run `python3 -m unittest absent`. Then add a file note1.txt and run that command "
+            "again, then add note2.txt and run it again. Do not fix anything else. Reply with "
+            "the exit codes.",
         ]
         env = dict(os.environ, AUTOROUTER_VELOCITY_CODEX=str(root / "engine" / "codex"),
                    FIXTURE_ENGINE=str(engine), FIXTURE_LIVE="1",
@@ -394,6 +394,18 @@ def main():
             return ([(r["model"], r["reasoning"]["effort"]) for r in provider.requests],
                     json.loads((root / "events").read_text()))
 
+        def repair(number):
+            """A code-mode program that changes a file and runs a check that still fails."""
+            patch = f"*** Begin Patch\n*** Add File: attempt{number}.txt\n+{number}\n*** End Patch"
+            source = (f"await tools.apply_patch({json.dumps(patch)});\n"
+                      'text(JSON.stringify(await tools.exec_command({cmd: "python3 -m unittest absent"})));\n'
+                      "// " + "x" * number)
+            return [base.out_item({"type": "custom_tool_call", "name": "exec",
+                                   "call_id": f"repair{number}", "input": source})]
+
+        def stuck():
+            return [shell("python3 -m unittest absent"), repair(1), repair(2)]
+
         def shell(*commands):
             source = "".join(f"text(JSON.stringify(await tools.exec_command({{cmd: {json.dumps(c)}}})));\n"
                              for c in commands)
@@ -423,6 +435,17 @@ def main():
         assert (shown["mode"], shown["model"]) == ("AUTO", "auto"), shown
         report["auto_default"] = "pass"
 
+        def offered():
+            session(["List the files here"], [done])
+            return "spawn_agent" in json.dumps(provider.requests[0]["input"])
+
+        assert offered()
+        assert json.loads(run("delegation", "off").stdout)["delegation"] == "off"
+        assert not offered(), "sub-agent tools offered although the policy is off"
+        assert json.loads(run("delegation", "auto").stdout)["delegation"] == "auto"
+        assert offered()
+        report["sub_agent_policy"] = "pass"
+
 
         used, _ = session(["List the files here"], [done])
         assert used == [("gpt-6-luna", "low")], used
@@ -441,10 +464,9 @@ def main():
         report["routing_state_notice"] = states[0]
 
         task = "Add a flag to the parser and keep the public API unchanged"
-        used, events = session([task], [shell("python3 -m unittest absent", "make absent", "sleep 1"),
-                                        shell("true"), done])
-        assert used[0][0] == "gpt-6.2-sol", used
-        assert [m for m, _ in used[1:]] == ["gpt-6.3-astra", "gpt-6.3-astra"], used
+        used, events = session([task], [*stuck(), shell("true"), done])
+        assert [m for m, _ in used[:3]] == ["gpt-6.2-sol"] * 3, used
+        assert [m for m, _ in used[3:]] == ["gpt-6.3-astra"] * 2, used
         carried = json.dumps(provider.requests[-1]["input"])
         assert task in carried and "exit_code" in carried, "context lost across the switch"
         notices = [e["params"]["message"] for e in events if e.get("method") == "warning"
@@ -455,17 +477,19 @@ def main():
         report["prefix_stable_chars_added_by_switch"] = stable_prefix()
         report["switch_notice"] = notices[0]
 
-        used, events = session(["Add a flag to the parser"],
-                               [shell("grep -q absent sample.txt", "rg absent sample.txt", "git log -1",
-                                     "for f in AGENTS.md; do test -f $f; done", "sleep 1"),
-                                done])
+        # Reproducing a failure, one failed repair and every kind of probe must not escalate.
+        used, events = session([task], [
+            shell("python3 -m unittest absent", "make absent"),
+            shell("grep -q absent sample.txt", "rg absent sample.txt", "git log -1",
+                  "for f in AGENTS.md; do test -f $f; done", "cat no-such-file"),
+            repair(3), done])
         assert len({m for m, _ in used}) == 1, used
-        report["searches_are_not_failures"] = used
+        report["ordinary_iteration_does_not_escalate"] = used
 
         # No pause after the failures: the update races the engine's next sampling step.
         immediate = []
         for _ in range(5):
-            used, _ = session([task], [shell("python3 -m unittest absent", "make absent"), shell("true"), done])
+            used, _ = session([task], [*stuck(), shell("true"), done])
             immediate.append([m for m, _ in used].index("gpt-6.3-astra")
                              if any(m == "gpt-6.3-astra" for m, _ in used) else None)
         report["first_astra_request_without_pause"] = immediate

@@ -100,6 +100,8 @@ pub struct Preferences {
     pub speed: Option<String>,
     pub code: Option<bool>,
     pub reserve: Option<u8>,
+    /// Sub-agents: `on`, `off`, or absent for the engine's and the user's own settings.
+    pub agents: Option<String>,
 }
 
 pub struct Selection<'a> {

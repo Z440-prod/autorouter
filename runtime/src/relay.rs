@@ -36,15 +36,16 @@ struct Pending {
     started: Instant,
     objective: String,
     /// Failure counts by command. A later success of the same command clears it.
-    failing: HashMap<String, u8>,
+    progress: Progress,
     switch: Option<(String, Receipt)>,
 }
 
 impl Pending {
     fn failures(&self) -> u8 {
-        self.failing
+        self.progress
+            .failing
             .values()
-            .fold(0, |sum, n| sum.saturating_add(*n))
+            .fold(0, |sum, check| sum.saturating_add(check.1))
     }
 }
 
@@ -364,7 +365,7 @@ fn route_turn(
         receipt,
         started: Instant::now(),
         objective,
-        failing: HashMap::new(),
+        progress: Progress::default(),
         switch: None,
     });
     Ok(notice)
@@ -436,7 +437,7 @@ fn observe(
     match message["method"].as_str() {
         Some("turn/started") => pending.turn_id = params["turn"]["id"].as_str().map(str::to_owned),
         Some("item/completed") if current_turn => {
-            if !note_command(&params["item"], &mut pending.failing)
+            if !pending.progress.note(&params["item"])
                 || pending.failures() < 2
                 || pending.switch.is_some()
                 || thread.manual
@@ -480,7 +481,7 @@ fn observe(
                 _ => thread.failures,
             };
             receipt.completed = match status.as_str() {
-                Some("completed") => Some(failures == 0),
+                Some("completed") => Some(pending.progress.failing.is_empty()),
                 Some("failed") => Some(false),
                 _ => None,
             };
@@ -543,30 +544,53 @@ fn verifies(command: &str) -> bool {
     })
 }
 
-/// Returns true when a check newly failed.
-fn note_command(item: &Value, failing: &mut HashMap<String, u8>) -> bool {
-    let (Some(command), Some(code)) = (item["command"].as_str(), item["exitCode"].as_i64()) else {
-        return false;
-    };
-    if code == 0 {
-        failing.remove(command);
-        return false;
+/// What a turn has tried. A failing test is ordinary development; a check that still fails after
+/// the files were changed again is a repair that did not work.
+#[derive(Default)]
+struct Progress {
+    edits: u32,
+    /// Per failing check: the edit count when it last failed, and its unsuccessful repairs.
+    failing: HashMap<String, (u32, u8)>,
+}
+
+impl Progress {
+    /// Returns true when this item shows another repair that did not work.
+    fn note(&mut self, item: &Value) -> bool {
+        if item["type"] == "fileChange" {
+            self.edits += u32::from(item["status"] == "completed");
+            return false;
+        }
+        let (Some(command), Some(code)) = (item["command"].as_str(), item["exitCode"].as_i64())
+        else {
+            return false;
+        };
+        if code == 0 {
+            self.failing.remove(command);
+            return false;
+        }
+        let inspection = item["commandActions"].as_array().is_some_and(|actions| {
+            !actions.is_empty()
+                && actions.iter().all(|action| {
+                    matches!(
+                        action["type"].as_str(),
+                        Some("read" | "listFiles" | "search")
+                    )
+                })
+        });
+        if inspection
+            || !verifies(command)
+            || (self.failing.len() >= 64 && !self.failing.contains_key(command))
+        {
+            return false;
+        }
+        let edits = self.edits;
+        let check = self.failing.entry(command.to_owned()).or_insert((edits, 0));
+        if check.0 == edits {
+            return false;
+        }
+        *check = (edits, check.1.saturating_add(1));
+        true
     }
-    let inspection = item["commandActions"].as_array().is_some_and(|actions| {
-        !actions.is_empty()
-            && actions.iter().all(|action| {
-                matches!(
-                    action["type"].as_str(),
-                    Some("read" | "listFiles" | "search")
-                )
-            })
-    });
-    if inspection || !verifies(command) || (failing.len() >= 64 && !failing.contains_key(command)) {
-        return false;
-    }
-    let count = failing.entry(command.to_owned()).or_default();
-    *count = count.saturating_add(1);
-    true
 }
 
 #[cfg(test)]
@@ -607,7 +631,7 @@ mod tests {
     }
 
     #[test]
-    fn repeated_failures_switch_within_the_turn_and_only_once_applied() {
+    fn repairs_that_fail_switch_within_the_turn_and_only_once_applied() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
         let state = State::open(dir.path().into()).unwrap();
@@ -633,7 +657,19 @@ mod tests {
             &mut threads,
             &mut routes,
         );
-        for quiet in [command(1, "search"), command(1, "unknown")] {
+        let patch = || {
+            json!({"method": "item/completed", "params": {"threadId": "t", "turnId": "u",
+                "item": {"type": "fileChange", "status": "completed"}}})
+        };
+        // Reproducing, re-running and one failed repair are ordinary development.
+        for quiet in [
+            command(1, "search"),
+            command(1, "unknown"),
+            command(1, "unknown"),
+            patch(),
+            command(1, "unknown"),
+            patch(),
+        ] {
             assert!(see(quiet, &mut threads, &mut routes).server.is_none());
         }
         let other = observe(&command(1, "unknown"), &mut threads, &mut routes, 2).unwrap();

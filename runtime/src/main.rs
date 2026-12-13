@@ -32,6 +32,7 @@ AutoRouter Velocity
   autorouter usage                      Read ChatGPT rate-limit windows
   autorouter login [status]|logout      Manage native ChatGPT authentication
   autorouter code [on|off|inspect ID]   Manage native Code Mode
+  autorouter delegation [off|auto|on]   Choose whether tasks may use sub-agents
   autorouter persist [on|off]           Manage the private local App Server
   autorouter daemon [enable|disable]    Configure service startup
   autorouter jobs                       List sessions loaded in the local App Server
@@ -141,6 +142,15 @@ fn controlled_config(command: &mut Command, prefs: &Preferences, code_host: bool
         json!(command.get_program().to_string_lossy())
     );
     command.args(["-c", &profile]);
+    // Auto passes nothing: the engine delegates only on request, and the user's config applies.
+    let agents: &[&str] = match prefs.agents.as_deref() {
+        Some("off") => &["agents.enabled=false"],
+        Some("on") => &["agents.enabled=true", "agents.max_depth=1"],
+        _ => &[],
+    };
+    for setting in agents {
+        command.args(["-c", setting]);
+    }
     let code = if code_host && prefs.code != Some(false) {
         "--enable"
     } else {
@@ -797,6 +807,29 @@ async fn pause_or_stop(action: &str, args: &[String]) -> Result<()> {
     )
 }
 
+fn delegation(args: &[String], state: &State) -> Result<()> {
+    let mut prefs: Preferences = state.load(PREFS)?.unwrap_or_default();
+    match args {
+        [] => (),
+        [mode] if matches!(mode.as_str(), "off" | "auto" | "on") => {
+            if socket().is_some_and(|path| path.exists()) {
+                return Err(
+                    "Stop the local App Server before changing the sub-agent policy".into(),
+                );
+            }
+            let _lock = state.lock_preferences()?;
+            prefs = state.load(PREFS)?.unwrap_or_default();
+            prefs.agents = (mode != "auto").then(|| mode.clone());
+            state.save(PREFS, &prefs)?;
+        }
+        _ => return Err("Usage: autorouter delegation [off|auto|on]".into()),
+    }
+    print_json(
+        &json!({"delegation": prefs.agents.as_deref().unwrap_or("auto"),
+        "maxDepth": "engine default; 1 when on"}),
+    )
+}
+
 async fn code(args: &[String], state: &State) -> Result<()> {
     let mut prefs: Preferences = state.load(PREFS)?.unwrap_or_default();
     match args {
@@ -1023,6 +1056,7 @@ async fn run() -> Result<()> {
             preferences(action, tail, &state()?).await?
         }
         "code" => code(tail, &state()?).await?,
+        "delegation" => delegation(tail, &state()?)?,
         "auto" if tail.is_empty() => preferences("model", &["auto".into()], &state()?).await?,
         "route" => route_command(tail, &state()?).await?,
         "usage" if tail.is_empty() => {
