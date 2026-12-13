@@ -155,7 +155,7 @@ def run_arm(arm, task, runtime, engine, work):
         result["failed_commands"] = sum(
             bool(e["item"].get("exit_code")) for e in events
             if e.get("type") == "item.completed" and e["item"]["type"] == "command_execution")
-    result.update(rollout(thread), switches=len(switches))
+    result.update(rollout(thread), switches=len(switches), thread=thread)
     check = root / "verify.py"
     check.write_text(f"import sys\nsys.path.insert(0, {str(repo)!r})\n{verifier}")
     verified = subprocess.run([sys.executable, "-B", str(check)], cwd=root, capture_output=True,
@@ -177,6 +177,18 @@ def self_check():
     print("verifiers reject every unsolved task")
 
 
+def accept_references(references):
+    """A verifier that no repair can pass would make every arm look equally bad."""
+    for name, (_, files, verifier) in TASKS.items():
+        with tempfile.TemporaryDirectory() as work:
+            for path, text in {**files, **references[name], "_verify.py": verifier}.items():
+                Path(work, path).write_text(text)
+            done = subprocess.run([sys.executable, "-B", "_verify.py"], cwd=work, capture_output=True,
+                                  text=True, timeout=60)
+            assert done.returncode == 0, (name, done.stderr[-600:])
+    print("verifiers accept every reference repair")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -186,10 +198,18 @@ def main():
     parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--stop-at", type=float, default=60,
                         help="stop once the 5-hour window reaches this used percentage")
+    parser.add_argument("--suite", choices=("pilot", "hard"), default="pilot")
     parser.add_argument("--arms", nargs="+", choices=ARMS, default=list(ARMS))
     parser.add_argument("--self-check", action="store_true")
     options = parser.parse_args()
+    if options.suite == "hard":
+        import benchmark_tasks_hard
+        references = benchmark_tasks_hard.REFERENCE
+        TASKS.clear()
+        TASKS.update(benchmark_tasks_hard.TASKS)
     if options.self_check:
+        if options.suite == "hard":
+            accept_references(references)
         return self_check()
     engine, runtime = options.codex.resolve(), options.runtime.resolve()
     rows = []

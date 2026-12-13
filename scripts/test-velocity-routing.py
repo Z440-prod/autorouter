@@ -192,7 +192,7 @@ def engine_role(args):
         os.execv(os.environ["FIXTURE_ENGINE"], rewrite(args))
     elif "--remote" in args:
         socket = args[args.index("--remote") + 1].removeprefix("unix://")
-        limit = 300 if os.environ.get("FIXTURE_LIVE") else 60
+        limit = 560 if os.environ.get("FIXTURE_LIVE") else 60
         asyncio.run(asyncio.wait_for(terminal(socket, json.loads(os.environ["FIXTURE_PROMPTS"])), limit))
     elif "--listen" in args:
         asyncio.run(listen(args))
