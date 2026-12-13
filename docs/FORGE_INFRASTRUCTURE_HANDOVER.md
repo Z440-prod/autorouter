@@ -93,14 +93,32 @@ The execution loop (`runtime/src/fusion/`) is not yet a library: it routes throu
 
 | Component | Where | What would have to change to share it |
 | --- | --- | --- |
+| Mediated tool workbench | `fusion/workbench.rs`, `fusion/toolchain.rs` | depends on `fusion/git.rs` and the secret patterns in `fusion/protocol.rs`; move those three together |
+| Sandbox, staging, publication | `fusion/git.rs` | returns the application's `Fail`; give it its own error |
 | Job scheduler | `jobs.rs` | takes two injected functions: "is allowance available" and "run this task" |
 | Demand assessment, receipts | `routing.rs` | move `Demand` and `Receipt`; `select` reads OpenAI ID suffixes |
 | IPC client | `rpc.rs` | `initialize` payload and messages are Codex's |
 | Relay, daemon | `relay.rs`, `main.rs` | Codex protocol throughout |
 | Benchmark and fixtures | `scripts/` | arm commands and Responses events |
 
-Not available in Rust: multi-provider orchestration, provider-independent resource accounting,
-context assembly, verification and repository indexing. See [native-migration.md](native-migration.md).
+Orchestration, accounting, verification and agentic execution now run in Rust inside the application.
+Admission, context assembly and the persistent repository index do not; see
+[native-migration.md](native-migration.md).
+
+### The workbench interface
+
+```rust
+let mut bench = Workbench::new(vec![("main".into(), Project::new(&root, &base)?)],
+    &task_directory, &state_root, Options { writable, rules, toolchains, origins, persist: true })?;
+let catalogue = workbench::specs();                     // give to the provider's `tools`
+let (ok, text) = bench.call(name, &args, exhausted, pressure)?;  // errors are model-visible text
+let ran = bench.run(&argv, seconds, &log, "main", true)?;        // sandboxed check, receipt + output
+```
+
+One thread owns the workbench. Providers run elsewhere and send `Message::Tool(params, reply)` to
+it (`fusion/provider.rs`), so budget checks and overlay persistence need no locks. The overlay is on
+disk before the model hears that an edit happened. `autorouter-runtime fusion-tools` drives the
+workbench from a JSON request and is what the contract tests use.
 
 The job scheduler is the next extraction, when Forge needs it: the trait should be shaped by that caller.
 

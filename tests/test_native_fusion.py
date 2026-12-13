@@ -123,6 +123,11 @@ class NativeFusion(unittest.TestCase):
                 output = done.stdout
             steps.append({"exit": done.returncode, "output": output,
                           "error": done.stderr[-400:] if done.returncode == 1 else ""})
+        log = codex_home / "log.jsonl"
+        official = [json.loads(line) for line in log.read_text().splitlines()] if log.is_file() else []
+        # What the official client was told: thread settings (with the tools), prompts and tool answers.
+        rpc = [{k: v for k, v in entry.items() if k in ("method", "params", "answer")} for entry in official
+               if entry.get("method") in ("thread/start", "thread/resume", "turn/start") or "answer" in entry]
         databases = list((base / "state").glob("workspaces/*/fusion/tasks.sqlite"))
         journal, states = [], []
         if databases:
@@ -142,7 +147,7 @@ class NativeFusion(unittest.TestCase):
                 published[f"{where.name}{number}"] = subprocess.run(
                     ["git", "diff", "HEAD", ref], cwd=where, env=git, capture_output=True, text=True).stdout
         return self.normalize({"steps": steps, "sent": sent, "published": published,
-                               "journal": journal, "state": states, "tools": logs}, base, server.server_address[1])
+                               "journal": journal, "state": states, "tools": logs, "rpc": rpc}, base, server.server_address[1])
 
     @staticmethod
     def state(state):
@@ -170,6 +175,7 @@ class NativeFusion(unittest.TestCase):
             value = re.sub(r"\b[0-9a-f]{64}\b", lambda m: "<sha256>", value)
             value = re.sub(r"\b[0-9a-f]{40}\b", lambda m: number(m[0], "commit"), value)
             value = re.sub(r"\b[0-9a-f]{24}\b", lambda m: number(m[0], "task"), value)
+            value = re.sub(r"\bin \d+\.\d+s\b", "in <time>", value)  # command and test durations
             return re.sub(r"until \d{4}-\d\d-\d\d \d\d:\d\d:\d\d \S+", "until <time>", value)
 
         def walk(value):
@@ -182,7 +188,7 @@ class NativeFusion(unittest.TestCase):
 
         return walk(record)
 
-    def both(self, commands, local=None, codex=None, files=None, concurrent=False, mock=None):
+    def both(self, commands, local=None, codex=None, files=None, concurrent=False, mock=None, aborted=False):
         records = [self.run_one(native, local or {}, codex or {}, commands, files or {}, mock)
                    for native in (False, True)]
         python, native = records
@@ -191,6 +197,9 @@ class NativeFusion(unittest.TestCase):
         self.assertIn("admitted", native["journal"], native["steps"])
         journal = [kind for kind in native["journal"] if kind != "admitted"]
         native["journal"] = journal
+        if aborted:
+            # Intentional: a signal kills the running command at once. Python waits for it to end and then logs it.
+            python["tools"] = [[e for e in log if e["tool"] != "run_command"] for log in python["tools"]]
         if concurrent:
             # Two providers finish in either order; what was journalled and sent must still agree.
             for record in (python, native):
@@ -451,7 +460,8 @@ assert [name for _, name in socket.if_nameindex()] == ["lo"], socket.if_nameinde
         stuck = turn([WRITE_A, WRITE_B], {**REPORT, "blockers": ["Need the schema"]})
         # Without a check nothing is published, so the saved candidate is all a resume starts from.
         record = self.agentic({"investigate": turn([], PLAN), "implement": stuck}, check=None,
-                              then=[["run", "--resume", "{task}", "--retry-incomplete", "--quiet",
+                              # commits carry whole seconds: keep the resumed one distinct in both runs
+                              then=[lambda *_: time.sleep(1.1), ["run", "--resume", "{task}", "--retry-incomplete", "--quiet",
                                      "--mock", "{base}/mock.json"]])
         self.assertIn("recovery-started", record["journal"])
         self.assertEqual(2, record["journal"].count("finished"), record["steps"][1])
@@ -487,6 +497,58 @@ assert [name for _, name in socket.if_nameindex()] == ["lo"], socket.if_nameinde
         # A repeated identical call is interrupted by the loop detector.
         record = self.agentic({"investigate": turn([("list_files", {})] * 12, PLAN), "implement": mock["implement"]})
         self.assertFalse(record["tools"][0][9]["ok"])
+
+    def test_agentic_interrupted_during_a_tool_resumes_from_the_saved_candidate(self):
+        """A signal lands while a sandboxed command is running; the edits already made must survive."""
+        sleeping = [WRITE_A, WRITE_B, ("run_command", {"argv": ["sleep", "4"]})]
+
+        def stop(how):
+            def step(command, repo, env, task):
+                fixture = repo.parent / "mock.json"
+                fixture.write_text(json.dumps({"investigate": turn([], PLAN), "implement": turn(sleeping, REPORT)}))
+                args = [str(BINARY), "run", "--provider", "mock", "--mock", str(fixture), "--quiet", "--agent", "on",
+                        "--verify", CHECK, "Set the new values"]
+                process = subprocess.Popen(args, cwd=repo, env=env, stdout=subprocess.DEVNULL,
+                                           stderr=subprocess.DEVNULL, start_new_session=True)
+                deadline = time.monotonic() + 30
+                overlays = lambda: list(Path(env["AUTOROUTER_HOME"]).glob("workspaces/*/fusion/*/agent-overlay.json"))
+                while time.monotonic() < deadline and not (overlays() and "b.py" in overlays()[0].read_text()):
+                    time.sleep(0.05)
+                found = overlays()[0].parent.name
+                time.sleep(0.5)
+                os.killpg(process.pid, how)
+                process.wait(timeout=60)
+                status = json.loads(command(["status", "--task", found]).stdout)["status"]
+                fixture.write_text(json.dumps({"investigate": turn([], PLAN), "implement": turn([], REPORT)}))
+                done = command(["run", "--resume", found, "--retry-incomplete", "--mock", str(fixture), "--quiet"])
+                output = json.loads(done.stdout)
+                return {"before": status, "exit": done.returncode, "status": output["status"],
+                        "error": output.get("error"), "attempts": [a["status"] for a in output["attempts"]]}
+            return step
+
+        for how, before in ((signal.SIGKILL, "running"), (signal.SIGINT, "paused")):
+            with self.subTest(how.name):
+                record = self.both([stop(how)], aborted=how == signal.SIGINT)
+                self.assertEqual((before, "verified"), (record["steps"][0]["before"], record["steps"][0]["status"]),
+                                 record["steps"])
+                self.assertIn("+VALUE = 20", record["published"]["repo0"])
+
+    def test_agentic_tools_through_the_official_client(self):
+        """The production path: dynamic tools declared to the App Server and answered over its protocol."""
+        calls = [("search", {"query": "VALUE"}), ("read_file", {"path": "a.py"}), WRITE_A, WRITE_B, RUN,
+                 ("write_file", {"path": "test_values.py", "content": "pass\n"})]
+        investigate = turn([("list_files", {})], PLAN)
+        implement = turn(calls, REPORT)
+        implement["calls"] += [{"tool": "list_files", "args": {}, "thread": "another"},
+                               {"tool": "list_files", "args": {}, "namespace": "other"}]
+        args = ["run", "--provider", "openai", "--quiet", "--agent", "on", "--verify", CHECK, "Set the new values"]
+        record = self.both([args], codex={"investigate": investigate, "implement": implement})
+        self.assertEqual("verified", self.final(record)["status"], record["steps"])
+        answers = [e["answer"]["result"]["success"] for e in record["rpc"] if "answer" in e]
+        self.assertEqual([True, True, True, True, True, True, False, False, False], answers)
+        start = next(e["params"] for e in record["rpc"] if e.get("method") == "thread/start")
+        self.assertEqual(10, len(start["dynamicTools"]))
+        self.assertEqual([], start["environments"])
 
     def test_agentic_task_spanning_two_repositories(self):
         lib = ("write_file", {"repo": "lib", "path": "value.py", "content": "LIB = 2\n"})

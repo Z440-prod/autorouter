@@ -72,8 +72,16 @@ def main():
         send({"id": ident, "result": result})
         if method == "turn/start" and "answers" in SCRIPT:
             task = json.loads(params["input"][0]["text"])["task"]
-            note("item/completed", turnId="turn-1",
-                 item={"type": "agentMessage", "text": json.dumps(SCRIPT["answers"][task])})
+            answer = SCRIPT["answers"][task]
+            if "reply" in answer:  # an agentic turn: use the offered tools first
+                for number, call in enumerate(answer["calls"]):
+                    send({"id": f"tool-{number}", "method": "item/tool/call",
+                          "params": {"threadId": call.get("thread", "thread-1"), "turnId": "turn-1",
+                                     "namespace": call.get("namespace"), "tool": call["tool"],
+                                     "arguments": call["args"]}})
+                    log({"answer": json.loads(sys.stdin.readline())})
+                answer = answer["reply"]
+            note("item/completed", turnId="turn-1", item={"type": "agentMessage", "text": json.dumps(answer)})
             note("turn/completed", turn={"id": "turn-1", "status": "completed"})
         elif method == "turn/start":
             turn_events(SCRIPT.get("turn", []))

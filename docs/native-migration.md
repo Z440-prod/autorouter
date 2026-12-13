@@ -68,19 +68,31 @@ No provider blocks this work. The rest is unported.
    plans, calls providers, stages, verifies, publishes, reviews and summarizes.
    `tests/test_native_fusion.py` runs both loops from identical repositories and compares reports,
    provider request bodies, the event journal and published diffs.
-4. **Next: the `agentic` strategy.** It is what an open-ended `run` uses, so the native loop cannot
-   become the default without it. In order:
-   a. `Workbench` mediated tools (`fusion_agent.py`): overlay, path and secret rules, redaction,
-      `run_command` through `git::verify`, plugged into `Host::tool` in `fusion/provider.rs`.
-   b. Toolchain mounts (`fusion_toolchain.py`) in `git::verification_argv`.
-   c. Dependency preflight and `diagnostic` (`fusion_preflight.py`).
-   d. `agentic`, `agent_integrate` and multi-repository publication (`fusion_workspace.publish`),
-      then replace the `escalated` handback with an in-process call.
-   Add each tool to `tests/test_native_fusion.py` before porting it.
-5. Admission: argument parsing, intent, classification, strategy selection, repository index and
-   memory retrieval (`fusion_cli`, `fusion_intent`, `fusion_policy`, `repo_index`, `fusion_memory`).
-   Make native the default only when 4 is done, and drop Python from the process tree only after 5.
-6. `fusion-mcp`, the TUI backend and the administrative commands.
+4. ~~The `agentic` strategy~~: done behind `AUTOROUTER_NATIVE_FUSION=1`. Mediated tools
+   (`fusion/workbench.rs`), toolchain mounts, dependency preflight, investigate/implement/repair,
+   multi-repository verification and publication (`fusion/run/agentic.rs`). Escalation from a blocked
+   one-shot worker happens in process. Evidence: `tests/test_native_workbench.py` (identical call
+   sequences on both workbenches), agentic scenarios in `tests/test_native_fusion.py` through the real
+   entry point, including the official-client tool protocol, SIGKILL and SIGINT during a command, and
+   one live `gpt-6-luna` task (verified and published, 25k tokens).
+5. **Next: admission.** Argument parsing, intent, classification, strategy selection, repository index
+   and memory retrieval, initial state (`fusion_cli`, `fusion.new_state`, `fusion_intent`,
+   `fusion_policy`, `fusion_plan`, `universal.source_context`, `fusion_memory`). `autorouter run` still
+   starts as `python3 -m autorouter.native run`, which starts `autorouter-runtime fusion-execute`.
+   Make native the default, and drop Python from the process tree, only when this is done.
+6. Still executed by Python and listed in `fusion_native.unsupported`: read-only `diagnostic`, Claude
+   roles (they need the assignment store in `fusion_mcp`), local-first, memory and skills in one-shot
+   workers, the split-screen console.
+7. `fusion-mcp`, the TUI backend and the administrative commands.
+
+Intentional differences from Python in the native loop:
+
+- A tool argument of the wrong type is refused. Python iterates a string `argv` character by character.
+- A signal kills a running tool command at once. Python waits for it to finish and logs its receipt.
+- `find_symbol` indexes in memory and does not write the per-commit index cache.
+
+Found while porting, present in both and not yet fixed: a task that publishes a branch and then pauses
+on open blockers cannot be resumed, because the resumed commit differs from the branch already there.
 
 Cross-provider phase changes must keep explicit provider authorization and never enable API billing.
 
@@ -93,6 +105,6 @@ and the working tree in `tests/oracle/fusion.json`. A candidate passes with
 catches an always-passing verifier and miscounted usage.
 
 It normalizes identifiers, object names and timing fields. It does **not** yet cover: the OpenAI,
-Anthropic or local adapters; `fusion-mcp` and the TUI backend; agentic (`investigate`) fixtures;
-multi-repository workspaces; cancellation and crash recovery; publication journals. Add a scenario for
-each before porting it.
+Anthropic or local adapters; `fusion-mcp` and the TUI backend. Agentic turns, two repositories,
+cancellation and crash recovery are covered by `tests/test_native_fusion.py` instead. Add a scenario
+before porting anything that neither covers.
