@@ -11,7 +11,7 @@ futures-util = { version = "0.3", default-features = false, features = ["sink", 
 md-5 = "0.10"
 regex = "1.13.2"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
-rustix = { version = "1", features = ["process"] }
+rustix = { version = "1", features = ["event", "fs", "process"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"

@@ -1,12 +1,15 @@
 //! Bounded retrieval from Graphify's local, rebuildable project indexes.
+use crate::rpc::Result;
 use md5::Md5;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeSet, HashMap};
 use std::fs::{self, File};
 use std::io::Read;
-use std::os::unix::fs::MetadataExt;
-use std::path::{Component, Path};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+use std::path::{Component, Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const GRAPH_LIMIT: u64 = 128 * 1024 * 1024;
 const MANIFEST_LIMIT: u64 = 4 * 1024 * 1024;
@@ -230,4 +233,123 @@ fn lookup(root: &Path, directory: &Path, topic: &str, mut report: Value) -> Opti
     });
     report["relationships"] = json!(found.into_iter().take(8).map(|f| f.1).collect::<Vec<_>>());
     Some(report)
+}
+
+const RELEASES: &str = ".local/lib/autorouter/releases";
+
+/// Source roots of the graphs: configured, else what each graph already records, else the
+/// installed sources. A release directory recorded earlier is superseded by the current one,
+/// and a project whose sources are gone is left out instead of failing the refresh.
+pub(crate) fn projects(
+    state: &Path,
+    config: &Value,
+    release: &Path,
+    home: &Path,
+) -> Vec<(&'static str, PathBuf, PathBuf)> {
+    ["autorouter", "native"]
+        .into_iter()
+        .filter_map(|name| {
+            let directory = state.join("graphs").join(name);
+            let configured = config["graphs"][name].as_str().map(PathBuf::from);
+            let recorded = fs::read_to_string(directory.join(".graphify_root"))
+                .ok()
+                .map(|text| PathBuf::from(text.trim()))
+                .filter(|path| path.is_dir() && !path.starts_with(home.join(RELEASES)));
+            let root = configured
+                .or(recorded)
+                .or_else(|| (name == "autorouter").then(|| release.to_owned()))?;
+            let root = root.canonicalize().ok().filter(|path| path.is_dir())?;
+            Some((name, root, directory))
+        })
+        .collect()
+}
+
+pub(crate) fn status(root: &Path, directory: &Path) -> Value {
+    health(root, directory)
+}
+
+fn graphify(root: &Path, output: &Path, force: bool) -> Result<()> {
+    let mut command = Command::new("graphify");
+    command
+        .arg("update")
+        .arg(root)
+        .arg("--no-cluster")
+        .current_dir(root)
+        .envs([
+            ("GRAPHIFY_BACKEND", "none"),
+            ("GRAPHIFY_QUERY_LOG_DISABLE", "1"),
+            ("GRAPHIFY_NO_TIPS", "1"),
+            ("GRAPHIFY_FOLLOW_SYMLINKS", "0"),
+            ("GRAPHIFY_MAX_WORKERS", "2"),
+            ("PYTHONUNBUFFERED", "1"),
+        ])
+        .env("GRAPHIFY_OUT", output);
+    if force {
+        command.arg("--force");
+    }
+    let mut child = command.spawn()?;
+    let deadline = Instant::now() + Duration::from_secs(900);
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return if status.success() {
+                Ok(())
+            } else {
+                Err(format!("graphify exited with {status}").into())
+            };
+        }
+        if Instant::now() >= deadline {
+            child.kill()?;
+            child.wait()?;
+            return Err("graphify exceeded its time limit".into());
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+pub(crate) fn refresh(root: &Path, directory: &Path, force: bool) -> Result<()> {
+    let parent = directory.parent().ok_or("Graph directory has no parent")?;
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(parent)?;
+    let name = directory.file_name().ok_or("Graph directory has no name")?;
+    let name = name.to_string_lossy();
+    let lock = File::options()
+        .create(true)
+        .append(true)
+        .open(parent.join(format!("{name}.lock")))?;
+    lock.lock()?;
+    if health(root, directory)["status"] == "available" || !directory.join("graph.json").exists() {
+        return graphify(root, directory, force);
+    }
+    // graphify reads an old graph.json even with --force, so rebuild in an empty directory.
+    let stage = tempfile::Builder::new()
+        .prefix(&format!("{name}-repair-"))
+        .tempdir_in(parent)?;
+    let candidate = stage.path().join("graph");
+    graphify(root, &candidate, force)?;
+    identity(&candidate)?;
+    let kind = if health(root, directory)["status"] == "wrong-root" {
+        "previous"
+    } else {
+        "corrupt"
+    };
+    let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
+    let previous = directory.with_file_name(format!("{name}.{kind}-{stamp}"));
+    fs::rename(directory, &previous)?;
+    if let Err(error) = fs::rename(&candidate, directory) {
+        fs::rename(&previous, directory)?;
+        return Err(error.into());
+    }
+    if kind == "previous" {
+        // A superseded release snapshot is rebuildable; keep only the newest one.
+        let prefix = format!("{name}.previous-");
+        for entry in fs::read_dir(parent)?.flatten() {
+            if entry.file_name().to_string_lossy().starts_with(&prefix) && entry.path() != previous
+            {
+                let _ = fs::remove_dir_all(entry.path());
+            }
+        }
+    }
+    Ok(())
 }

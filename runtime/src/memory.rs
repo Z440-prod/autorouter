@@ -148,7 +148,33 @@ impl Memory {
         }
     }
 
-    fn reindex(&mut self) -> Result<()> {
+    /// Every directory an indexer may read.
+    pub(crate) fn directories(&self) -> Vec<PathBuf> {
+        let mut found = vec![self.root.clone()];
+        let mut index = 0;
+        while index < found.len() {
+            for entry in fs::read_dir(&found[index]).into_iter().flatten().flatten() {
+                if entry.file_type().is_ok_and(|kind| kind.is_dir())
+                    && !excluded(&entry.file_name().to_string_lossy())
+                {
+                    found.push(entry.path());
+                }
+            }
+            index += 1;
+        }
+        found
+    }
+
+    /// Tells readers that a watcher is keeping the snapshot current.
+    pub(crate) fn heartbeat(&self) -> Result<()> {
+        self.db.execute(
+            "INSERT OR REPLACE INTO note_watcher VALUES(?,?)",
+            params![self.scope, now()],
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn reindex(&mut self) -> Result<()> {
         let mut candidates = Vec::new();
         walk(&self.root, &self.root, &mut candidates);
         let tags = Regex::new(r"(?:^|[^\w])#([\w/-]+)")?;

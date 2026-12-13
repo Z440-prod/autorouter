@@ -7,6 +7,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 REPO = Path(__file__).resolve().parents[1]
@@ -150,6 +151,46 @@ class NativeMemoryParity(unittest.TestCase):
         paths = [r["path"] for r in self.ask(rust, state, search)[0]["result"]["content"][0]["text"]]
         self.assertIn("Fresh.md", paths)
         self.assertNotIn("Daemon.md", paths)
+
+
+    def test_native_watcher_follows_edits_new_folders_and_deletions(self):
+        state = self.root / "watched"
+        state.mkdir()
+        config = self.root / "config.json"
+        config.write_text(json.dumps({"vault": str(self.vault)}))
+        env = dict(os.environ, AUTOROUTER_HOME=str(state), AUTOROUTER_CONFIG=str(config))
+        watcher = subprocess.Popen([str(BINARY), "memory", "watch"], env=env,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        self.addCleanup(watcher.stderr.close)
+        self.addCleanup(watcher.wait)
+        self.addCleanup(watcher.kill)
+
+        def indexed(expected):
+            deadline = time.monotonic() + 8
+            while time.monotonic() < deadline:
+                try:
+                    with sqlite3.connect(state / "memory.sqlite") as db:
+                        paths = {r[0] for r in db.execute("SELECT path FROM notes")}
+                    if expected(paths):
+                        return paths
+                except sqlite3.OperationalError:
+                    pass
+                time.sleep(.05)
+            self.fail(f"watcher did not converge: {watcher.poll()}")
+
+        indexed(lambda paths: "Daemon.md" in paths)
+        (self.vault / "Added.md").write_text("added")
+        indexed(lambda paths: "Added.md" in paths)
+        (self.vault / "new/deeper").mkdir(parents=True)
+        time.sleep(.5)
+        (self.vault / "new/deeper/Nested.md").write_text("nested")
+        indexed(lambda paths: "new/deeper/Nested.md" in paths)
+        (self.vault / "Added.md").unlink()
+        paths = indexed(lambda paths: "Added.md" not in paths)
+        self.assertNotIn("Secret.md", paths)
+        with sqlite3.connect(state / "memory.sqlite") as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM note_watcher").fetchone()[0], 1)
+        self.assertIsNone(watcher.poll())
 
 
 if __name__ == "__main__":

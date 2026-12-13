@@ -1,10 +1,12 @@
 mod graph;
+mod jobs;
 mod mcp;
 mod memory;
 mod registry;
 mod relay;
 mod routing;
 mod rpc;
+mod watch;
 
 use registry::{Catalog, Preferences, State, included_only, usage_view};
 use rpc::{Result, Rpc};
@@ -41,6 +43,9 @@ AutoRouter Velocity
   autorouter pause|stop SESSION        Pause a goal and interrupt its active turn
   autorouter fusion                     Open the Fusion multi-provider terminal
   autorouter run ...                    Run a managed Fusion task
+  autorouter job add|list|show|pause|resume|cancel|clear
+                                        Manage authorized background jobs
+  autorouter graph status|refresh|query Manage the local code graphs
 ";
 
 fn home() -> Result<PathBuf> {
@@ -396,9 +401,18 @@ async fn launch(action: &str, args: &[String], state: &State) -> Result<()> {
     // are available directly from its separately installed command.
     let mut passthrough = Vec::new();
     let mut options = Vec::new();
+    let mut resume_thread = None;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         match arg.as_str() {
+            "--resume-thread" if action == "exec" => {
+                resume_thread = Some(
+                    rest.next()
+                        .filter(|id| session_id(id))
+                        .ok_or("Invalid session identifier")?
+                        .clone(),
+                )
+            }
             "--" => {
                 passthrough.extend(rest.cloned());
                 break;
@@ -489,6 +503,9 @@ async fn launch(action: &str, args: &[String], state: &State) -> Result<()> {
         "attach" | "resume" => command_args.push("resume".into()),
         "exec" | "agents" => command_args.push(action.into()),
         _ => (),
+    }
+    if let Some(thread) = resume_thread {
+        command_args.extend(["resume".into(), thread]);
     }
     command_args.extend(options);
     if !passthrough.is_empty() {
@@ -861,8 +878,15 @@ fn legacy(action: &str, args: &[String]) -> Result<()> {
     Err(command.exec().into())
 }
 
-/// The memory MCP server. Embedding retrieval stays in Python when it is explicitly enabled.
-fn memory_mcp() -> Result<()> {
+struct Local {
+    state: PathBuf,
+    config: Value,
+    vault: PathBuf,
+    projects: Vec<(&'static str, PathBuf, PathBuf)>,
+}
+
+/// The shared memory and graph locations, as `cli.paths()` resolves them.
+fn local() -> Result<Local> {
     let home = home()?;
     let state = env::var_os("AUTOROUTER_HOME")
         .map_or_else(|| home.join(".local/state/autorouter"), PathBuf::from);
@@ -875,9 +899,6 @@ fn memory_mcp() -> Result<()> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => json!({}),
         Err(error) => return Err(error.into()),
     };
-    if config["embeddings"]["enabled"] == true {
-        return legacy("mcp", &[]);
-    }
     let vault = config["vault"]
         .as_str()
         .map_or_else(|| home.join("Documents/AutoRouter-Brain"), PathBuf::from);
@@ -886,7 +907,92 @@ fn memory_mcp() -> Result<()> {
         .map_or_else(env::current_dir, Ok)?;
     rustix::process::umask(rustix::fs::Mode::from_raw_mode(0o077));
     std::fs::create_dir_all(&state)?;
-    mcp::Server::new(state, release, &vault)?.serve()
+    let projects = graph::projects(&state, &config, &release, &home);
+    Ok(Local {
+        state,
+        config,
+        vault,
+        projects,
+    })
+}
+
+/// Embedding retrieval stays in Python when it is explicitly enabled.
+fn embeddings(local: &Local) -> bool {
+    local.config["embeddings"]["enabled"] == true
+}
+
+fn memory_mcp() -> Result<()> {
+    let local = local()?;
+    if embeddings(&local) {
+        return legacy("mcp", &[]);
+    }
+    mcp::Server::new(local.state, local.projects, &local.vault)?.serve()
+}
+
+fn memory_watch(args: &[String]) -> Result<()> {
+    let local = local()?;
+    if embeddings(&local) {
+        return legacy("memory", args);
+    }
+    watch::run(memory::Memory::open(
+        &local.vault,
+        &local.state.join("memory.sqlite"),
+    )?)
+}
+
+/// `graph status|refresh|query [QUERY]` and `knowledge search QUERY`.
+fn knowledge(action: &str, args: &[String]) -> Result<()> {
+    let usage = "Usage: autorouter graph status|refresh|query TOPIC [--project autorouter|native] [--force], or autorouter knowledge search TOPIC";
+    let (mut project, mut force, mut words) = (None, false, Vec::new());
+    let mut rest = args.iter();
+    while let Some(arg) = rest.next() {
+        match arg.as_str() {
+            "--project" => project = Some(rest.next().ok_or(usage)?.as_str()),
+            "--force" => force = true,
+            _ if arg.starts_with('-') => return Err(usage.into()),
+            _ => words.push(arg.as_str()),
+        }
+    }
+    let local = local()?;
+    let chosen: Vec<_> = local
+        .projects
+        .iter()
+        .filter(|(name, ..)| project.is_none_or(|wanted| wanted == *name))
+        .collect();
+    if chosen.is_empty() {
+        return Err("No sources are available for that graph project".into());
+    }
+    match (action, words.as_slice()) {
+        ("graph", ["refresh"]) => {
+            for (name, root, directory) in chosen {
+                graph::refresh(root, directory, force)
+                    .map_err(|error| format!("{name} graph: {error}"))?;
+            }
+            Ok(())
+        }
+        ("graph", ["status"]) => print_json(&Value::Object(
+            chosen
+                .into_iter()
+                .map(|(name, root, directory)| (name.to_string(), graph::status(root, directory)))
+                .collect(),
+        )),
+        ("graph", ["query", topic]) => {
+            let (_, root, directory) = chosen[0];
+            let topic: String = topic.chars().take(240).collect();
+            print_json(&graph::query(root, directory, &topic))
+        }
+        ("knowledge", ["search", topic]) if !embeddings(&local) => {
+            let mut server =
+                mcp::Server::new(local.state.clone(), local.projects.clone(), &local.vault)?;
+            print_json(&server.knowledge(&json!({
+                "query": topic, "project": project.unwrap_or("autorouter")}))?)
+        }
+        ("knowledge", _) if embeddings(&local) => {
+            let forwarded: Vec<String> = args.to_vec();
+            legacy("knowledge", &forwarded)
+        }
+        _ => Err(usage.into()),
+    }
 }
 
 async fn run() -> Result<()> {
@@ -902,6 +1008,9 @@ async fn run() -> Result<()> {
         "help" | "--help" | "-h" => print!("{HELP}"),
         "runtime-server" => server().await?,
         "memory-mcp" if tail.is_empty() => memory_mcp()?,
+        "memory" if tail == ["watch"] => memory_watch(tail)?,
+        "graph" | "knowledge" => knowledge(action, tail)?,
+        "job" => jobs::command(tail, &state()?).await?,
         "route-phase" if tail.is_empty() => route_phase()?,
         "persist" | "daemon" => daemon(tail).await?,
         "login" | "logout" => auth(action, tail)?,
@@ -937,8 +1046,8 @@ async fn run() -> Result<()> {
         | "fusion-history" | "remember" | "--mode" | "--provider" | "toolchain"
         | "fusion-workspace" | "publication" | "--collaborate" | "--resume" | "--plan-only"
         | "install" | "uninstall" | "hosts" | "workspace" | "serve" | "session-context"
-        | "models" | "speed" | "routing" | "learning" | "security" | "graph" | "knowledge"
-        | "memory" | "artifacts" | "capabilities" | "code-mode" | "update" => legacy(action, tail)?,
+        | "models" | "speed" | "routing" | "learning" | "security" | "memory" | "artifacts"
+        | "capabilities" | "code-mode" | "update" => legacy(action, tail)?,
         _ => launch("native", &args, &state()?).await?,
     }
     Ok(())
