@@ -1,9 +1,7 @@
-mod fusion;
 mod jobs;
-mod registry;
 mod relay;
-mod routing;
-mod rpc;
+
+use autorouter_runtime::{fusion, registry, routing, rpc};
 
 use autorouter_core::{State, graph, mcp, memory, watch};
 use registry::{Catalog, Preferences, included_only, usage_view};

@@ -13,9 +13,9 @@ use tokio_tungstenite::tungstenite::protocol::{Message, WebSocketConfig};
 use tokio_tungstenite::{WebSocketStream, client_async_with_config};
 use tokio_util::codec::{FramedRead, LinesCodec};
 
-pub(crate) const FRAME: usize = 2 * 1024 * 1024;
+pub const FRAME: usize = 2 * 1024 * 1024;
 /// The relay carries whole saved sessions, which outgrow the metadata frame limit.
-pub(crate) const RELAY_FRAME: usize = 64 * 1024 * 1024;
+pub const RELAY_FRAME: usize = 64 * 1024 * 1024;
 const DEADLINE: Duration = Duration::from_secs(12);
 
 pub use autorouter_core::Result;
@@ -65,7 +65,7 @@ impl Rpc {
         Self::connect_raw(path, FRAME).await?.initialize().await
     }
 
-    pub(crate) async fn connect_raw(path: &Path, limit: usize) -> Result<Self> {
+    pub async fn connect_raw(path: &Path, limit: usize) -> Result<Self> {
         let uid = rustix::process::geteuid().as_raw();
         // Codex exposes an alias to its private socket on Linux.
         let parent = path.parent().ok_or("Missing App Server socket directory")?;
@@ -125,7 +125,7 @@ impl Rpc {
         Ok(self)
     }
 
-    pub(crate) async fn send(&mut self, value: Value) -> Result<()> {
+    pub async fn send(&mut self, value: Value) -> Result<()> {
         let mut payload = serde_json::to_string(&value)?;
         if payload.len() > self.limit {
             return Err("App Server request exceeds the frame limit".into());

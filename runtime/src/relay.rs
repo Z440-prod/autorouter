@@ -596,7 +596,7 @@ impl Progress {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::routing::tests::catalog;
+    include!("catalog_fixture.rs");
 
     fn command(code: i64, kind: &str) -> Value {
         json!({"method": "item/completed", "params": {"threadId": "t", "turnId": "u", "item": {

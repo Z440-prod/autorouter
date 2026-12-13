@@ -37,7 +37,7 @@ pub struct Model {
 pub struct ModelDetails {
     context_window: Option<u64>,
     max_context_window: Option<u64>,
-    pub(crate) effective_context_window: Option<u64>,
+    pub effective_context_window: Option<u64>,
     default_auto_compact_token_limit: Option<u64>,
     pub tool_mode: Option<String>,
 }

@@ -4,30 +4,30 @@ use autorouter_core::State;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub(crate) const HISTORY: &str = "routes.json";
-pub(crate) const DEFAULT_RESERVE: u8 = 10;
+pub const HISTORY: &str = "routes.json";
+pub const DEFAULT_RESERVE: u8 = 10;
 const EFFORTS: &[&str] = &[
     "none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra",
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum Level {
+pub enum Level {
     Routine,
     Standard,
     Difficult,
     Extreme,
 }
 
-pub(crate) struct Demand {
-    pub(crate) level: Level,
+pub struct Demand {
+    pub level: Level,
     reason: &'static str,
-    pub(crate) image: bool,
-    pub(crate) context_hint: u64,
+    pub image: bool,
+    pub context_hint: u64,
 }
 
 impl Demand {
-    pub(crate) fn assess(objective: &str, phase: &str, failures: u8) -> Self {
+    pub fn assess(objective: &str, phase: &str, failures: u8) -> Self {
         let prompt = objective.to_lowercase();
         let words = prompt
             .split(|c: char| !c.is_alphanumeric())
@@ -94,7 +94,7 @@ impl Demand {
     }
 
     /// A bare "go ahead" continues the previous task, so it keeps that task's level.
-    pub(crate) fn follow_up(&mut self, objective: &str, previous: Option<&Receipt>) {
+    pub fn follow_up(&mut self, objective: &str, previous: Option<&Receipt>) {
         let prompt = objective.trim().to_lowercase();
         let words: Vec<_> = prompt
             .split(|c: char| !c.is_alphanumeric())
@@ -115,16 +115,16 @@ impl Demand {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub(crate) struct Receipt {
-    pub(crate) model: String,
-    pub(crate) effort: Option<String>,
-    pub(crate) level: Level,
-    pub(crate) reason: String,
-    pub(crate) elapsed_ms: Option<u64>,
-    pub(crate) completed: Option<bool>,
+pub struct Receipt {
+    pub model: String,
+    pub effort: Option<String>,
+    pub level: Level,
+    pub reason: String,
+    pub elapsed_ms: Option<u64>,
+    pub completed: Option<bool>,
 }
 
-pub(crate) fn record(state: &State, receipt: Receipt) -> Result<()> {
+pub fn record(state: &State, receipt: Receipt) -> Result<()> {
     let _lock = state.lock_preferences()?;
     let mut history: Vec<Receipt> = state.load(HISTORY)?.unwrap_or_default();
     history.push(receipt);
@@ -134,7 +134,7 @@ pub(crate) fn record(state: &State, receipt: Receipt) -> Result<()> {
     state.save(HISTORY, &history)
 }
 
-pub(crate) fn remaining(value: &Value) -> Option<f64> {
+pub fn remaining(value: &Value) -> Option<f64> {
     let limits = value["rateLimitsByLimitId"]
         .get("codex")
         .unwrap_or(&value["rateLimits"]);
@@ -185,7 +185,7 @@ fn history_score(history: &[Receipt], model: &Model, level: Level) -> (u64, u64)
     }
 }
 
-pub(crate) fn select(
+pub fn select(
     catalog: &Catalog,
     prefs: &Preferences,
     demand: &Demand,
@@ -295,7 +295,7 @@ pub(crate) fn select(
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
     use super::*;
 
     #[test]
@@ -375,24 +375,5 @@ pub(crate) mod tests {
         }
     }
 
-    pub(crate) fn catalog() -> Catalog {
-        let efforts: Vec<_> = ["low", "medium", "high", "xhigh", "max", "ultra"]
-            .map(|effort| serde_json::json!({"reasoningEffort": effort}))
-            .into();
-        let models: Vec<_> = [
-            "gpt-6.3-astra",
-            "gpt-6.2-sol",
-            "gpt-6.1-terra",
-            "gpt-6-luna",
-        ]
-        .map(|id| {
-            serde_json::json!({"model": id, "displayName": id,
-                    "supportedReasoningEfforts": efforts})
-        })
-        .into();
-        serde_json::from_value(serde_json::json!({"provider": "openai",
-            "authentication": "chatgpt", "models": models,
-            "catalogOverride": false, "fetchedAt": 0}))
-        .unwrap()
-    }
+    include!("catalog_fixture.rs");
 }
