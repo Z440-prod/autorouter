@@ -8,6 +8,7 @@ description = "Native AutoRouter control client for the Codex App Server"
 
 [dependencies]
 autorouter-core = { path = "core" }
+autorouter-providers = { path = "providers" }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 rustix = { version = "1", features = ["fs", "process"] }
 serde = { version = "1", features = ["derive"] }
@@ -18,7 +19,7 @@ tokio-tungstenite = { version = "0.28", default-features = false, features = ["h
 tokio-util = { version = "0.7", features = ["codec"] }
 
 [workspace]
-members = ["core"]
+members = ["core", "providers"]
 
 [profile.release]
 lto = "thin"

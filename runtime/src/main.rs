@@ -1087,9 +1087,18 @@ async fn run() -> Result<()> {
     Ok(())
 }
 
-#[tokio::main(flavor = "current_thread")]
-async fn main() {
-    if let Err(error) = run().await {
+fn main() {
+    // The provider helper is synchronous and owns its own blocking HTTP runtime.
+    if std::env::args().nth(1).as_deref() == Some("provider") {
+        autorouter_providers::serve::serve();
+        return;
+    }
+    let outcome = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(Into::into)
+        .and_then(|runtime| runtime.block_on(run()));
+    if let Err(error) = outcome {
         eprintln!("AutoRouter: {error}");
         std::process::exit(1);
     }

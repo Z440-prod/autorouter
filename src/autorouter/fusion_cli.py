@@ -19,7 +19,8 @@ from .fusion_git import repository, ref, verification_argv
 from .hosts import atomic
 from .memory import SECRET
 from .providers import STREAM_KINDS
-from .providers import Anthropic, Codex, Local, Mock, ProviderError, codex_env, native_binary
+from . import providers_native
+from .providers import Codex, Mock, ProviderError, codex_env, native_binary
 from .fusion_policy import FusionStore, classify, load_policy
 from .universal import state_root, workspace_dir
 
@@ -194,17 +195,19 @@ def config():
 def availability(name, cfg, options=None):
     if name in cfg.get("disabled", []):
         raise ProviderError(f"{name} is disconnected in AutoRouter")
+    native = providers_native.helper()
     if name == "openai":
-        return Codex(transport=options.transport if options else "app-server",
+        build = providers_native.NativeCodex if native else Codex
+        return build(transport=options.transport if options else "app-server",
                      timeout=options.request_seconds if options else 20)
     if name == "local":
         if not cfg.get("local"):
             raise ProviderError("Configure a local endpoint with autorouter connect local --url")
-        return Local(cfg["local"])
+        return providers_native.local(cfg["local"])
     if name == "anthropic":
         if cfg.get("anthropic_api") is not True or (options and not options.allow_paid):
             raise ProviderError("Anthropic automation requires an authorized API key and explicit paid opt-in")
-        return Anthropic()
+        return providers_native.anthropic()
     if name == "mock" and options and options.mock:
         return Mock(options.mock)
     raise ProviderError("Select an offline provider fixture with --mock")
@@ -279,7 +282,7 @@ def connection(options, path, cfg):
                     subprocess.run([binary, "login"], env=codex_env(), check=True)
             elif name == "anthropic":
                 if options.api and options.allow_paid:
-                    Anthropic().status()
+                    providers_native.anthropic().status()
                     cfg["anthropic_api"] = True
                 elif options.api or options.allow_paid:
                     raise ValueError("Set --api and --allow-paid together for authorized paid usage")
@@ -290,7 +293,7 @@ def connection(options, path, cfg):
             else:
                 if not options.url:
                     raise ValueError("Set --url to an existing literal loopback /v1 endpoint")
-                adapter = Local(options.url)
+                adapter = providers_native.local(options.url)
                 if not adapter.status()["models"]:
                     raise ValueError("Local endpoint has no eligible models")
                 cfg["local"] = adapter.url
