@@ -170,11 +170,17 @@ async def terminal(socket, prompts):
 
 
 def engine_role(args):
+    if os.environ.get("FIXTURE_LIVE") and "--remote" not in args:
+        # Real provider: change only the sandbox read grant, which must name the real binary.
+        real = os.environ["FIXTURE_ENGINE"]
+        shim = json.dumps(str(Path(__file__).resolve()))
+        os.execv(real, [real, *(a.replace(shim, json.dumps(real)) for a in args)])
     if "--remote" in args and os.environ.get("FIXTURE_TUI"):
         os.execv(os.environ["FIXTURE_ENGINE"], rewrite(args))
     elif "--remote" in args:
         socket = args[args.index("--remote") + 1].removeprefix("unix://")
-        asyncio.run(asyncio.wait_for(terminal(socket, json.loads(os.environ["FIXTURE_PROMPTS"])), 60))
+        limit = 300 if os.environ.get("FIXTURE_LIVE") else 60
+        asyncio.run(asyncio.wait_for(terminal(socket, json.loads(os.environ["FIXTURE_PROMPTS"])), limit))
     elif "--listen" in args:
         asyncio.run(listen(args))
     elif "exec" in args:
@@ -263,6 +269,48 @@ def native_terminal(runtime, cwd, env, provider, done):
         os.close(leader)
 
 
+def live(engine, runtime):
+    """Two small authenticated turns through the relay. Uses subscription allowance."""
+    with tempfile.TemporaryDirectory(prefix=".velocity-live-", dir=Path.home()) as work:
+        root = Path(work)
+        cwd = root / "repo"
+        cwd.mkdir()
+        subprocess.run(["git", "init", "-q", cwd], check=True)
+        (root / "engine").mkdir()
+        (root / "engine" / "codex").symlink_to(Path(__file__).resolve())
+        (root / "engine" / "codex-code-mode-host").symlink_to(engine.with_name("codex-code-mode-host"))
+        prompts = [
+            "Reply with the single word ready. Run no commands.",
+            "In one program run these shell commands as separate calls: false, then "
+            "test -f does-not-exist, then sleep 2. Do not fix anything. Afterwards run "
+            "true in a second program and reply with the exit codes.",
+        ]
+        env = dict(os.environ, AUTOROUTER_VELOCITY_CODEX=str(root / "engine" / "codex"),
+                   FIXTURE_ENGINE=str(engine), FIXTURE_LIVE="1",
+                   FIXTURE_EVENTS=str(root / "events"), FIXTURE_PROMPTS=json.dumps(prompts))
+        start = time.monotonic()
+        done = subprocess.run([runtime, "native"], cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                              text=True, capture_output=True, timeout=360)
+        assert done.returncode == 0, done.stderr[-2000:]
+        events = json.loads((root / "events").read_text())
+
+        def of(method):
+            return [e["params"] for e in events if e.get("method") == method]
+
+        history = subprocess.check_output([runtime, "route", "history"], text=True)
+        print(json.dumps({
+            "wall_seconds": round(time.monotonic() - start, 2),
+            "turns": [e["turn"]["status"] for e in of("turn/completed")],
+            "warnings": [e["message"] for e in of("warning")],
+            "rerouted": of("model/rerouted"),
+            "errors": [e.get("error") for e in of("error")],
+            "commands": [(e["item"]["command"], e["item"].get("exitCode"))
+                         for e in of("item/completed") if e["item"]["type"] == "commandExecution"],
+            "token_usage": [e["tokenUsage"]["total"] for e in of("thread/tokenUsage/updated")][-1:],
+            "route_receipts": json.loads(history)[-4:],
+        }, indent=2))
+
+
 def main():
     spec = importlib.util.spec_from_file_location(
         "acceptance", Path(__file__).with_name("test-velocity-runtime.py"))
@@ -272,8 +320,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("codex", type=Path)
     parser.add_argument("runtime", type=Path)
+    parser.add_argument("--live", action="store_true",
+                        help="use the signed-in provider instead of the fixture")
     options = parser.parse_args()
     engine, runtime = options.codex.resolve(), options.runtime.resolve()
+    if options.live:
+        return live(engine, runtime)
 
     with tempfile.TemporaryDirectory(prefix=".velocity-routing-", dir=Path.home()) as work, \
             base.local_provider() as provider:

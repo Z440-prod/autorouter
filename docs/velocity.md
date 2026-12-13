@@ -1,4 +1,103 @@
-# AutoRouter Velocity 6.2.0-rc.1
+# AutoRouter Velocity 6.2.0-rc.2
+
+RC2 is installed on the Z440 from `48a7e4e`. It is a **locally validated candidate**: the live provider check is still pending (see [Provider verification](#provider-verification)). Codex began the work and stopped at its usage limit. Claude recovered the uncommitted tree as `d843fb1` and finished it.
+
+## What changed
+
+Codex had written the routing policy (`runtime/src/routing.rs`), a turn-boundary relay (`runtime/src/relay.rs`) and a Python bridge so Fusion can use the same policy. Testing against the real terminal showed that the relay accepted one connection only. The Codex TUI reconnects during startup, so no AUTO session could open. Claude then:
+
+- made the relay serve each terminal connection with its own App Server connection, with a 64 MiB frame limit for saved sessions;
+- added model and effort switching inside a running turn;
+- capped automatic effort at `max` (it could select `ultra`, which starts parallel agents);
+- kept the task level across bare follow-ups such as "go ahead";
+- reported the reset time when included usage is exhausted, and let `route explain` work then;
+- made `model`, `effort` and `speed` report `AUTO` before a task, without naming a model as active.
+
+## Routing
+
+AUTO is the default when no model is pinned. There is no classifier model call: a deterministic Rust policy reads the prompt and the phase.
+
+| Level | Typical trigger | Preferred family | Effort |
+| --- | --- | --- | --- |
+| Routine | short find, list, summarize, rename | Luna | low |
+| Standard | implementation or unclear scope | Sol (Terra inside the reserve) | medium |
+| Difficult | architecture, concurrency, security, research, failed verification | Astra | high |
+| Extreme | repeated failures on difficult work | Astra | max |
+
+Families are read from model IDs, and only models the catalog advertises are candidates. Pins for model, effort and speed win. Within a family, recorded failure rate and latency break ties after three samples. The reserve (`autorouter route reserve N`, default 10%) moves Standard work to Terra when little allowance remains. Every turn keeps a receipt: `autorouter route history`.
+
+The prompt matching is a heuristic over English keywords and length. It will misjudge some tasks, and escalation on failure is the correction for that.
+
+## Switching
+
+- **Between turns** the relay sets model and effort on `turn/start`. A new request can de-escalate.
+- **Inside a turn**, two unresolved command failures raise the level through the engine's `turn/settings/update` (experimental feature `step_model_switching`). The same conversation continues. The terminal shows an `AUTO switched to …` notice only after the engine reports `applied`. Searches and file reads that exit non-zero do not count, and a later success of a command clears its failures.
+- There is no de-escalation inside a turn. Changing the model in the terminal's picker stops AUTO for that thread.
+- A switch loses the provider's prompt cache for the earlier context. Its real cost is unmeasured.
+
+`exec` and `agents` choose once at launch. The native status line shows the model and effort in use. It cannot show the `AUTO` or `Code Mode` labels, and `/route` is a shell command (`autorouter route`), since the Codex terminal is used unmodified.
+
+## Architecture and remaining Python
+
+The launcher, router, relay, catalog, preferences and service entry point are Rust. The terminal, sandbox, Code Mode host, tools, sessions and compaction are the pinned Codex 0.177.4 package, unchanged. In AUTO the launcher now stays resident as the relay (3.74 MiB RSS, 0.0% CPU over 30 idle seconds). Without a service it also starts a private App Server per terminal.
+
+**The Rust migration is not complete.** Fusion (multi-provider orchestration, Anthropic and local adapters), memory, MCP and compatibility commands still run in Python. No provider blocks porting them; it is unported work. Native AUTO routes OpenAI models only and never switches provider or billing.
+
+## Security
+
+Both relay sockets live in a private `/tmp` directory that the sandbox denies. The fixture confirms that a model-run command cannot reach them. Connections from another user are dropped. Approval policy, permission profile and subscription checks are unchanged.
+
+## Test evidence (local and scripted provider)
+
+- Rust: 12 runtime tests and 8 TUI tests pass; strict Clippy passes for both.
+- `scripts/validate.sh`: 181 tests with 4 skips, plus 16 ledger tests.
+- `scripts/test-velocity-routing.py` runs the installed binary and the real engine against a scripted provider: AUTO default, Luna for a listing, Astra for architecture, follow-up hold and de-escalation, mid-turn Sol to Astra with context carried, searches not escalating, exhaustion, `exec`, service routing with detach, sandbox isolation, and two prompts typed into the real Codex terminal. Without an artificial pause the switch reached the next sampling step in 5 of 5 runs on loopback; a slower or faster engine could capture that step first, and the switch then applies one step later.
+- `scripts/test-velocity-runtime.py`: Code Mode 2 provider round trips against 4 conventional, sandbox denials, detach, stop and crash recovery.
+- RustSec audit of both lockfiles: no advisories.
+- Activation and rollback rehearsed in a temporary HOME.
+
+`cargo fmt --check` still fails on the unchanged legacy TUI files.
+
+## Performance
+
+Receipt: [velocity-rc2-z440.json](../benchmarks/perf/velocity-rc2-z440.json).
+
+| Target | Measured | Met |
+| --- | --- | --- |
+| Warm reattach below 50 ms | p95 9.03 ms | yes |
+| IPC p95 below 5 ms | 0.78 ms | yes |
+| Idle service CPU below 0.5% | 0.08% over 120 s | yes |
+| Idle service RSS below 50 MB | 82.9 MiB | no |
+| Extra idle session below 10 MB | about 1 MiB from 1 to 10 sessions | yes |
+| TUI startup below 100 ms | RC1 live: 2.67 s; not remeasured | no |
+
+`version` (3.2 ms) and warm `models` (3.1 ms) match RC1. The 50% harness-overhead target against the 6.0 baseline was not evaluated for RC2 beyond these.
+
+## Not measured: intelligence per compute
+
+The comparison of direct Astra, per-task routing, mid-task routing, Fusion, Code Mode off and RC1 has **not been run**. Scripted responses cannot show correctness or token savings, so RC2 makes no claim that routing improves either. To run it, fix a task set (localized repair, multi-file change, compile failure, debugging, design, tool-heavy test) with a verification command each; run every arm in a fresh copy with identical permissions, using `-m gpt-6.3-astra` for the direct arm; record pass rate, wall time, `turn.completed` token usage and `route history`; repeat each at least three times.
+
+## Persistent service
+
+`persist on|off`, `jobs`, `attach`, `pause`, `stop` and `resume` work as in RC1. The service refuses to start while included usage is exhausted (three attempts, then it stays stopped), so that unattended work cannot spill into credits. **Autostart stays disabled** because the memory target is missed. `autorouter daemon enable` turns it on and `daemon disable` off. Provider-native Persistent effort remains unverified and AUTO never selects it.
+
+## Provider verification
+
+Pending. The catalog, entitlement and usage reads are live. No RC2 inference has run against OpenAI; the 5-hour window was exhausted. `scripts/test-velocity-routing.py --live <codex> <runtime>` runs two small turns, including a forced escalation.
+
+## Install and roll back
+
+```sh
+scripts/activate-fusion-release.sh --stage <rev>
+scripts/activate-fusion-release.sh --switch <rev>
+~/.local/lib/autorouter/releases/fusion-48a7e4e/rollback.sh   # back to RC1
+```
+
+Note: this machine's saved preference pins effort `high`, so AUTO currently chooses the model but not the effort. `autorouter effort auto` releases it.
+
+---
+
+# Historical: 6.2.0-rc.1 (Codex's report)
 
 Velocity is installed on the Z440 from `849e58e` on `velocity/rust-runtime`. The previous launcher was AutoRouter 6.0.0-rc.1, built from `6775788`. The tag `velocity/baseline-6.0.0-rc.1` identifies that source. The candidate includes the fixes through `76139b9` and uses an independently staged Codex 0.177.4 Linux package checked against its published SHA-256. [Codex 0.177.4 release](https://github.com/openai/codex/releases/tag/rust-v0.177.4)
 

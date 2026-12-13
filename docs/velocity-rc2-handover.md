@@ -9,13 +9,14 @@
 - OpenAI 5-hour window 100% used until about 17:52 CET; weekly 23% used (read via `autorouter usage`).
 - A Codex process from 2026-12-10 (release `cafbfff`) is still running. Leave it alone.
 
-## Findings and next actions
-1. `turn/settings/update` exists in Codex 0.177.4: native mid-turn switching. Relay only switched per turn.
-2. Extreme demand resolved to `ultra`; project rule caps automatic effort at `max`.
-3. Short follow-ups dropped difficult threads back to Standard.
-4. Relay capped frames at 2 MiB; long-session resume would fail.
-5. Next: implement fixes, add `scripts/test-velocity-routing.py` (real engine, mock provider), release.
+## Done
+- `cbdd952`, `48a7e4e`: relay, mid-turn switching, policy fixes, end-to-end fixture.
+- RC2 staged and activated from `48a7e4e`. Rollback: `~/.local/lib/autorouter/releases/fusion-48a7e4e/rollback.sh`.
+- Tests and measurements: see [velocity.md](velocity.md). Autostart left disabled (idle RSS target missed).
 
-## Commands
-`(cd runtime && cargo test --locked && cargo clippy --locked --all-targets -- -D warnings)`;
-`scripts/validate.sh`; `scripts/activate-fusion-release.sh --stage HEAD`, then `--switch`.
+## Pending
+- Live validation after the 17:52 CET reset:
+  `scripts/test-velocity-routing.py --live ~/.local/lib/autorouter/runtime-codex-0.177.4/bin/codex ~/.local/lib/autorouter/releases/fusion-48a7e4e/bin/autorouter-runtime`
+  then `autorouter persist on; autorouter jobs; autorouter persist off`. Record the result in velocity.md.
+- Not done: Python to Rust migration of Fusion and memory; intelligence-per-compute benchmark.
+- Nothing pushed.

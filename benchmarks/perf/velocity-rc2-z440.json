@@ -1,0 +1,171 @@
+{
+ "date": "2026-12-13",
+ "runtimeCommit": "48a7e4e",
+ "baselineRelease": "849e58e",
+ "note": "Fixture results use scripted provider responses. Token counts are synthetic and excluded.",
+ "launcher": {
+  "AutoRouter 6.2.0-rc.1": {
+   "version": {
+    "median_ms": 3.149,
+    "p95_ms": 3.316,
+    "samples": 31
+   },
+   "run --help": {
+    "median_ms": 106.277,
+    "p95_ms": 111.829,
+    "samples": 31
+   },
+   "models": {
+    "median_ms": 3.238,
+    "p95_ms": 1361.816,
+    "samples": 9
+   }
+  },
+  "AutoRouter 6.2.0-rc.2": {
+   "version": {
+    "median_ms": 3.185,
+    "p95_ms": 4.232,
+    "samples": 31
+   },
+   "run --help": {
+    "median_ms": 106.722,
+    "p95_ms": 113.096,
+    "samples": 31
+   },
+   "models": {
+    "median_ms": 3.067,
+    "p95_ms": 4.079,
+    "samples": 9
+   }
+  }
+ },
+ "nativeFixture": {
+  "conventional": {
+   "provider_roundtrips": 4,
+   "wall": {
+    "median_ms": 427.254,
+    "p95_ms": 706.127,
+    "n": 5
+   },
+   "model": "gpt-6.3-astra",
+   "verified_side_effects": true,
+   "tokens": "scripted fixture counts, excluded from comparison"
+  },
+  "code_mode": {
+   "provider_roundtrips": 2,
+   "wall": {
+    "median_ms": 347.83,
+    "p95_ms": 376.363,
+    "n": 5
+   },
+   "model": "gpt-6.3-astra",
+   "verified_side_effects": true,
+   "tokens": "scripted fixture counts, excluded from comparison"
+  },
+  "persistent_server": {
+   "idle_rss_mib": 81.51,
+   "idle_cpu_percent": 1.0,
+   "session_rss_mib": {
+    "1": 118.29,
+    "5": 122.62,
+    "10": 125.48
+   },
+   "ipc": {
+    "median_ms": 0.433,
+    "p95_ms": 0.776,
+    "n": 31
+   },
+   "reattach": {
+    "median_ms": 8.281,
+    "p95_ms": 9.031,
+    "n": 21
+   },
+   "detached_stop": "pass",
+   "crash_recovery": "pass"
+  }
+ },
+ "routingFixture": {
+  "auto_default": "pass",
+  "routine_avoids_astra": [
+   "gpt-6-luna",
+   "low"
+  ],
+  "escalate_hold_de_escalate": [
+   [
+    "gpt-6.3-astra",
+    "high"
+   ],
+   [
+    "gpt-6.3-astra",
+    "high"
+   ],
+   [
+    "gpt-6-luna",
+    "low"
+   ]
+  ],
+  "mid_turn_switch": [
+   [
+    "gpt-6.2-sol",
+    "medium"
+   ],
+   [
+    "gpt-6.3-astra",
+    "high"
+   ],
+   [
+    "gpt-6.3-astra",
+    "high"
+   ]
+  ],
+  "switch_notice": "AUTO switched to gpt-6.3-astra high for the next step: verification or execution failed \u00b7 matched advertised capabilities",
+  "searches_are_not_failures": [
+   [
+    "gpt-6.2-sol",
+    "medium"
+   ],
+   [
+    "gpt-6.2-sol",
+    "medium"
+   ]
+  ],
+  "first_astra_request_without_pause": [
+   1,
+   1,
+   1,
+   1,
+   1
+  ],
+  "sandbox_cannot_reach_relay": "pass",
+  "history_receipts": 18,
+  "exhaustion": "AutoRouter: Included ChatGPT usage is exhausted. It resets in 1h 06m. Saved sessions are unchanged; resume then.",
+  "exec": "pass",
+  "service_routing_and_detach": "pass",
+  "native_terminal": {
+   "models": [
+    [
+     "gpt-6-luna",
+     "low"
+    ],
+    [
+     "gpt-6.3-astra",
+     "high"
+    ]
+   ],
+   "status_line_showed": [
+    "gpt-6-luna low",
+    "gpt-6.3-astra high"
+   ],
+   "relay_process": {
+    "rss_mib": 3.78,
+    "idle_cpu_percent_over_30s": 0.0
+   }
+  }
+ },
+ "engineIdle120s": {
+  "rss_mib": 82.89,
+  "cpu_percent": 0.083,
+  "cpu_percent_with_step_model_switching": 0.092
+ },
+ "live": "pending"
+}
