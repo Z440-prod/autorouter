@@ -494,7 +494,56 @@ fn observe(
     Ok(outbound)
 }
 
-/// Returns true when a command newly failed. Searches and reads exit non-zero routinely.
+/// True when some step of a shell command runs tests, a build or a linter. Only those say the
+/// work is wrong: probes for files, history or tools exit non-zero while the model is just looking.
+fn verifies(command: &str) -> bool {
+    let script = command.split_once(" -lc ").map_or(command, |(_, script)| {
+        let script = script.trim();
+        ['\'', '"']
+            .iter()
+            .find_map(|&q| script.strip_prefix(q)?.strip_suffix(q))
+            .unwrap_or(script)
+    });
+    let mut quote = None;
+    let mut steps = script.split(move |c: char| match quote {
+        Some(open) => {
+            if c == open {
+                quote = None;
+            }
+            false
+        }
+        None if c == '\'' || c == '"' => {
+            quote = Some(c);
+            false
+        }
+        None => matches!(c, ';' | '|' | '&' | '\n'),
+    });
+    steps.any(|step| {
+        let mut words = step
+            .split_whitespace()
+            .map(|word| word.trim_matches(['\'', '"', '(', ')']))
+            .skip_while(|word| word.is_empty() || word.contains('='));
+        let Some(program) = words.next().and_then(|word| word.rsplit('/').next()) else {
+            return false;
+        };
+        let args: Vec<&str> = words.collect();
+        match program {
+            "pytest" | "tox" | "nox" | "make" | "ctest" | "mvn" | "gradle" | "gradlew" | "tsc"
+            | "mypy" | "ruff" | "eslint" | "jest" | "vitest" => true,
+            "cargo" | "go" | "npm" | "pnpm" | "yarn" => args
+                .iter()
+                .any(|arg| matches!(*arg, "test" | "build" | "check" | "clippy" | "vet" | "run")),
+            _ if program.starts_with("python") => args.iter().any(|arg| {
+                let name = arg.rsplit('/').next().unwrap_or(arg);
+                matches!(*arg, "unittest" | "pytest")
+                    || (name.starts_with("test") && name.ends_with(".py"))
+            }),
+            _ => false,
+        }
+    })
+}
+
+/// Returns true when a check newly failed.
 fn note_command(item: &Value, failing: &mut HashMap<String, u8>) -> bool {
     let (Some(command), Some(code)) = (item["command"].as_str(), item["exitCode"].as_i64()) else {
         return false;
@@ -512,7 +561,7 @@ fn note_command(item: &Value, failing: &mut HashMap<String, u8>) -> bool {
                 )
             })
     });
-    if inspection || (failing.len() >= 64 && !failing.contains_key(command)) {
+    if inspection || !verifies(command) || (failing.len() >= 64 && !failing.contains_key(command)) {
         return false;
     }
     let count = failing.entry(command.to_owned()).or_default();
@@ -529,6 +578,32 @@ mod tests {
         json!({"method": "item/completed", "params": {"threadId": "t", "turnId": "u", "item": {
             "type": "commandExecution", "command": "cargo test", "exitCode": code,
             "commandActions": [{"type": kind}]}}})
+    }
+
+    #[test]
+    fn only_checks_of_the_work_count_as_failures() {
+        // Each of these exited non-zero in a live run and escalated a task that needed no help.
+        for probe in [
+            "for path in AGENTS.md ../AGENTS.md; do if test -f \"$path\"; then cat \"$path\"; fi; done",
+            "/bin/bash -lc 'git log -5 --oneline'",
+            "cat /home/u/skills/ponytail/SKILL.md; rg --files -g AGENTS.md",
+            "rg -n 'unittest|pytest' .",
+            "cat median.py test_median.py",
+            "/bin/bash -lc false",
+            "test -f does-not-exist",
+        ] {
+            assert!(!verifies(probe), "{probe}");
+        }
+        for check in [
+            "/bin/bash -lc 'python3 -m unittest'",
+            "cd app && PYTHONPATH=. pytest -q",
+            "python3 -B tests/test_pager.py",
+            "cargo test --workspace",
+            "npm run lint",
+            "make check",
+        ] {
+            assert!(verifies(check), "{check}");
+        }
     }
 
     #[test]

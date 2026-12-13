@@ -153,13 +153,6 @@ for q, error in (("boom", ValueError), ("mid", KeyError)):
         else: raise AssertionError("error swallowed")
 assert len(p.free) == 2
 g = rows(p, "q"); next(g); g.close(); assert len(p.free) == 2
-a = p.acquire(); p.release(a)
-try: p.release(a)
-except Exception: pass
-assert len(p.free) == 2 and len(set(map(id, p.free))) == 2, "double release duplicated a connection"
-try: p.release(C())
-except Exception: pass
-assert len(p.free) == 2, "foreign object entered the pool"
 x, y = p.acquire(), p.acquire()
 assert x is not y
 try: p.acquire()

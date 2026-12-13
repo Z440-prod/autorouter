@@ -28,6 +28,20 @@ The first relay-arm run was invalid: a fixture bug denied the sandbox the engine
 
 The extra uncached input in the AUTO arms is provider cache misses on Sol, not harness additions: see [context-overhead.md](context-overhead.md).
 
+## Harder suite and an escalation bug (2026-12-13)
+
+Six ordinary bug reports with hidden verifiers (`--suite hard`, `benchmarks/perf/velocity-hard.json`). One task was invalid: its verifier demanded behavior the prompt never asked for, and all three arms fixed the reported leak. On the five valid tasks:
+
+| Arm | Passed | Wall | Provider requests | Uncached input | Output | 5-hour window |
+| --- | --- | --- | --- | --- | --- | --- |
+| Direct Astra high | 5/5 | 338 s | 41 | 43k | 10.6k | 5 points |
+| AUTO per task (Sol medium) | 5/5 | 281 s | 35 | 50k | 10.1k | 5 points |
+| AUTO via relay | 5/5 | 336 s | 36 | 111k | 11.8k | 5 points |
+
+The tasks did not separate the models: Sol alone passed all five, so no escalation could have helped. The relay arm still switched to Astra, twice among the valid tasks and once on the invalid one. Each switch was triggered by exploration commands exiting non-zero (a missing `AGENTS.md`, `git log` in an empty repository), and it roughly doubled uncached input through the cold cache and resent instructions. **Fixed after this run:** only failing tests, builds and linters now count. A check run another way (a custom script, a heredoc) is missed, which keeps the current model.
+
+The allowance advantage seen in the pilot did not reproduce here: all arms used the same number of window points.
+
 ## Background jobs
 
 ```sh

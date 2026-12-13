@@ -294,8 +294,8 @@ def live(engine, runtime):
         (root / "engine" / "codex-code-mode-host").symlink_to(engine.with_name("codex-code-mode-host"))
         prompts = [
             "Reply with the single word ready. Run no commands.",
-            "In one program run these shell commands as separate calls: false, then "
-            "test -f does-not-exist, then sleep 2. Do not fix anything. Afterwards run "
+            "In one program run these shell commands as separate calls: python3 -m unittest "
+            "absent, then make absent, then sleep 2. Do not fix anything. Afterwards run "
             "true in a second program and reply with the exit codes.",
         ]
         env = dict(os.environ, AUTOROUTER_VELOCITY_CODEX=str(root / "engine" / "codex"),
@@ -441,7 +441,7 @@ def main():
         report["routing_state_notice"] = states[0]
 
         task = "Add a flag to the parser and keep the public API unchanged"
-        used, events = session([task], [shell("false", "test -f missing", "sleep 1"),
+        used, events = session([task], [shell("python3 -m unittest absent", "make absent", "sleep 1"),
                                         shell("true"), done])
         assert used[0][0] == "gpt-6.2-sol", used
         assert [m for m, _ in used[1:]] == ["gpt-6.3-astra", "gpt-6.3-astra"], used
@@ -456,7 +456,8 @@ def main():
         report["switch_notice"] = notices[0]
 
         used, events = session(["Add a flag to the parser"],
-                               [shell("grep -q absent sample.txt", "rg absent sample.txt", "sleep 1"),
+                               [shell("grep -q absent sample.txt", "rg absent sample.txt", "git log -1",
+                                     "for f in AGENTS.md; do test -f $f; done", "sleep 1"),
                                 done])
         assert len({m for m, _ in used}) == 1, used
         report["searches_are_not_failures"] = used
@@ -464,7 +465,7 @@ def main():
         # No pause after the failures: the update races the engine's next sampling step.
         immediate = []
         for _ in range(5):
-            used, _ = session([task], [shell("false", "test -f missing"), shell("true"), done])
+            used, _ = session([task], [shell("python3 -m unittest absent", "make absent"), shell("true"), done])
             immediate.append([m for m, _ in used].index("gpt-6.3-astra")
                              if any(m == "gpt-6.3-astra" for m, _ in used) else None)
         report["first_astra_request_without_pause"] = immediate
