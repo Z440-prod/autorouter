@@ -314,10 +314,7 @@ fn draw_footer(f: &mut Frame, app: &App, r: Rect) {
 }
 
 fn draw_strip(f: &mut Frame, app: &App, r: Rect) {
-    let spin = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
-    let i = (app.started.elapsed().as_millis() / 100) as usize % spin.len();
-    let elapsed = app.run_started.map(|t| fmt_dur(t.elapsed().as_secs_f64())).unwrap_or_default();
-    let mut s = format!(" {} working · {} elapsed", spin[i], elapsed);
+    let mut s = " Task running".to_string();
     if let Some(t) = &app.task {
         let nodes = t["nodes"].as_object();
         if let Some(n) = nodes {

@@ -6,12 +6,17 @@ mod md;
 mod theme;
 mod ui;
 
-use ratatui::crossterm::event::{self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture, Event, KeyEventKind};
+use futures_util::StreamExt;
+use ratatui::crossterm::event::{
+    DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture, Event,
+    EventStream, KeyEventKind,
+};
 use ratatui::crossterm::execute;
 use std::io::stdout;
-use std::time::Duration;
+use std::time::Instant;
 
-fn main() {
+#[tokio::main(flavor = "current_thread")]
+async fn main() {
     if std::env::args().any(|a| a == "--version") {
         println!("autorouter-tui {}", env!("CARGO_PKG_VERSION"));
         return;
@@ -26,7 +31,7 @@ fn main() {
     let mut app = app::App::new(be);
     let mut terminal = ratatui::init();
     let _ = execute!(stdout(), EnableBracketedPaste, EnableMouseCapture);
-    let result = run(&mut terminal, &mut app);
+    let result = run(&mut terminal, &mut app).await;
     let _ = execute!(stdout(), DisableBracketedPaste, DisableMouseCapture);
     ratatui::restore();
     app.shutdown();
@@ -42,27 +47,30 @@ fn main() {
     }
 }
 
-fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut app::App) -> std::io::Result<()> {
-    loop {
-        app.pump();
-        app.tick();
-        terminal.draw(|f| ui::draw(f, app))?;
-        if app.quit {
-            return Ok(());
-        }
-        if event::poll(Duration::from_millis(60))? {
-            loop {
-                match event::read()? {
-                    Event::Key(k) if k.kind != KeyEventKind::Release => app.on_key(k),
-                    Event::Paste(s) => app.paste(&s),
-                    Event::Mouse(m) => app.on_mouse(m.kind),
-                    Event::Resize(_, _) => {}
-                    _ => {}
-                }
-                if app.quit || !event::poll(Duration::from_millis(0))? {
-                    break;
-                }
-            }
+async fn wait_deadline(deadline: Option<Instant>) {
+    if let Some(deadline) = deadline {
+        tokio::time::sleep_until(deadline.into()).await;
+    } else {
+        std::future::pending().await
+    }
+}
+
+async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut app::App) -> std::io::Result<()> {
+    let mut events = EventStream::new();
+    while !app.quit {
+        terminal.draw(|frame| ui::draw(frame, app))?;
+        let deadline = app.next_deadline();
+        tokio::select! {
+            event = events.next() => match event.transpose()? {
+                Some(Event::Key(key)) if key.kind != KeyEventKind::Release => app.on_key(key),
+                Some(Event::Paste(text)) => app.paste(&text),
+                Some(Event::Mouse(mouse)) => app.on_mouse(mouse.kind),
+                None => break,
+                _ => {}
+            },
+            message = app.next_backend() => app.backend_message(message),
+            _ = wait_deadline(deadline) => app.tick(),
         }
     }
+    Ok(())
 }
