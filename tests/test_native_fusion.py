@@ -157,13 +157,16 @@ class NativeFusion(unittest.TestCase):
                                           "preflight", "stalled", "unpublished", "branches", "budget", "escalated")}
         kept["nodes"] = state.get("nodes")
         kept["attempts"] = [{k: a.get(k) for k in ("node", "role", "status", "failure", "tool_calls", "verified",
-                                                   "joint_verification", "prompt_parts_bytes", "reserved_tokens")}
+                                                   "joint_verification", "prompt_parts_bytes", "reserved_tokens",
+                                                   "context") if k != "context" or k in a}
                             for a in state.get("attempts", [])]
         kept["verification"] = [{k: v.get(k) for k in ("argv", "exit_code", "passed", "repository", "revision")}
                                 for v in state.get("verification") or []]
         integration = state.get("integration") or {}
         kept["integration"] = {k: integration.get(k) for k in ("commit", "changed", "commits")}
         return kept
+
+    keep_context = False  # Python records no measurements, so comparisons drop them
 
     def normalize(self, record, base, port):
         identifiers = {}
@@ -181,6 +184,7 @@ class NativeFusion(unittest.TestCase):
 
         def walk(value):
             if isinstance(value, dict):
+                value = {k: v for k, v in value.items() if not (k == "context" and not self.keep_context and "tool_result_bytes" in (v or {}))}
                 return {text(k): "<volatile>" if k in VOLATILE and v is not None else walk(v)
                         for k, v in sorted(value.items())}
             if isinstance(value, list):
@@ -480,6 +484,28 @@ assert [name for _, name in socket.if_nameindex()] == ["lo"], socket.if_nameinde
                 self.assertEqual(result, self.last(record)["local_first_result"]["result"])
         record = self.both([self.run_args("--local-first")], {"work": BOTH})
         self.assertEqual("skipped", self.last(record)["local_first_result"]["result"])
+
+    def test_context_is_measured_per_turn(self):
+        """Native only: instructions, evidence, tool traffic and reuse, counted on each attempt."""
+        calls = {"investigate": {"calls": [{"tool": "read_file", "args": {"path": "a.py"}}],
+                                 "reply": {"summary": "Both values are wrong", "plan": ["set them"],
+                                           "needs_changes": True, "blockers": []}},
+                 "implement": {"calls": [{"tool": "write_file", "args": {"path": "a.py", "content": "VALUE = 10\n"}},
+                                         {"tool": "write_file", "args": {"path": "b.py", "content": "VALUE = 20\n"}}],
+                               "reply": {"summary": "Set them", "findings": [], "blockers": [],
+                                         "next_action": "Merge."}}}
+        self.keep_context = True
+        record = self.run_one(True, {}, {}, [self.run_args("--mock", "{base}/mock.json", "--agent", "on", provider="mock")], {}, calls)
+        state = record["state"][0]
+        self.assertEqual("verified", state["status"], record["steps"])
+        measured = [a["context"] for a in state["attempts"]]
+        self.assertGreaterEqual(len(measured), 2, record["steps"])
+        for turn in measured:
+            self.assertGreater(turn["instruction_bytes"], 0)
+            self.assertGreater(turn["tool_declaration_bytes"], 0)
+            self.assertGreater(turn["tool_result_bytes"], 0)
+        self.assertEqual(0, measured[0]["cacheable_prefix_bytes"])
+        self.assertGreater(measured[1]["cacheable_prefix_bytes"], 0)
 
     @staticmethod
     def remock(**mock):

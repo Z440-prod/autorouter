@@ -135,7 +135,9 @@ def state_of(repo):
 def scrub(value, key=""):
     if isinstance(value, dict):
         return {k: "<volatile>" if VOLATILE.search(k) and v is not None else scrub(v, k)
-                for k, v in value.items()}
+                for k, v in value.items()
+                # Context measurements exist only in the native loop.
+                if not (k == "context" and isinstance(v, dict) and "tool_result_bytes" in v)}
     if isinstance(value, list):
         return [scrub(v, key) for v in value]
     return value

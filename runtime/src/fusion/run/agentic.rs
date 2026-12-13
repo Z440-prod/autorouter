@@ -1095,12 +1095,14 @@ impl Run {
         let Some(bench) = self.bench.as_mut() else {
             return Ok((false, "This task has no mediated tools".into()));
         };
-        bench.call(
+        let reply = bench.call(
             params["tool"].as_str().unwrap_or_default(),
             &params["arguments"],
             exhausted,
             pressure,
-        )
+        )?;
+        self.measure_tool_result(reply.1.len());
+        Ok(reply)
     }
 
     /// The tool catalogue for the next turn, or null without a workbench.

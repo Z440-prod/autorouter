@@ -30,6 +30,7 @@ const POLL: Duration = Duration::from_millis(150);
 
 mod agentic;
 mod console;
+mod context;
 mod diagnostic;
 mod local;
 
@@ -365,6 +366,8 @@ pub struct Run {
     /// Show one pane per frontier provider.
     pub split: bool,
     screen_open: std::cell::Cell<bool>,
+    /// The last prompt given to each provider, to measure the prefix a cache could reuse.
+    last_prompt: std::collections::HashMap<String, String>,
     start: Instant,
     project: Project,
     done: Vec<Done>,
@@ -457,6 +460,7 @@ impl Run {
             quiet,
             split: false,
             screen_open: Default::default(),
+            last_prompt: Default::default(),
             start: Instant::now(),
             project,
             done: Vec::new(),
@@ -821,12 +825,15 @@ impl Run {
             .collect();
         let handoffs = prompt.get("handoffs").map_or_else(|| "[]".into(), encode);
         let generation = self.task.attempts.len() + 1;
+        let previous = self.last_prompt.get(provider).map(String::as_str);
+        let context = self.measure(node, provider, &model, &prompt, &raw, previous);
+        self.last_prompt.insert(provider.to_owned(), raw.clone());
         let attempt: Attempt = serde_json::from_value(json!({
             "node": node, "role": role, "provider": provider, "model": model, "effort": effort,
             "model_reason": reason, "transport": transport, "task_id": self.task.id,
             "prompt_sha256": prompt_hash, "harness": self.harness, "prompt_parts_bytes": parts,
             "prompt_bytes": size, "handoff_bytes": handoffs.len(), "reserved_tokens": reserved,
-            "status": "active", "thread": resume, "generation": generation}))
+            "status": "active", "thread": resume, "generation": generation, "context": context}))
         .map_err(|e| Fail::Runtime(e.to_string()))?;
         self.task.attempts.push(attempt);
         self.save(

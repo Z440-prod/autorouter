@@ -140,6 +140,7 @@ class NativeAdmission(unittest.TestCase):
 
         def walk(value):
             if isinstance(value, dict):
+                value = {k: v for k, v in value.items() if not (k == "context" and "tool_result_bytes" in (v or {}))}
                 return {text(k): "<volatile>" if k in VOLATILE and v is not None else walk(v)
                         for k, v in sorted(value.items())}
             if isinstance(value, list):
