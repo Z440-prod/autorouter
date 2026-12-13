@@ -1,4 +1,41 @@
-# AutoRouter Velocity 6.2.0-rc.3
+# AutoRouter Velocity 6.2.0-rc.4
+
+RC4 is installed on the Z440 from `34c192a`. It is **not Stable**: Fusion, the provider adapters and most administration commands are still Python. The [migration inventory](native-migration.md) lists each one.
+
+## Changed since RC3
+
+- **Graph service works.** Graph roots come from `graphs.<name>` in `config.json`, else the root each graph already records, else (for `autorouter`) the installed sources. A missing project is skipped. Nothing depends on a directory beside the release. Existing graph data, including earlier `.corrupt-*` copies, was left in place.
+- **Unchanged graphs are not rebuilt.** A file-time walk replaces a `graphify` run: on the 5,066-file native graph, 7.7 s wall, 7.7 CPU-seconds and 544 MB peak became 0.03 s and 4.7 MB. An edit that preserves an older modification time is missed until `graph refresh --force`.
+- **Native memory watcher.** The existing `autorouter-memory.service` now runs the Rust binary (8.4 MB RSS).
+- **Background jobs** (below).
+- **`autorouter-core` crate** holds state, memory, watcher, graph and MCP.
+
+## Background jobs
+
+```sh
+autorouter job add [--auto-resume] [--dir DIR] [--attempts 3] [--timeout 1800] -- "task"
+autorouter job list | show ID | pause ID | resume ID | cancel ID | clear
+```
+
+`autorouter-jobs.timer` starts one worker pass a minute; it does nothing until a job exists. Each pass runs at most one job, as `exec` under the usual workspace sandbox with no approvals granted. States: `queued`, `running`, `paused`, `provider_exhausted`, `completed`, `failed`, `cancelled`. At a spent window queued jobs are parked with the reset time and no inference is requested; after the reset only `--auto-resume` jobs continue, in the same conversation. A job interrupted mid-run is paused, never replayed. Failures are not retried. Pausing a running job is not supported; cancel it. There is no token budget per job, only attempts and time.
+
+## RC4 test evidence
+
+14 runtime and core Rust tests and 8 TUI tests with strict Clippy; 184 Python tests (4 skipped) and 16 ledger tests; the routing fixture with the real terminal; seven scheduler scenarios on the real engine; RC1's acceptance suite (reattach p95 7.9 ms, IPC p95 0.79 ms, idle engine RSS 81 MiB); RustSec audit with no advisories; activation and rollback, including the job timer, in a temporary HOME. After activation the watcher and service process trees contained no Python.
+
+Not measured in RC4: authenticated startup, per-session PSS, context assembly and model-switch overhead.
+
+## Where Python still runs
+
+`run`, `fusion`, `fusion-mcp` as registered in host agents, `status`, `doctor`, `learning`, `security`, `install`, the other `autorouter-admin` commands, and the update and evaluation timers.
+
+## Roll back
+
+`~/.local/lib/autorouter/releases/fusion-34c192a/rollback.sh` returns to the earlier RC4 build `8c81559`; running that release's `rollback.sh` then returns to RC3.
+
+---
+
+# 6.2.0-rc.3
 
 RC3 is installed on the Z440 from `77fbd37`. It is a release candidate, not Stable: the Rust migration is incomplete and live validation is recorded below. RC2 sections that follow still describe routing, switching and security unless this section says otherwise.
 

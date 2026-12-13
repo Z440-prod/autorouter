@@ -1,49 +1,50 @@
 # Infrastructure handover for PROJECT FORGE
 
-State as of Velocity 6.2.0-rc.3 (2026-12-13). Forge has not been started. Everything lives in the
-single binary crate `runtime/`; nothing has been split into a library yet. Split when Forge is the
-second consumer, so the interface is shaped by a real caller.
+State as of Velocity 6.2.0-rc.4 (2026-12-13). Forge has not been started.
 
 ## What Velocity owns, and what it borrows
 
 The coding engine is **not** ours. Sandbox, permission enforcement, tool broker, Code Mode, session
-store, compaction, repository tools and MCP *client* are the pinned Codex 0.177.4 package, driven
-through its App Server protocol. Forge can reuse them the same way, but cannot lift them out as
-Rust components.
+store, compaction and MCP client are the pinned Codex 0.177.4 package, driven through its App Server
+protocol. Forge can use them the same way but cannot lift them out as Rust components.
 
-| Component | Where | Reusable as is | Coupling to remove |
-| --- | --- | --- | --- |
-| Private state store (0700 dir, atomic bounded JSON) | `registry.rs` `State` | yes | move to its own module |
-| JSON-RPC client over private Unix socket or stdio | `rpc.rs` | mostly | `initialize` payload and error text are Codex's |
-| Memory index (FTS5, secret filter, symlink refusal) | `memory.rs` | yes | depends only on the `Result` alias |
-| Graph retrieval with source freshness checks | `graph.rs` | yes | Graphify file format |
-| Read-only MCP server | `mcp.rs` | yes | tool list is AutoRouter's |
-| Demand assessment and receipts | `routing.rs` `Demand`, `Receipt` | yes | English keyword heuristic |
-| Model selection | `routing.rs` `select` | no | `family()` reads OpenAI ID suffixes |
-| Relay: per-turn and mid-turn switching | `relay.rs` | no | Codex protocol throughout |
-| Catalog, entitlement and spend checks | `registry.rs` | no | ChatGPT only |
-| Daemon | systemd unit plus `server()` in `main.rs` | pattern only | the daemon *is* the Codex App Server |
-| Benchmark harness with hidden verifiers | `scripts/benchmark-intelligence.py` | yes | arm commands |
-| Scripted-provider end-to-end fixture | `scripts/test-velocity-routing.py` | yes | Responses API events |
+## Reuse now: the `autorouter-core` crate (`runtime/core`)
 
-Not available in Rust: multi-provider orchestration, task scheduling, resource budgets, the job
-queue, context assembly and the Anthropic and local adapters. They are Python (`fusion*.py`,
-`providers.py`, `universal.py`).
-
-## Interfaces
+It depends on no model provider and tests on its own (`cargo test -p autorouter-core`).
 
 ```rust
-Memory::open(vault, database)?.ensure_current()?;          // then search(query, limit, folder), status()
-graph::query(source_root, index_dir, topic) -> Value;      // never errors; reports a status
-State::open(dir)?.load::<T>(name)?; .save(name, &value)?;  // private, bounded, atomic
-Demand::assess(objective, phase, failures);                // -> level
-routing::select(catalog, prefs, &demand, remaining, history, previous) -> Receipt;
+pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+State::open(dir)?;                      // private 0700 directory
+state.load::<T>(name)?; state.save(name, &value)?; state.lock_preferences()?; state.path();
+
+memory::Memory::open(vault, database)?; // .ensure_current()?, .reindex()?, .search(query, limit, folder)?,
+                                        // .status()?, .heartbeat()?, .directories()
+watch::run(memory)?;                    // blocks; inotify with periodic reconciliation
+
+graph::projects(state, &config, release, home) -> Vec<(name, root, directory)>;
+graph::refresh(root, directory, force)?; graph::status(root, directory); graph::query(root, directory, topic);
+
+mcp::Server::new(state_dir, projects, vault)?.serve()?;   // .handle(line), .knowledge(args)
 ```
 
-Out of process: `autorouter memory-mcp` (MCP over stdio) and `autorouter route-phase` (JSON on stdin:
-`catalog`, `preferences`, `objective`, `phase`, `failures`, `remaining`; prints a receipt). The
-Python Fusion runtime already uses `route-phase`, which is the working integration example
-(`adaptive_phase` in `src/autorouter/fusion.py`).
+## Still inside the application
+
+| Component | Where | What would have to change to share it |
+| --- | --- | --- |
+| Job scheduler | `jobs.rs` | takes two injected functions: "is allowance available" and "run this task" |
+| Demand assessment, receipts | `routing.rs` | move `Demand` and `Receipt`; `select` reads OpenAI ID suffixes |
+| IPC client | `rpc.rs` | `initialize` payload and messages are Codex's |
+| Relay, daemon | `relay.rs`, `main.rs` | Codex protocol throughout |
+| Benchmark and fixtures | `scripts/` | arm commands and Responses events |
+
+Not available in Rust at all: multi-provider orchestration, provider-independent resource accounting,
+context assembly, verification and repository indexing. See [native-migration.md](native-migration.md).
+
+The job scheduler is the next extraction, when Forge needs it: the trait should be shaped by that caller.
+
+Out of process: `autorouter memory-mcp` (MCP over stdio), `autorouter route-phase` (JSON in, routing
+receipt out; `adaptive_phase` in `fusion.py` is the working example) and `autorouter job`.
 
 ## Security assumptions to carry over
 
@@ -63,9 +64,9 @@ Python Fusion runtime already uses `route-phase`, which is the working integrati
 
 ## Recommended architecture
 
-A library crate (state, ipc, memory, graph, receipts, policy traits), a provider crate per backend,
-and binaries for the daemon and clients. Own the daemon protocol, so sessions, budgets and queued work
-do not depend on one vendor's App Server. Add a trait only when a second implementation exists.
+Depend on `autorouter-core`; add a provider crate per backend and binaries for the daemon and clients.
+Own the daemon protocol, so sessions, budgets and queued work do not depend on one vendor's App Server.
+Add a trait only when a second implementation exists.
 
 ## Known limitations
 
