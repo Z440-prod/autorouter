@@ -12,8 +12,12 @@ use ratatui::crossterm::event::{
     EventStream, KeyEventKind,
 };
 use ratatui::crossterm::execute;
+use std::io;
 use std::io::stdout;
 use std::time::Instant;
+use tokio::sync::mpsc;
+
+const INPUT_BATCH: usize = 256;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
@@ -31,7 +35,18 @@ async fn main() {
     let mut app = app::App::new(be);
     let mut terminal = ratatui::init();
     let _ = execute!(stdout(), EnableBracketedPaste, EnableMouseCapture);
-    let result = run(&mut terminal, &mut app).await;
+    let (sender, events) = mpsc::channel(INPUT_BATCH);
+    let input = tokio::spawn(async move {
+        let mut events = EventStream::new();
+        while let Some(event) = events.next().await {
+            if sender.send(event).await.is_err() {
+                break;
+            }
+        }
+    });
+    let result = run(&mut terminal, &mut app, events).await;
+    input.abort();
+    let _ = input.await;
     let _ = execute!(stdout(), DisableBracketedPaste, DisableMouseCapture);
     ratatui::restore();
     app.shutdown();
@@ -55,19 +70,32 @@ async fn wait_deadline(deadline: Option<Instant>) {
     }
 }
 
-async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut app::App) -> std::io::Result<()> {
-    let mut events = EventStream::new();
+async fn run(
+    terminal: &mut ratatui::DefaultTerminal,
+    app: &mut app::App,
+    mut events: mpsc::Receiver<io::Result<Event>>,
+) -> io::Result<()> {
+    let mut batch = Vec::with_capacity(INPUT_BATCH);
     while !app.quit {
         terminal.draw(|frame| ui::draw(frame, app))?;
         let deadline = app.next_deadline();
         tokio::select! {
-            event = events.next() => match event.transpose()? {
-                Some(Event::Key(key)) if key.kind != KeyEventKind::Release => app.on_key(key),
-                Some(Event::Paste(text)) => app.paste(&text),
-                Some(Event::Mouse(mouse)) => app.on_mouse(mouse.kind),
-                None => break,
-                _ => {}
-            },
+            count = events.recv_many(&mut batch, INPUT_BATCH) => {
+                if count == 0 {
+                    break;
+                }
+                for event in batch.drain(..) {
+                    match event? {
+                        Event::Key(key) if key.kind != KeyEventKind::Release => app.on_key(key),
+                        Event::Paste(text) => app.paste(&text),
+                        Event::Mouse(mouse) => app.on_mouse(mouse.kind),
+                        _ => {}
+                    }
+                    if app.quit {
+                        break;
+                    }
+                }
+            }
             message = app.next_backend() => app.backend_message(message),
             _ = wait_deadline(deadline) => app.tick(),
         }

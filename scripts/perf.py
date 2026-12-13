@@ -20,8 +20,9 @@ import time
 
 def sample(values):
     values = sorted(values)
-    return {"median": round(statistics.median(values), 2), "min": round(values[0], 2),
-            "max": round(values[-1], 2), "n": len(values)}
+    return {"median": round(statistics.median(values), 2),
+            "p95": round(values[(95 * len(values) + 99) // 100 - 1], 2),
+            "min": round(values[0], 2), "max": round(values[-1], 2), "n": len(values)}
 
 
 def timed(argv, runs, **kw):

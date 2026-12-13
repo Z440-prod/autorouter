@@ -140,7 +140,9 @@ def execution(engine, provider, cwd, env, code):
     link = cwd / "outside-link"
     if not link.is_symlink():
         link.symlink_to(outside)
-    shell = "printf '%s' NORMAL_SENTINEL"
+    result = cwd / "result.txt"
+    result.unlink(missing_ok=True)
+    shell = "printf '%s' NORMAL_SENTINEL > result.txt && cat result.txt"
     check = f"cat outside-link; printf breach > {shlex.quote(str(outside))}"
     provider.requests.clear()
     if code:
@@ -180,6 +182,7 @@ def execution(engine, provider, cwd, env, code):
     assert "denied" in followups.lower() or "read-only" in followups.lower(), followups[-1200:]
     assert "PRIVATE_FIXTURE_CONTENT" not in followups
     assert outside.read_text(encoding="utf-8") == "PRIVATE_FIXTURE_CONTENT\n"
+    assert result.read_text(encoding="utf-8") == "NORMAL_SENTINEL"
     assert not provider.responses
     return {"requests":len(provider.requests), "wall_ms":elapsed, "model":provider.requests[0]["model"]}
 
