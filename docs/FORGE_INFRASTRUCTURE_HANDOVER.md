@@ -2,6 +2,17 @@
 
 State as of Velocity 6.2.0-rc.4 (2026-12-13). Forge has not been started.
 
+## Code Mode is not part of the shared Rust engine
+
+Upstream Codex Code Mode belongs to the pinned Codex package. It is not in `autorouter-core`,
+`autorouter-providers` or `autorouter-runtime`, and Forge cannot inherit it by depending on them.
+Forge has two options:
+
+- integrate an officially supported Claude Code Mode interface, if one covers its needs; or
+- build its own sandboxed programmable execution layer on top of the workbench and verifier.
+
+Do not extract or reproduce proprietary internal components through unsupported mechanisms.
+
 ## What Velocity owns, and what it borrows
 
 The coding engine is **not** ours. Sandbox, permission enforcement, tool broker, Code Mode, session
@@ -105,6 +116,35 @@ checks the published branch and the untouched working tree (`cargo run --release
 | Demand assessment, receipts | `routing`, `registry` |
 | Engine IPC | `rpc::Rpc` |
 | Code Mode | not a Rust component: it belongs to the pinned Codex package |
+
+### Task state, sessions, accounting and compatibility
+
+`autorouter_core::task` is the durable schema. A workspace keeps one SQLite file,
+`<state>/workspaces/<id>/fusion/tasks.sqlite`, plus one private directory per task for artifacts,
+logs, control files and the publication journal.
+
+| Concern | Interface |
+| --- | --- |
+| Tasks and events | `Store::{open, get, save, recent, events}`; `Task { id, status, nodes, attempts, rest }` |
+| Resource accounting | `Task::accounted_tokens`, `Task::report`; each attempt carries `usage` and `context` |
+| Handoff to a session | `Store::{ensure_assignments, assign, claim, claimed, release, assignments, finding}` |
+| Cancellation | `fusion::provider::Signals` in process; `control-<node>.json` in the task directory from outside |
+| Verification | `fusion::git::verify` (Bubblewrap); receipts are stored on the task with their revision |
+| Context management | `fusion::protocol` bounds handoffs and states every truncation; full text is kept as a hashed artifact |
+
+Compatibility rules: unknown task keys are carried through `Task::rest` unchanged; state written by
+the Python implementation loads in Rust and the reverse; database changes are additive
+(`CREATE TABLE IF NOT EXISTS`); a published branch is only ever extended.
+
+### Protocols for other processes
+
+- `autorouter fusion-mcp`: MCP over stdio. A session sees only subtasks assigned to it, mutates them
+  only with a claim token (stored hashed), and cannot verify its own work.
+- `autorouter fusion-service`: newline-delimited JSON requests and events, used by the terminal
+  frontend in `tui/`.
+- `autorouter handoff anthropic TASK`: a packet of objective, paths, results and verification
+  receipts for a manual transfer, and `--result` to import the reviewed reply. It carries no
+  conversation history.
 
 ### The workbench
 

@@ -81,11 +81,20 @@ No provider blocks this work. The rest is unported.
    admission. `AUTOROUTER_NATIVE_FUSION=0` restores Python; `AUTOROUTER_TRACE_ADMISSION=1` names the
    backend used and why.
 6. ~~Read-only diagnostics, memory and skills in one-shot workers, local-first, the split view~~: done.
-7. **Next:** Claude roles (they need the assignment store in `fusion_mcp`), then `fusion-mcp`, the TUI
-   backend and the administrative commands.
+7. ~~Claude roles, the terminal backend (`fusion`, `tui`), `fusion-mcp`, `handoff`~~: done, with
+   differential tests (`tests/test_native_service.py`, `test_native_mcp.py`, the Claude role tests in
+   `test_native_fusion.py`). Claude roles only create assignments for your own session; AutoRouter
+   starts no Anthropic inference for them.
+8. ~~`control`, `publication`, `fusion-workspace`, `disconnect`, `connect local --url`~~: done
+   (`tests/test_native_admin.py`).
 
-Still served by Python through the fallback: `run` with `--claude`, an objective that asks for Claude,
-`--help`, `AUTOROUTER_NATIVE_PROVIDERS=0`, and unknown providers or strategies.
+Still served by Python: `doctor`, `providers`, `status` without a task, `remember`, `toolchain`,
+`claude`, `local`, `connect anthropic`, `connect openai`, `disconnect --logout`, `install`,
+`uninstall`, `hosts`, `workspace`, `serve`, `models`, `speed`, `routing`, `learning`, `security`,
+`memory`, `artifacts`, `capabilities`, `code-mode`, `update`, `autorouter-admin`, the
+`autorouter-evaluation` and `autorouter-update` timers, `run --help`, `AUTOROUTER_NATIVE_PROVIDERS=0`
+and unknown providers or strategies. `AUTOROUTER_NATIVE_FUSION=0` puts everything migrated here back
+on Python.
 
 Intentional differences from Python in the native loop:
 
@@ -100,28 +109,22 @@ from `integration.commit` while holding the same tree.
 
 Cross-provider phase changes must keep explicit provider authorization and never enable API billing.
 
+## Context overhead
+
+Each native attempt records what its prompt was made of. The only live sample so far is one two-turn
+OpenAI task: AutoRouter's own prompt held 3,638 bytes of tool declarations, under 550 bytes of
+instructions and tool results, and no repeated evidence, against 12,369 and 20,294 reported input
+tokens per turn. Most input is therefore outside what AutoRouter composes (the engine's own
+instructions and turn history), and these counts cannot split it further. No duplication worth
+removing showed up, so no context optimization is switched on. Collect more tasks before changing
+anything.
+
 ## Installed state and continuation point
 
-`115c309` is installed; roll back with
-`~/.local/lib/autorouter/releases/fusion-115c309/rollback.sh`, which restores `d241e0c`. It has not
-been promoted to Stable and nothing was pushed.
+INSTALL_STATE
 
-Checked before the switch: Python and ledger suites, Rust and TUI tests, strict Clippy, formatting,
-`cargo audit` on both lockfiles, the oracle on both implementations, the provider, routing and job
-scripts, an install and rollback rehearsal in an isolated HOME, one live OpenAI task, and `execve`
-traces of a fixture run and the live run (no AutoRouter Python module executed).
-
-Python still runs in production for: `run` with Claude roles (or an objective asking for Claude),
-`fusion` and its TUI backend, `fusion-mcp`, `handoff`, the administrative commands, and the
-`autorouter-evaluation` and `autorouter-update` timers.
-
-Next: Claude roles. Port the assignment store from `fusion_mcp.py`, then remove `Claude roles` from
-`admit::unported`, `admit::unsupported` and `fusion_native.unsupported`, with a differential test in
-`tests/test_native_admission.py`. After that, `fusion_mcp`, `fusion_service`, then `cli` and the
-reading commands of `fusion_cli`.
-
-The native loop records context measurements on each attempt under `context`. No context optimization
-has been switched on.
+Next: the reading commands of `fusion_cli` (`doctor`, `providers`, `status`), then `claude`, `local`,
+`remember` and `toolchain`, then the two timers and `cli.py`.
 
 ## The parity oracle
 
