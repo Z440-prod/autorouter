@@ -42,6 +42,10 @@ The tasks did not separate the models: Sol alone passed all five, so no escalati
 
 The allowance advantage seen in the pilot did not reproduce here: all arms used the same number of window points.
 
+### Fast and Persistent
+
+Three alternating `astra/low` runs each on a 500-word text answer: Standard median 25.0 s, Fast 21.5 s (about 14% less wall time, startup included), similar output length. The six calls together used 4 points of the 5-hour window; the window figure cannot split that between the two. That is too little benefit, at an unknown cost, to select Fast automatically, so **Standard stays the default** and Fast stays a manual `speed` setting. Persistent effort is accepted by the provider but has not been compared on quality, so AUTO does not select it.
+
 ## Background jobs
 
 ```sh
