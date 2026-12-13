@@ -1,15 +1,20 @@
 """`autorouter run` admitted by the Rust binary must leave the same task record, say the same things
 and refuse the same requests as the Python admission it replaces. Each scenario runs once per backend
 from identical repositories, and the native run must say that it did not fall back."""
+import fcntl
 import hashlib
 import json
 import os
 from pathlib import Path
+import pty
 import re
 import sqlite3
+import struct
 import subprocess
 import sys
 import tempfile
+import termios
+import threading
 import unittest
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -44,7 +49,29 @@ INSPECT = {"investigate": {"reply": {"summary": "Looked", "findings": [], "plan"
 class NativeAdmission(unittest.TestCase):
     maxDiff = None
 
-    def run_one(self, native, commands, mock, setup):
+    @staticmethod
+    def terminal(command, **options):
+        """Run with stderr on a 100x30 terminal and return what was drawn there."""
+        master, slave = pty.openpty()
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 100, 0, 0))
+        drawn = bytearray()
+
+        def read():
+            try:
+                while chunk := os.read(master, 4096):
+                    drawn.extend(chunk)
+            except OSError:
+                pass
+        reader = threading.Thread(target=read)
+        reader.start()
+        process = subprocess.run(command, stdout=subprocess.PIPE, stderr=slave, text=True, **options)
+        os.close(slave)
+        reader.join(10)
+        os.close(master)
+        process.stderr = drawn.decode(errors="replace").replace("\r\n", "\n")
+        return process
+
+    def run_one(self, native, commands, mock, setup, run=subprocess.run):
         temp = tempfile.TemporaryDirectory(prefix=".velocity-admit-", dir=Path.home())
         self.addCleanup(temp.cleanup)
         base = Path(temp.name)
@@ -74,8 +101,11 @@ class NativeAdmission(unittest.TestCase):
                 args(base, repo, workspace, task)
                 continue
             words = [w.replace("{task}", task).replace("{base}", str(base)) for w in args]
-            done = subprocess.run([*program, "run", *words], cwd=repo, env=env, stdin=subprocess.DEVNULL,
-                                  capture_output=True, text=True, timeout=120)
+            options = {} if run is self.terminal else {"capture_output": True, "text": True}
+            done = run([*program, "run", *words], cwd=repo, env=env, stdin=subprocess.DEVNULL, timeout=120,
+                       **options)
+            if run is self.terminal:
+                self.screens.append(done.stderr)
             trace = [line for line in done.stderr.splitlines() if line.startswith("AutoRouter admission: ")]
             backends.append(trace[0].partition(": ")[2] if trace else None)
             try:
@@ -300,11 +330,26 @@ class NativeAdmission(unittest.TestCase):
                            ["did the tests pass?"], ["is it done yet?"])
         self.assertEqual(len(record["state"]), 1)
 
-    def test_unported_paths_still_run_in_the_compatibility_backend(self):
-        for reason, extra in (("split-screen console", ["--split"]),):
-            with self.subTest(reason=reason):
-                self.both(self.run_args("Fix the value", "--file", "a.py", "--verify", CHECK,
-                                        "--agent", "off", *extra), fallback=reason)
+    def test_split_view_runs_natively(self):
+        self.both(self.run_args("Fix the value", "--file", "a.py", "--verify", CHECK, "--agent", "off", "--split"))
+
+    def test_split_screen_in_a_terminal(self):
+        args = [w for w in self.run_args("Fix the value", "--file", "a.py", "--verify", CHECK, "--agent", "off",
+                                         "--split") if w != "--quiet"]
+        frames = []
+        for native in (False, True):
+            self.screens = []
+            self.run_one(native, [args], ANSWERS, None, run=self.terminal)
+            (screen,) = self.screens
+            self.assertEqual(1, screen.count("\x1b[?1049h"))
+            self.assertEqual(1, screen.count("\x1b[?1049l"), screen[-300:])
+            frame = screen.split("\x1b[H\x1b[2J")[-1].split("\x1b[?1049l")[0]
+            frames.append(re.sub(r"Fusion [0-9a-f]{24}  \d+\.\ds", "Fusion <task>", frame))
+        self.assertEqual(*frames)
+
+    def test_claude_requests_still_run_in_the_compatibility_backend(self):
+        self.both(self.run_args("Fix the value without asking anyone but claude", "--file", "a.py", "--verify",
+                                CHECK, "--agent", "off"), fallback="the objective asks for Claude")
 
 
 if __name__ == "__main__":

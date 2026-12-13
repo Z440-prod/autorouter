@@ -1,7 +1,7 @@
 """Hands an admitted task to the Rust orchestrator when it covers everything the task needs.
 
 `autorouter run` is admitted by the Rust binary itself; this bridge serves the tasks Python admits.
-Claude roles and the split-screen console are still executed by Python."""
+Claude roles and the structured frontend are still served by Python."""
 import json
 import os
 import subprocess
@@ -22,7 +22,7 @@ def unsupported(state, options, adapters, knowledge):
         (state["strategy"] not in {"agentic", "diagnostic"} and any(state.get(k) for k in ("verify_repos", "repos")),
          "repository commands outside an agentic task"),
         (fusion_preflight.asks_for_claude(state["objective"]), "the objective asks for Claude"),
-        (getattr(options, "split", False) or getattr(options, "emit", None) is not None, "interactive console"),
+        (getattr(options, "emit", None) is not None, "interactive console"),
         (not set(adapters) <= {"openai", "anthropic", "local", "mock"}, "unknown provider"),
     ]
     return next((reason for applies, reason in reasons if applies), None)
@@ -47,7 +47,7 @@ def execute(root, store, state, options, adapters, statuses, knowledge=()):
     store.save(state, "admitted", {})
     request = {
         "root": str(root), "task": state["id"], "harness": __version__,
-        "quiet": bool(options.quiet), "planOnly": bool(options.plan_only),
+        "quiet": bool(options.quiet), "planOnly": bool(options.plan_only), "split": bool(options.split),
         "statuses": statuses, "knowledge": list(knowledge),
         "providers": [specification(name, adapter, state, options) for name, adapter in adapters.items()],
     }

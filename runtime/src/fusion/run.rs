@@ -29,6 +29,7 @@ const EFFORTS: [&str; 7] = ["none", "minimal", "low", "medium", "high", "xhigh",
 const POLL: Duration = Duration::from_millis(150);
 
 mod agentic;
+mod console;
 mod diagnostic;
 mod local;
 
@@ -361,6 +362,9 @@ pub struct Run {
     pub events: Receiver<Message>,
     pub harness: String,
     pub quiet: bool,
+    /// Show one pane per frontier provider.
+    pub split: bool,
+    screen_open: std::cell::Cell<bool>,
     start: Instant,
     project: Project,
     done: Vec<Done>,
@@ -451,6 +455,8 @@ impl Run {
             events,
             harness,
             quiet,
+            split: false,
+            screen_open: Default::default(),
             start: Instant::now(),
             project,
             done: Vec::new(),
@@ -547,15 +553,27 @@ impl Run {
             .iter()
             .map(|(k, n)| format!("{k} {}", string(&n["status"])))
             .collect();
+        let consumed = if known {
+            used.to_string()
+        } else {
+            "unknown".into()
+        };
+        if self.full_screen() {
+            let lead = if model.is_empty() {
+                "deterministic"
+            } else {
+                model
+            };
+            return self.screen(event, (now() - created).max(0.0), lead, &consumed);
+        }
+        if self.split {
+            eprintln!("{}", self.panes());
+        }
         eprintln!(
             "Fusion {}  {:.1}s elapsed  lead {model}  {event}  tokens {}{}{}  {details}",
             self.task.id,
             (now() - created).max(0.0),
-            if known {
-                used.to_string()
-            } else {
-                "unknown".into()
-            },
+            consumed,
             if shape.is_empty() { "" } else { "  " },
             shape.join(" · "),
         );

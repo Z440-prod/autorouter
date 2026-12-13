@@ -360,9 +360,6 @@ fn unported(options: &Options, objective: &str) -> Option<&'static str> {
     if !options.claude.is_empty() {
         return Some("Claude roles");
     }
-    if options.split {
-        return Some("split-screen console");
-    }
     if policy::asks_for_claude(objective) {
         return Some("the objective asks for Claude");
     }
@@ -882,6 +879,7 @@ fn execute(
         knowledge,
         harness: harness.to_owned(),
         quiet: options.quiet,
+        split: options.split,
         plan_only: options.plan_only,
     })
     .map_err(runtime)?;

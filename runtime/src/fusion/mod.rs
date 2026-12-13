@@ -90,6 +90,7 @@ pub struct Orchestration {
     pub knowledge: Vec<Value>,
     pub harness: String,
     pub quiet: bool,
+    pub split: bool,
     pub plan_only: bool,
 }
 
@@ -124,7 +125,7 @@ pub fn orchestrate(order: Orchestration) -> Result<()> {
         })
         .collect();
     drop(send);
-    let run = run::Run::new(
+    let mut run = run::Run::new(
         order.root,
         order.directory,
         store,
@@ -137,6 +138,7 @@ pub fn orchestrate(order: Orchestration) -> Result<()> {
         order.knowledge,
         signals,
     )?;
+    run.split = order.split;
     Ok(run.execute(order.plan_only)?)
 }
 
@@ -161,6 +163,7 @@ pub fn execute() -> Result<Value> {
         knowledge: request["knowledge"].as_array().cloned().unwrap_or_default(),
         harness: request["harness"].as_str().unwrap_or_default().to_owned(),
         quiet: request["quiet"] == true,
+        split: request["split"] == true,
         plan_only: request["planOnly"] == true,
         root,
     })?;
