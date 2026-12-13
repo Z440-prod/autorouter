@@ -1,3 +1,3 @@
 """AutoRouter."""
 
-__version__ = "6.2.0rc2"
+__version__ = "6.2.0rc3"
