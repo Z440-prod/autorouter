@@ -470,6 +470,17 @@ assert [name for _, name in socket.if_nameindex()] == ["lo"], socket.if_nameinde
         self.assertEqual("paused", state["status"])
         self.assertIn("Open blockers: Need the schema", state["error"])
 
+    def test_local_first_accepts_or_escalates(self):
+        one = "python3 -c 'import a; assert a.VALUE == 10'"
+        wrong = work(("a.py", "VALUE = 3\n"))
+        for answers, result in (([work(A)], "verified"), ([wrong, work(A)], "escalated"),
+                                ([work(), work(A)], "escalated")):
+            with self.subTest(result=result, answers=len(answers)):
+                record = self.both([self.run_args("--local-first", files=("a.py",), check=one)], {"work": answers})
+                self.assertEqual(result, self.last(record)["local_first_result"]["result"])
+        record = self.both([self.run_args("--local-first")], {"work": BOTH})
+        self.assertEqual("skipped", self.last(record)["local_first_result"]["result"])
+
     @staticmethod
     def remock(**mock):
         def step(command, repo, env, task):

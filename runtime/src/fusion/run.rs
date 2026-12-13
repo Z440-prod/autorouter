@@ -30,6 +30,7 @@ const POLL: Duration = Duration::from_millis(150);
 
 mod agentic;
 mod diagnostic;
+mod local;
 
 pub fn now() -> f64 {
     SystemTime::now()
@@ -2125,6 +2126,9 @@ impl Run {
         }
         if !self.providers.is_empty() {
             self.planning()?;
+            if !plan_only && self.get("local_first") == true && self.text("strategy") == "single" {
+                self.local_first()?;
+            }
         }
         if plan_only {
             self.task.status = TaskStatus::Planned;

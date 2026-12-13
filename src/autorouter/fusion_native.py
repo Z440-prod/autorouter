@@ -1,7 +1,7 @@
 """Hands an admitted task to the Rust orchestrator when it covers everything the task needs.
 
-Opt in with AUTOROUTER_NATIVE_FUSION=1. Claude roles, read-only diagnostics, memory in one-shot workers,
-local-first and the split-screen console are still executed by Python."""
+`autorouter run` is admitted by the Rust binary itself; this bridge serves the tasks Python admits.
+Claude roles and the split-screen console are still executed by Python."""
 import json
 import os
 import subprocess
@@ -18,7 +18,7 @@ def unsupported(state, options, adapters, knowledge):
         (os.environ.get("AUTOROUTER_NATIVE_FUSION") != "1", "not enabled"),
         (not os.environ.get("AUTOROUTER_ROUTE_BINARY"), "no native runtime"),
         (state["strategy"] not in STRATEGIES, f"{state['strategy']} strategy"),
-        (any(state.get(k) for k in ("claude", "local_first")), "Claude roles or local-first"),
+        (bool(state.get("claude")), "Claude roles"),
         (state["strategy"] not in {"agentic", "diagnostic"} and any(state.get(k) for k in ("verify_repos", "repos")),
          "repository commands outside an agentic task"),
         (fusion_preflight.asks_for_claude(state["objective"]), "the objective asks for Claude"),

@@ -22,7 +22,7 @@ fn io(error: std::io::Error) -> Fail {
 
 impl Run {
     /// The directory holding every AutoRouter workspace and saved toolchain profile.
-    fn state_root(&self) -> PathBuf {
+    pub(super) fn state_root(&self) -> PathBuf {
         self.directory
             .ancestors()
             .nth(4)

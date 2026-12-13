@@ -289,7 +289,7 @@ class NativeAdmission(unittest.TestCase):
         ]
         for args in cases:
             with self.subTest(args=args):
-                fallback = "Claude roles or local-first" if "--claude" in args else None
+                fallback = "Claude roles" if "--claude" in args else None
                 record = self.both(args, fallback=fallback)
                 self.assertEqual(record["state"], [])
                 self.assertNotEqual(record["steps"][0]["exit"], 0)
@@ -301,8 +301,7 @@ class NativeAdmission(unittest.TestCase):
         self.assertEqual(len(record["state"]), 1)
 
     def test_unported_paths_still_run_in_the_compatibility_backend(self):
-        for reason, extra in (("Claude roles or local-first", ["--local-first"]),
-                              ("split-screen console", ["--split"])):
+        for reason, extra in (("split-screen console", ["--split"]),):
             with self.subTest(reason=reason):
                 self.both(self.run_args("Fix the value", "--file", "a.py", "--verify", CHECK,
                                         "--agent", "off", *extra), fallback=reason)

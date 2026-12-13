@@ -357,8 +357,8 @@ enum Admission {
 
 /// Paths this binary does not yet run itself. Decided before anything is written.
 fn unported(options: &Options, objective: &str) -> Option<&'static str> {
-    if !options.claude.is_empty() || options.local_first {
-        return Some("Claude roles or local-first");
+    if !options.claude.is_empty() {
+        return Some("Claude roles");
     }
     if options.split {
         return Some("split-screen console");
@@ -389,8 +389,8 @@ fn unsupported(task: &Task) -> Option<&'static str> {
         .get("objective")
         .and_then(Value::as_str)
         .unwrap_or("");
-    if truthy("claude") || truthy("local_first") {
-        return Some("Claude roles or local-first");
+    if truthy("claude") {
+        return Some("Claude roles");
     }
     let inspects = strategy == "agentic" || strategy == "diagnostic";
     if !inspects && (truthy("verify_repos") || truthy("repos")) {
