@@ -912,6 +912,40 @@ fn legacy(action: &str, args: &[String]) -> Result<()> {
     Err(command.exec().into())
 }
 
+/// `run`, admitted and executed here unless the path is not ported yet.
+fn admission(args: &[String]) -> Result<()> {
+    if env::var_os("AUTOROUTER_NATIVE_FUSION").is_some_and(|v| v == "0") {
+        return legacy("run", args);
+    }
+    let codex = engine()
+        .ok()
+        .or_else(|| env::var_os("AUTOROUTER_OFFICIAL_CODEX").map(PathBuf::from))
+        .or_else(|| {
+            env::split_paths(&env::var_os("PATH")?)
+                .map(|directory| directory.join("codex"))
+                .find(|path| path.is_file())
+        })
+        .map(|path| path.canonicalize().unwrap_or(path).display().to_string());
+    let trace = |backend: &str| {
+        if env::var_os("AUTOROUTER_TRACE_ADMISSION").is_some() {
+            eprintln!("AutoRouter admission: {backend}");
+        }
+    };
+    match fusion::admit::command(args, &fusion::admit::Environment { codex }) {
+        fusion::admit::Outcome::Done(code) => {
+            trace("native");
+            if code != 0 {
+                std::process::exit(code);
+            }
+            Ok(())
+        }
+        fusion::admit::Outcome::Fallback(reason) => {
+            trace(&format!("compatibility backend ({reason})"));
+            legacy("run", args)
+        }
+    }
+}
+
 struct Local {
     state: PathBuf,
     config: Value,
@@ -1085,10 +1119,11 @@ async fn run() -> Result<()> {
                 }
             }
         }
-        "run" | "classic" | "fusion" | "tui" | "fusion-mcp" | "claude" | "local" | "providers"
+        "run" => admission(tail)?,
+        "--mode" | "--provider" | "--collaborate" | "--resume" | "--plan-only" => admission(&args)?,
+        "classic" | "fusion" | "tui" | "fusion-mcp" | "claude" | "local" | "providers"
         | "connect" | "disconnect" | "status" | "doctor" | "handoff" | "control"
-        | "fusion-history" | "remember" | "--mode" | "--provider" | "toolchain"
-        | "fusion-workspace" | "publication" | "--collaborate" | "--resume" | "--plan-only"
+        | "fusion-history" | "remember" | "toolchain" | "fusion-workspace" | "publication"
         | "install" | "uninstall" | "hosts" | "workspace" | "serve" | "session-context"
         | "models" | "speed" | "routing" | "learning" | "security" | "memory" | "artifacts"
         | "capabilities" | "code-mode" | "update" => legacy(action, tail)?,

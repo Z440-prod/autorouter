@@ -279,6 +279,18 @@ impl Memory {
         Ok(())
     }
 
+    /// The stored content hash and metadata of one indexed note.
+    pub fn note(&self, path: &str) -> Result<Option<(String, String)>> {
+        let mut statement = self
+            .db
+            .prepare("SELECT hash,metadata FROM notes WHERE path=?")?;
+        let mut rows = statement.query([path])?;
+        Ok(match rows.next()? {
+            Some(row) => Some((row.get(0)?, row.get(1)?)),
+            None => None,
+        })
+    }
+
     pub fn search(&self, query: &str, limit: usize, folder: &str) -> Result<Vec<Value>> {
         let mut prefix = String::new();
         if !folder.is_empty() {

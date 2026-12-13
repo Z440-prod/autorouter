@@ -1,5 +1,6 @@
 //! Native Fusion commands and execution. Anything not handled here still runs in Python.
 
+pub mod admit;
 mod git;
 mod protocol;
 mod provider;
@@ -68,23 +69,33 @@ fn atomic(path: &Path, content: &[u8]) -> std::result::Result<(), Fail> {
     Ok(())
 }
 
-/// Executes an admitted task described on standard input and reports how it ended.
-pub fn execute() -> Result<Value> {
+/// Records SIGINT and SIGTERM so that a run can checkpoint before it exits.
+pub fn watch_signals() {
     let flag = Arc::new(AtomicBool::new(false));
-    signal_hook::flag::register(signal_hook::consts::SIGINT, flag.clone())?;
-    signal_hook::flag::register(signal_hook::consts::SIGTERM, flag.clone())?;
-    let _ = INTERRUPT.set(flag);
-    let mut input = Vec::new();
-    std::io::stdin().take(4_000_000).read_to_end(&mut input)?;
-    let request: Value = serde_json::from_slice(&input)?;
-    let root = PathBuf::from(request["root"].as_str().ok_or("Missing root")?);
-    let id = request["task"].as_str().ok_or("Missing task")?;
-    if !task_id(id) {
-        return Err("Invalid Fusion task ID".into());
+    for signal in [signal_hook::consts::SIGINT, signal_hook::consts::SIGTERM] {
+        // Registration only fails for signals that cannot be caught.
+        let _ = signal_hook::flag::register(signal, flag.clone());
     }
-    let workspace = workspace_dir(&root)?;
-    let directory = workspace.join("fusion").join(id);
-    let circuit = workspace
+    let _ = INTERRUPT.set(flag);
+}
+
+/// An admitted task and what is needed to run it.
+pub struct Orchestration {
+    pub root: PathBuf,
+    pub directory: PathBuf,
+    pub task: Task,
+    pub statuses: Value,
+    /// How each provider thread builds its adapter, in discovery order.
+    pub specs: Vec<Value>,
+    pub knowledge: Vec<Value>,
+    pub harness: String,
+    pub quiet: bool,
+    pub plan_only: bool,
+}
+
+/// Runs an admitted task to its next checkpoint.
+pub fn orchestrate(order: Orchestration) -> Result<()> {
+    let circuit = workspace_dir(&order.root)?
         .parent()
         .and_then(Path::parent)
         .ok_or("Invalid state directory")?
@@ -92,21 +103,19 @@ pub fn execute() -> Result<Value> {
     fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
-        .create(&directory)?;
-    let store = open_store(&root)?;
-    let task = store.get(id)?;
+        .create(&order.directory)?;
+    let store = open_store(&order.root)?;
     let (send, events) = std::sync::mpsc::channel();
     let signals = Arc::new(provider::Signals::default());
-    let providers = request["providers"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let providers = order
+        .specs
+        .iter()
         .map(|spec| {
             let name = spec["name"].as_str().unwrap_or_default().to_owned();
             let worker = provider::Worker::start(
                 name.clone(),
                 spec.clone(),
-                directory.clone(),
+                order.directory.clone(),
                 circuit.clone(),
                 send.clone(),
                 signals.clone(),
@@ -116,19 +125,45 @@ pub fn execute() -> Result<Value> {
         .collect();
     drop(send);
     let run = run::Run::new(
-        root,
-        directory,
+        order.root,
+        order.directory,
         store,
-        task,
-        request["statuses"].clone(),
+        order.task,
+        order.statuses,
         providers,
         events,
-        request["harness"].as_str().unwrap_or_default().to_owned(),
-        request["quiet"] == true,
-        request["knowledge"].as_array().cloned().unwrap_or_default(),
+        order.harness,
+        order.quiet,
+        order.knowledge,
         signals,
     )?;
-    run.execute(request["planOnly"] == true)?;
+    Ok(run.execute(order.plan_only)?)
+}
+
+/// Executes a task admitted by the compatibility backend, described on standard input.
+pub fn execute() -> Result<Value> {
+    watch_signals();
+    let mut input = Vec::new();
+    std::io::stdin().take(4_000_000).read_to_end(&mut input)?;
+    let request: Value = serde_json::from_slice(&input)?;
+    let root = PathBuf::from(request["root"].as_str().ok_or("Missing root")?);
+    let id = request["task"].as_str().ok_or("Missing task")?;
+    if !task_id(id) {
+        return Err("Invalid Fusion task ID".into());
+    }
+    let directory = workspace_dir(&root)?.join("fusion").join(id);
+    let task = open_store(&root)?.get(id)?;
+    orchestrate(Orchestration {
+        directory,
+        task,
+        statuses: request["statuses"].clone(),
+        specs: request["providers"].as_array().cloned().unwrap_or_default(),
+        knowledge: request["knowledge"].as_array().cloned().unwrap_or_default(),
+        harness: request["harness"].as_str().unwrap_or_default().to_owned(),
+        quiet: request["quiet"] == true,
+        plan_only: request["planOnly"] == true,
+        root,
+    })?;
     Ok(json!({"outcome": "finished"}))
 }
 

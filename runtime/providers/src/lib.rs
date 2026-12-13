@@ -9,7 +9,7 @@ mod openai;
 pub mod serve;
 
 pub use anthropic::Anthropic;
-pub use local::Local;
+pub use local::{Local, ask, loopback_url};
 pub use openai::OpenAi;
 
 use serde_json::{Map, Value, json};

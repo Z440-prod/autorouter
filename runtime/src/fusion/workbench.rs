@@ -450,7 +450,7 @@ struct Indexed {
     imports: Vec<String>,
 }
 
-fn imports(path: &str, text: &str) -> Vec<String> {
+pub(super) fn imports(path: &str, text: &str) -> Vec<String> {
     pattern!(
         PYTHON,
         r"(?m)^\s*(?:from\s+([.\w]+)\s+import\s+([\w, *]+)|import\s+([\w., ]+))"

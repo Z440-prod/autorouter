@@ -164,3 +164,31 @@ mod tests {
         }
     }
 }
+
+/// One short schema-constrained question to an already-running loopback model. Any failure means
+/// no answer, so callers keep their deterministic result.
+pub fn ask(port: u64, schema: &Value, system: &str, user: &str, max_tokens: u64) -> Option<Value> {
+    let endpoint = format!("http://127.0.0.1:{port}");
+    let health = client(Duration::from_millis(500)).ok()?;
+    let health = health.get(format!("{endpoint}/health")).send().ok()?;
+    if health.status().as_u16() != 200 {
+        return None;
+    }
+    let user: String = user.chars().take(6000).collect();
+    let request = json!({
+        "model": "q",
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+        "temperature": 0, "max_tokens": max_tokens,
+        "chat_template_kwargs": {"enable_thinking": false},
+        "response_format": {"type": "json_schema", "json_schema": {
+            "name": "r", "schema": schema, "strict": true}},
+    });
+    let response = client(Duration::from_secs(20))
+        .ok()?
+        .post(format!("{endpoint}/v1/chat/completions"))
+        .json(&request)
+        .send()
+        .ok()?;
+    let data: Value = serde_json::from_slice(&body(response)?).ok()?;
+    serde_json::from_str(data["choices"][0]["message"]["content"].as_str()?).ok()
+}
