@@ -9,3 +9,4 @@ pub mod fusion;
 pub mod registry;
 pub mod routing;
 pub mod rpc;
+pub mod scheduler;

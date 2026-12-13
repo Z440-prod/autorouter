@@ -2,113 +2,16 @@
 use crate::registry;
 use crate::rpc::Result;
 use autorouter_core::State;
-use serde::{Deserialize, Serialize};
+use autorouter_runtime::scheduler::{Job, Queue, Status, now};
 use serde_json::{Value, json};
-use std::fs::{self, File};
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, BufReader};
 
-const PROMPT_LIMIT: usize = 32 * 1024;
-const QUEUE_LIMIT: usize = 256;
 const RESUME_PROMPT: &str = "Continue the earlier task from where it stopped. \
     Check the current state before repeating any change.";
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum Status {
-    Queued,
-    Running,
-    Paused,
-    ProviderExhausted,
-    Completed,
-    Failed,
-    Cancelled,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-pub(crate) struct Job {
-    id: String,
-    prompt: String,
-    directory: PathBuf,
-    auto_resume: bool,
-    max_attempts: u8,
-    timeout_seconds: u64,
-    status: Status,
-    created: u64,
-    updated: u64,
-    attempts: u8,
-    thread: Option<String>,
-    resume_after: Option<u64>,
-    note: String,
-    usage: Value,
-}
-
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
-}
-
-struct Queue(State);
-
-impl Queue {
-    fn open(state: &State) -> Result<Self> {
-        Ok(Self(State::open(state.path().join("jobs"))?))
-    }
-
-    fn all(&self) -> Result<Vec<Job>> {
-        let mut jobs = Vec::new();
-        for entry in fs::read_dir(self.0.path())? {
-            let name = entry?.file_name().to_string_lossy().into_owned();
-            if name.ends_with(".json")
-                && let Some(job) = self.0.load::<Job>(&name)?
-            {
-                jobs.push(job);
-            }
-        }
-        jobs.sort_by(|a, b| (a.created, &a.id).cmp(&(b.created, &b.id)));
-        Ok(jobs)
-    }
-
-    fn get(&self, id: &str) -> Result<Job> {
-        if !crate::session_id(id) {
-            return Err("Invalid job identifier".into());
-        }
-        self.0
-            .load(&format!("{id}.json"))?
-            .ok_or("No such job".into())
-    }
-
-    fn put(&self, job: &mut Job) -> Result<()> {
-        job.updated = now();
-        self.0.save(&format!("{}.json", job.id), job)
-    }
-
-    fn set(&self, job: &mut Job, status: Status, note: impl Into<String>) -> Result<()> {
-        job.status = status;
-        job.note = note.into();
-        self.put(job)
-    }
-
-    fn cancel_marker(&self, id: &str) -> PathBuf {
-        self.0.path().join(format!("{id}.cancel"))
-    }
-
-    /// Held by the one worker pass that may run a job.
-    fn worker_lock(&self) -> Result<Option<File>> {
-        let lock = File::options()
-            .create(true)
-            .append(true)
-            .open(self.0.path().join("worker.lock"))?;
-        match lock.try_lock() {
-            Ok(()) => Ok(Some(lock)),
-            Err(fs::TryLockError::WouldBlock) => Ok(None),
-            Err(fs::TryLockError::Error(error)) => Err(error.into()),
-        }
-    }
-}
 
 fn add(queue: &Queue, args: &[String]) -> Result<()> {
     let usage = "Usage: autorouter job add [--auto-resume] [--dir DIR] [--attempts N] [--timeout SECONDS] -- TASK";
@@ -127,12 +30,6 @@ fn add(queue: &Queue, args: &[String]) -> Result<()> {
         }
     }
     let prompt = rest.cloned().collect::<Vec<_>>().join(" ");
-    if prompt.trim().is_empty() || prompt.len() > PROMPT_LIMIT {
-        return Err("A task of at most 32 KiB is required after --".into());
-    }
-    if !(1..=10).contains(&max_attempts) || !(10..=14_400).contains(&timeout_seconds) {
-        return Err("Attempts must be 1-10 and the timeout 10-14400 seconds".into());
-    }
     let directory = directory.canonicalize()?;
     if !directory.is_dir()
         || directory == Path::new("/")
@@ -140,27 +37,13 @@ fn add(queue: &Queue, args: &[String]) -> Result<()> {
     {
         return Err("Choose a project directory, not the filesystem root or your home".into());
     }
-    if queue.all()?.len() >= QUEUE_LIMIT {
-        return Err("The queue is full; remove finished jobs with autorouter job clear".into());
-    }
-    let nanos = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-    let mut job = Job {
-        id: format!("job-{:x}-{:x}", nanos, std::process::id()),
+    let job = queue.add(
         prompt,
         directory,
         auto_resume,
         max_attempts,
         timeout_seconds,
-        status: Status::Queued,
-        created: now(),
-        updated: now(),
-        attempts: 0,
-        thread: None,
-        resume_after: None,
-        note: "waiting for the worker".into(),
-        usage: Value::Null,
-    };
-    queue.put(&mut job)?;
+    )?;
     println!("{}", job.id);
     Ok(())
 }
@@ -175,15 +58,15 @@ pub(crate) async fn command(args: &[String], state: &State) -> Result<()> {
         ("list", []) => list(&queue),
         ("show", [id]) => crate::print_json(&json!(queue.get(id)?)),
         ("work", []) => work(&queue, state).await,
-        ("cancel" | "pause" | "resume", [id]) => change(&queue, action, id),
+        ("cancel" | "pause" | "resume", [id]) => queue.change(action, id),
         ("clear", []) => {
-            let _lock = queue.0.lock_preferences()?;
+            let _lock = queue.lock()?;
             for job in queue.all()? {
                 if matches!(
                     job.status,
                     Status::Completed | Status::Failed | Status::Cancelled
                 ) {
-                    fs::remove_file(queue.0.path().join(format!("{}.json", job.id)))?;
+                    fs::remove_file(queue.directory().join(format!("{}.json", job.id)))?;
                     let _ = fs::remove_file(queue.cancel_marker(&job.id));
                 }
             }
@@ -204,28 +87,6 @@ fn list(queue: &Queue) -> Result<()> {
         })
         .collect();
     crate::print_json(&json!({"jobs": jobs}))
-}
-
-fn change(queue: &Queue, action: &str, id: &str) -> Result<()> {
-    let _lock = queue.0.lock_preferences()?;
-    let mut job = queue.get(id)?;
-    match (action, job.status) {
-        // The worker owns a running job; it sees the marker and stops the process tree.
-        ("cancel", Status::Running) => Ok(File::create(queue.cancel_marker(id)).map(drop)?),
-        ("cancel", Status::Queued | Status::Paused | Status::ProviderExhausted) => {
-            queue.set(&mut job, Status::Cancelled, "cancelled by the user")
-        }
-        ("pause", Status::Queued | Status::ProviderExhausted) => {
-            queue.set(&mut job, Status::Paused, "paused by the user")
-        }
-        ("resume", Status::Paused | Status::Failed) => {
-            if job.attempts >= job.max_attempts {
-                return Err("The job has used its attempt budget".into());
-            }
-            queue.set(&mut job, Status::Queued, "resumed by the user")
-        }
-        _ => Err(format!("Cannot {action} a job that is {:?}", job.status).into()),
-    }
 }
 
 /// None when included usage is available; otherwise whether and when it returns.
@@ -250,7 +111,7 @@ async fn work(queue: &Queue, state: &State) -> Result<()> {
     };
     let mut next = None;
     {
-        let _lock = queue.0.lock_preferences()?;
+        let _lock = queue.lock()?;
         for mut job in queue.all()? {
             if job.status == Status::Running {
                 // Its worker died, so what it changed is unknown. Never replay that unasked.
@@ -284,7 +145,7 @@ async fn work(queue: &Queue, state: &State) -> Result<()> {
         return hold(queue, reset);
     }
     let mut job = {
-        let _lock = queue.0.lock_preferences()?;
+        let _lock = queue.lock()?;
         let mut job = queue.get(&job.id)?;
         if job.status != Status::Queued {
             return Ok(());
@@ -299,7 +160,7 @@ async fn work(queue: &Queue, state: &State) -> Result<()> {
         Ok(Outcome::Failed(_)) | Err(_) => blocked(state).await.ok().flatten().flatten(),
         _ => None,
     };
-    let _lock = queue.0.lock_preferences()?;
+    let _lock = queue.lock()?;
     match (outcome, exhausted) {
         (Ok(Outcome::Completed), _) => queue.set(&mut job, Status::Completed, "finished"),
         (Ok(Outcome::Cancelled), _) => {
@@ -320,7 +181,7 @@ async fn work(queue: &Queue, state: &State) -> Result<()> {
 
 /// Stop requesting inference: park every queued job until the reset.
 fn hold(queue: &Queue, reset: Option<u64>) -> Result<()> {
-    let _lock = queue.0.lock_preferences()?;
+    let _lock = queue.lock()?;
     for mut job in queue.all()? {
         if job.status != Status::Queued {
             continue;

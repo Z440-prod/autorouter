@@ -1,13 +1,13 @@
 //! Native Fusion commands and execution. Anything not handled here still runs in Python.
 
 pub mod admit;
-mod git;
-mod protocol;
-mod provider;
+pub mod git;
+pub mod protocol;
+pub mod provider;
 mod run;
 mod stdlib;
-mod toolchain;
-mod workbench;
+pub mod toolchain;
+pub mod workbench;
 
 use autorouter_core::{
     Result,
