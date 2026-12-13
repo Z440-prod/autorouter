@@ -10,6 +10,19 @@ AutoRouter gives coding agents a shared way to retrieve project decisions, inspe
 - Discover approved skills and get routing recommendations using each host’s own catalog.
 - Use the optional native Codex build for Luna-first classification, reasoning selection, and real execution-stage model changes.
 
+## Velocity native runtime
+
+On x86_64 Linux, the Velocity release opens the Rust Codex terminal through a Rust launcher. It discovers models through Codex using your existing ChatGPT sign-in. Code Mode starts enabled. Fusion's managed multi-provider tasks and shared memory remain available.
+
+```sh
+autorouter models
+autorouter model auto
+autorouter
+autorouter fusion
+```
+
+See the [Velocity release report](docs/velocity.md) for user-service controls, measurements, and rollback.
+
 ## AutoRouter Fusion 5.4
 
 5.4.1 fixes budget and checkpoint recovery and adds zero-inference diagnostics: [details](docs/fusion-v541.md).
@@ -42,7 +55,7 @@ namespaces Bubblewrap needs; verification then fails instead of running unisolat
 
 ```sh
 cd /path/to/your/project
-autorouter                      # full-screen interface
+autorouter fusion               # Fusion full-screen interface in Velocity
 autorouter run --budget turbo --toolchain .venv --verify "pytest -q -p no:cacheprovider" "Fix the failing importer"
 ```
 
