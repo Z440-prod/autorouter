@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::time::timeout;
 use tokio_tungstenite::{
@@ -22,6 +22,7 @@ struct Thread {
     previous: Option<Receipt>,
     pending: Option<Pending>,
     switches: u64,
+    announced: Option<(String, Option<String>)>,
     failures: u8,
     manual: bool,
 }
@@ -52,7 +53,7 @@ struct Shared<'a> {
 }
 
 impl Shared<'_> {
-    fn route(&mut self, message: &mut Value, conn: u64) -> Result<()> {
+    fn route(&mut self, message: &mut Value, conn: u64) -> Result<Option<Value>> {
         route_turn(message, &self.routes, &mut self.threads, conn)
     }
 
@@ -66,7 +67,17 @@ struct Routing<'a> {
     prefs: &'a Preferences,
     state: &'a State,
     allowance: Option<f64>,
+    /// Turns are refused locally until a spent window resets, so nothing is retried against it.
+    blocked_until: Option<u64>,
+    code: bool,
     history: Vec<Receipt>,
+}
+
+fn unix_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
 }
 
 impl Routing<'_> {
@@ -93,7 +104,7 @@ pub(crate) async fn launch(
     state: &State,
     catalog: &Catalog,
     prefs: &Preferences,
-    allowance: Option<f64>,
+    limits: &Value,
     socket: Option<&Path>,
     args: &[String],
 ) -> Result<()> {
@@ -149,7 +160,9 @@ pub(crate) async fn launch(
             catalog,
             prefs,
             state,
-            allowance,
+            allowance: routing::remaining(limits),
+            blocked_until: crate::registry::exhausted_for(limits).map(|wait| unix_now() + wait),
+            code: prefs.code != Some(false),
             history: state.load(routing::HISTORY)?.unwrap_or_default(),
         },
     });
@@ -218,11 +231,15 @@ async fn pipe(
                     Some(Message::Text(text)) => {
                         let mut message: Value = serde_json::from_str(&text)?;
                         let routed = shared.borrow_mut().route(&mut message, conn);
-                        if let Err(error) = routed {
-                            downstream.send(Message::Text(json!({"id":message["id"],"error":{"code":-32602,"message":error.to_string()}}).to_string().into())).await?;
-                            continue;
+                        match routed {
+                            Err(error) => downstream.send(Message::Text(json!({"id":message["id"],"error":{"code":-32602,"message":error.to_string()}}).to_string().into())).await?,
+                            Ok(notice) => {
+                                upstream.send(message).await?;
+                                if let Some(notice) = notice {
+                                    downstream.send(Message::Text(notice.to_string().into())).await?;
+                                }
+                            }
                         }
-                        upstream.send(message).await?;
                     }
                     Some(Message::Ping(_)) => downstream.flush().await?,
                     Some(Message::Close(_)) | None => return Ok(()),
@@ -260,35 +277,44 @@ fn route_turn(
     routes: &Routing,
     threads: &mut HashMap<String, Thread>,
     conn: u64,
-) -> Result<()> {
+) -> Result<Option<Value>> {
     let method = message["method"].as_str().unwrap_or_default();
     if !matches!(method, "turn/start" | "thread/settings/update") {
-        return Ok(());
+        return Ok(None);
+    }
+    if method == "turn/start"
+        && let Some(wait) = routes
+            .blocked_until
+            .and_then(|reset| reset.checked_sub(unix_now()))
+            .filter(|wait| *wait > 0)
+    {
+        return Err(crate::exhausted_message(wait).into());
     }
     let Some(id) = message["params"]["threadId"]
         .as_str()
         .filter(|id| crate::session_id(id))
+        .map(str::to_owned)
     else {
-        return Ok(());
+        return Ok(None);
     };
-    if threads.len() >= 128 && !threads.contains_key(id) {
+    if threads.len() >= 128 && !threads.contains_key(&id) {
         return Err("Too many routed threads in this terminal".into());
     }
-    let thread = threads.entry(id.to_owned()).or_default();
+    let thread = threads.entry(id.clone()).or_default();
     if method == "thread/settings/update" {
         if message["params"]["model"].is_string()
             || message["params"]["collaborationMode"]["settings"]["model"].is_string()
         {
             thread.manual = true;
         }
-        return Ok(());
+        return Ok(None);
     }
     if thread.manual || thread.pending.is_some() {
-        return Ok(());
+        return Ok(None);
     }
     let params = &mut message["params"];
     let Some(input) = params["input"].as_array() else {
-        return Ok(());
+        return Ok(None);
     };
     let mut objective = String::new();
     for item in input {
@@ -322,6 +348,14 @@ fn route_turn(
         settings.insert("model".into(), json!(&receipt.model));
         settings.insert("reasoning_effort".into(), json!(&receipt.effort));
     }
+    let choice = (receipt.model.clone(), receipt.effort.clone());
+    // The native status line cannot name the mode, so say it whenever the choice changes.
+    let notice = (thread.announced.as_ref() != Some(&choice)).then(|| {
+        json!({"method": "warning", "params": {"threadId": id, "message": format!(
+            "AUTO · {} {} · Code Mode {} · {}", choice.0, choice.1.as_deref().unwrap_or(""),
+            if routes.code { "on" } else { "off" }, receipt.reason)}})
+    });
+    thread.announced = Some(choice);
     thread.pending = Some(Pending {
         conn,
         request: message["id"].clone(),
@@ -332,7 +366,7 @@ fn route_turn(
         failing: HashMap::new(),
         switch: None,
     });
-    Ok(())
+    Ok(notice)
 }
 
 fn observe(
@@ -346,6 +380,8 @@ fn observe(
     if message["method"] == "account/rateLimits/updated" {
         if let Some(limit) = routing::remaining(params) {
             routes.allowance = Some(limit);
+            routes.blocked_until =
+                crate::registry::exhausted_for(params).map(|wait| unix_now() + wait);
         }
         return Ok(outbound);
     }
@@ -370,6 +406,7 @@ fn observe(
                         "threadId": id,
                         "message": format!("AUTO switched to {} {} for the next step: {}",
                             next.model, next.effort.as_deref().unwrap_or(""), next.reason)}}));
+                    thread.announced = Some((next.model.clone(), next.effort.clone()));
                     pending.receipt = next;
                 }
                 break;
@@ -504,6 +541,8 @@ mod tests {
             prefs: &prefs,
             state: &state,
             allowance: None,
+            blocked_until: None,
+            code: true,
             history: Vec::new(),
         };
         let mut threads = HashMap::new();

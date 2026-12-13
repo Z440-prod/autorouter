@@ -28,7 +28,7 @@ def answer(method):
     if method == "account/rateLimits/read":
         used = float(os.environ.get("FIXTURE_USED", "10"))
         return {"ordinaryUsageAllowed": used < 100, "rateLimits": {
-            "credits": {"hasCredits": False, "unlimited": False},
+            "credits": {"hasCredits": "FIXTURE_CREDITS" in os.environ, "unlimited": False},
             "primary": {"usedPercent": used, "resetsAt": int(time.time()) + 4000}}}
     if method == "model/list":
         efforts = [{"reasoningEffort": e, "description": e} for e in EFFORTS]
@@ -158,8 +158,12 @@ async def terminal(socket, prompts):
         await ws.send('{"method":"initialized"}')
         thread = (await call("thread/start", {"cwd": os.getcwd()}))["thread"]["id"]
         for prompt in prompts:
-            turn = await call("turn/start", {"threadId": thread,
-                                             "input": [{"type": "text", "text": prompt}]})
+            try:
+                turn = await call("turn/start", {"threadId": thread,
+                                                 "input": [{"type": "text", "text": prompt}]})
+            except AssertionError as refused:
+                events.append({"method": "fixture/refused", "params": str(refused)})
+                continue
             while True:
                 message = json.loads(await ws.recv())
                 events.append(message)
@@ -376,6 +380,12 @@ def main():
         assert [m for m, _ in used] == ["gpt-6.3-astra", "gpt-6.3-astra", "gpt-6-luna"], used
         report["escalate_hold_de_escalate"] = used
 
+        _, events = session(["List the files here", "Show the files again"], [done, done])
+        states = [e["params"]["message"] for e in events if e.get("method") == "warning"
+                  and e["params"]["message"].startswith("AUTO ·")]
+        assert len(states) == 1 and "gpt-6-luna low · Code Mode on" in states[0], states
+        report["routing_state_notice"] = states[0]
+
         task = "Add a flag to the parser and keep the public API unchanged"
         used, events = session([task], [shell("false", "test -f missing", "sleep 1"),
                                         shell("true"), done])
@@ -421,12 +431,21 @@ def main():
         report["history_receipts"] = len(history)
 
         provider.requests.clear()
-        refused = run("native", "hello", FIXTURE_USED="100", FIXTURE_PROMPTS="[]")
-        assert refused.returncode and "resets in 1h" in refused.stderr, refused.stderr
+        paused = run("native", FIXTURE_USED="100", FIXTURE_PROMPTS='["hello"]')
+        assert paused.returncode == 0 and "resets in 1h" in paused.stderr, paused.stderr
+        events = json.loads((root / "events").read_text())
+        assert any(e.get("method") == "fixture/refused" and "resets in 1h" in e["params"]
+                   for e in events), events
+        assert not provider.requests
+        for args, extra in ((["exec", "hello"], {"FIXTURE_USED": "100"}),
+                            (["native"], {"FIXTURE_USED": "100", "FIXTURE_CREDITS": "1"}),
+                            (["native"], {"FIXTURE_CREDITS": "1"})):
+            refused = run(*args, FIXTURE_PROMPTS="[]", **extra)
+            assert refused.returncode, (args, extra, refused.stderr)
         assert not provider.requests
         planned = run("route", "explain", "Fix the deadlock", FIXTURE_USED="100")
         assert planned.returncode == 0, planned.stderr
-        report["exhaustion"] = refused.stderr.strip()
+        report["exhaustion"] = "session opens, turn refused locally, no provider request"
 
         provider.requests.clear()
         provider.responses.clear()
@@ -440,26 +459,40 @@ def main():
         service_env = {"XDG_RUNTIME_DIR": str(runtime_dir)}
         (runtime_dir / "autorouter-velocity").mkdir(mode=0o700)
         endpoint = runtime_dir / "autorouter-velocity" / "app-server.sock"
-        service = subprocess.Popen([runtime, "runtime-server"], cwd=cwd, env={**env, **service_env},
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        try:
-            for _ in range(500):
-                if endpoint.exists() or service.poll() is not None:
-                    break
-                time.sleep(.02)
-            assert endpoint.exists(), "service did not start"
-            provider.requests.clear()
-            provider.responses.clear()
-            provider.responses.extend([done])
-            attached = run("native", FIXTURE_PROMPTS=json.dumps(["List the files here"]), **service_env)
-            assert attached.returncode == 0, attached.stderr[-2000:]
+        def with_service(extra, prompts, check):
+            service = subprocess.Popen([runtime, "runtime-server"], cwd=cwd,
+                                       env={**env, **service_env, **extra},
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                for _ in range(500):
+                    if endpoint.exists() or service.poll() is not None:
+                        break
+                    time.sleep(.02)
+                assert endpoint.exists(), "service did not start"
+                provider.requests.clear()
+                provider.responses.clear()
+                provider.responses.extend([done])
+                attached = run("native", FIXTURE_PROMPTS=json.dumps(prompts), **service_env)
+                assert attached.returncode == 0, attached.stderr[-2000:]
+                check(json.loads((root / "events").read_text()))
+                loaded = json.loads(run("jobs", **service_env).stdout)["loadedSessions"]
+                assert loaded and service.poll() is None, "the session did not outlive its terminal"
+            finally:
+                service.terminate()
+                service.wait(timeout=10)
+                endpoint.unlink(missing_ok=True)
+
+        def routed(_):
             assert provider.requests[0]["model"] == "gpt-6-luna"
-            loaded = json.loads(run("jobs", **service_env).stdout)["loadedSessions"]
-            assert loaded and service.poll() is None, "the session did not outlive its terminal"
-            report["service_routing_and_detach"] = "pass"
-        finally:
-            service.terminate()
-            service.wait(timeout=10)
+
+        def held(events):
+            assert not provider.requests
+            assert any(e.get("method") == "fixture/refused" for e in events), events
+
+        with_service({}, ["List the files here"], routed)
+        report["service_routing_and_detach"] = "pass"
+        with_service({"FIXTURE_USED": "100"}, ["List the files here"], held)
+        report["service_starts_when_exhausted"] = "pass"
 
         report["native_terminal"] = native_terminal(runtime, cwd, env, provider, done)
         print(json.dumps(report, indent=2))

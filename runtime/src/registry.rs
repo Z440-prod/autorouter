@@ -324,6 +324,19 @@ pub fn exhausted_for(value: &Value) -> Option<u64> {
         .and_then(|reset| reset.checked_sub(now()))
 }
 
+/// True when no credit balance exists that could pay for work past the included windows.
+/// An exhausted account that passes this is merely rejected by the provider, never billed.
+pub fn spend_free(value: &Value) -> bool {
+    let entries: Vec<&Value> = match value["rateLimitsByLimitId"].as_object() {
+        Some(limits) if !limits.is_empty() => limits.values().collect(),
+        _ => vec![&value["rateLimits"]],
+    };
+    entries.into_iter().all(|entry| {
+        entry["credits"]["hasCredits"].as_bool() == Some(false)
+            && entry["credits"]["unlimited"].as_bool() == Some(false)
+    })
+}
+
 pub fn included_only(value: &Value) -> bool {
     fn safe(entry: &Value) -> bool {
         entry["credits"]["hasCredits"].as_bool() == Some(false)

@@ -229,17 +229,39 @@ async fn live(state: &State, rpc: &mut Rpc, refresh: bool) -> Result<(Value, Cat
     Ok((config, catalog))
 }
 
+/// Start local service and terminal even when the window is spent, as long as nothing can be billed.
+/// Returns the limits and, when spent, the message explaining the pause.
+async fn require_unbillable(rpc: &mut Rpc) -> Result<(Value, Option<String>)> {
+    let limits = rpc.call("account/rateLimits/read", json!({})).await?;
+    if included_only(&limits) {
+        return Ok((limits, None));
+    }
+    match registry::exhausted_for(&limits).filter(|_| registry::spend_free(&limits)) {
+        Some(wait) => {
+            let notice = exhausted_message(wait);
+            Ok((limits, Some(notice)))
+        }
+        None => Err("Included ChatGPT usage is unverified, or can spill over into credits".into()),
+    }
+}
+
+pub(crate) fn exhausted_message(wait: u64) -> String {
+    format!(
+        "Included ChatGPT usage is exhausted. It resets in {}h {:02}m. Saved sessions are unchanged; resume then.",
+        wait / 3600,
+        wait % 3600 / 60
+    )
+}
+
 async fn require_included(rpc: &mut Rpc) -> Result<Value> {
     let limits = rpc.call("account/rateLimits/read", json!({})).await?;
     if !included_only(&limits) {
         return Err(match registry::exhausted_for(&limits) {
-            Some(wait) => format!(
-                "Included ChatGPT usage is exhausted. It resets in {}h {:02}m. Saved sessions are unchanged; resume then.",
-                wait / 3600,
-                wait % 3600 / 60
-            ),
-            None => "Included ChatGPT usage is exhausted, unverified, or can spill over into credits"
-                .into(),
+            Some(wait) => exhausted_message(wait),
+            None => {
+                "Included ChatGPT usage is exhausted, unverified, or can spill over into credits"
+                    .into()
+            }
         }
         .into());
     }
@@ -404,7 +426,16 @@ async fn launch(action: &str, args: &[String], state: &State) -> Result<()> {
 
     let mut rpc = connect(state, false).await?;
     let (config, catalog) = live(state, &mut rpc, false).await?;
-    let allowance = routing::remaining(&require_included(&mut rpc).await?);
+    // One-shot work fails outright at a spent window. An interactive session can still be read.
+    let (limits, paused) = if matches!(action, "native" | "attach" | "resume") {
+        require_unbillable(&mut rpc).await?
+    } else {
+        (require_included(&mut rpc).await?, None)
+    };
+    if let Some(notice) = &paused {
+        eprintln!("AutoRouter: {notice}");
+    }
+    let allowance = routing::remaining(&limits);
     let automatic = auto(&prefs);
     let mut selected = prefs.clone();
     let mut decision = None;
@@ -468,7 +499,7 @@ async fn launch(action: &str, args: &[String], state: &State) -> Result<()> {
             state,
             &catalog,
             &prefs,
-            allowance,
+            &limits,
             endpoint.as_deref(),
             &command_args,
         )
@@ -604,7 +635,10 @@ async fn server() -> Result<()> {
     let prefs: Preferences = state.load(PREFS)?.unwrap_or_default();
     let mut probe = connect(&state, true).await?;
     let (config, catalog) = live(&state, &mut probe, false).await?;
-    require_included(&mut probe).await?;
+    // The service stays up through an exhausted window; each launch and turn is gated separately.
+    if let (_, Some(notice)) = require_unbillable(&mut probe).await? {
+        eprintln!("AutoRouter: {notice}");
+    }
     let mut selected = prefs.clone();
     if auto(&prefs) {
         let preview = routing::select(
