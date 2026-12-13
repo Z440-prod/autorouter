@@ -1,4 +1,6 @@
 mod registry;
+mod relay;
+mod routing;
 mod rpc;
 
 use registry::{Catalog, Preferences, State, included_only, usage_view};
@@ -20,6 +22,8 @@ AutoRouter Velocity
   autorouter [native] [PROMPT]          Open the native Codex terminal
   autorouter resume [SESSION]          Resume a saved Codex session
   autorouter models [refresh]          Show the authenticated provider catalog
+  autorouter auto                       Enable adaptive model selection
+  autorouter route [history|explain]    Inspect routing decisions
   autorouter model [ID|auto]           Show or choose the launch model
   autorouter effort [EFFORT|auto]       Show or choose the reasoning effort
   autorouter speed [standard|TIER]     Show or choose the advertised service tier
@@ -321,13 +325,27 @@ async fn preferences(key: &str, args: &[String], state: &State) -> Result<()> {
             _ => unreachable!(),
         }
     }
-    let chosen = catalog.select(&prefs, &config)?;
+    let automatic = auto(&prefs);
+    let mut selected = prefs.clone();
+    if automatic {
+        let preview = routing::select(
+            &catalog,
+            &prefs,
+            &routing::Demand::assess("", "", 0),
+            None,
+            &[],
+            None,
+        )?;
+        selected.model = Some(preview.model);
+        selected.effort = preview.effort;
+    }
+    let chosen = catalog.select(&selected, &config)?;
     if !args.is_empty() {
         state.save(PREFS, &prefs)?;
     }
     print_json(&json!({
         "model": chosen.model.model,
-        "source": chosen.source,
+        "source": if automatic { "automatic" } else { chosen.source },
         "effort": chosen.effort,
         "supportedEfforts": chosen.model.supported_reasoning_efforts,
         "speed": chosen.speed,
@@ -376,19 +394,36 @@ async fn launch(action: &str, args: &[String], state: &State) -> Result<()> {
 
     let mut rpc = connect(state, false).await?;
     let (config, catalog) = live(state, &mut rpc, false).await?;
-    require_included(&mut rpc).await?;
-    let chosen = catalog.select(&prefs, &config)?;
+    let allowance = routing::remaining(&require_included(&mut rpc).await?);
+    let automatic = auto(&prefs);
+    let mut selected = prefs.clone();
+    let mut decision = None;
+    if automatic {
+        let history: Vec<routing::Receipt> = state.load(routing::HISTORY)?.unwrap_or_default();
+        let objective = if matches!(action, "attach" | "resume") {
+            String::new()
+        } else {
+            passthrough.join(" ")
+        };
+        let demand = routing::Demand::assess(&objective, "", 0);
+        let receipt = routing::select(&catalog, &prefs, &demand, allowance, &history, None)?;
+        selected.model = Some(receipt.model.clone());
+        selected.effort = receipt.effort.clone();
+        decision = Some(receipt);
+    }
+    let chosen = catalog.select(&selected, &config)?;
     let mut command = engine_command()?;
     let code_host = has_code_host()?;
     require_model_tool_mode(chosen.model, &prefs, code_host)?;
     controlled_config(&mut command, &prefs, code_host);
-    if action != "exec" {
-        if let Some(endpoint) = endpoint {
+    let routed_terminal = automatic && matches!(action, "native" | "attach" | "resume");
+    if !routed_terminal && action != "exec" {
+        if let Some(endpoint) = endpoint.as_ref() {
             command.args(["--remote", &format!("unix://{}", endpoint.display())]);
         } else {
             command.arg("--no-daemon");
         }
-    } else {
+    } else if !routed_terminal {
         command.arg("--no-daemon");
     }
     // A resumed session keeps its model and effort unless the operator pins an override.
@@ -405,21 +440,95 @@ async fn launch(action: &str, args: &[String], state: &State) -> Result<()> {
         chosen.speed
     };
     command.args(["-c", &format!("service_tier={}", json!(tier))]);
+    let mut command_args = Vec::new();
     match action {
-        "attach" | "resume" => {
-            command.arg("resume");
-        }
-        "exec" | "agents" => {
-            command.arg(action);
-        }
-        _ => {}
+        "attach" | "resume" => command_args.push("resume".into()),
+        "exec" | "agents" => command_args.push(action.into()),
+        _ => (),
     }
-    command.args(options);
+    command_args.extend(options);
     if !passthrough.is_empty() {
-        command.arg("--").args(passthrough);
+        command_args.push("--".into());
+        command_args.extend(passthrough);
     }
     rpc.close().await;
-    Err(command.exec().into())
+    if routed_terminal {
+        return relay::launch(
+            command,
+            state,
+            &catalog,
+            &prefs,
+            allowance,
+            endpoint.as_deref(),
+            &command_args,
+        )
+        .await;
+    }
+    if let Some(decision) = decision {
+        routing::record(state, decision)?;
+    }
+    Err(command.args(command_args).exec().into())
+}
+
+fn auto(prefs: &Preferences) -> bool {
+    matches!(prefs.model.as_deref(), None | Some("auto"))
+}
+
+async fn route_command(args: &[String], state: &State) -> Result<()> {
+    let prefs: Preferences = state.load(PREFS)?.unwrap_or_default();
+    let history: Vec<routing::Receipt> = state.load(routing::HISTORY)?.unwrap_or_default();
+    match args {
+        [] => print_json(
+            &json!({"mode":if auto(&prefs) {"AUTO"} else {"MANUAL"}, "reservePercent":prefs.reserve.unwrap_or(routing::DEFAULT_RESERVE), "lastDecision":history.last()}),
+        ),
+        [command] if command == "history" => print_json(&json!(history)),
+        [command] if command == "explain" => print_json(&json!(history.last())),
+        [command, rest @ ..] if command == "explain" => {
+            let mut rpc = connect(state, false).await?;
+            let (_, catalog) = live(state, &mut rpc, false).await?;
+            let allowance = routing::remaining(&require_included(&mut rpc).await?);
+            let demand = routing::Demand::assess(&rest.join(" "), "", 0);
+            print_json(&json!(routing::select(
+                &catalog, &prefs, &demand, allowance, &history, None
+            )?))
+        }
+        [command, value] if command == "reserve" => {
+            let reserve: u8 = value.parse()?;
+            if reserve > 50 {
+                return Err("The reserve must be between 0 and 50 percent".into());
+            }
+            let _lock = state.lock_preferences()?;
+            let mut prefs: Preferences = state.load(PREFS)?.unwrap_or_default();
+            prefs.reserve = Some(reserve);
+            state.save(PREFS, &prefs)
+        }
+        _ => Err("Usage: autorouter route [history|explain [TASK]|reserve PERCENT]".into()),
+    }
+}
+
+fn route_phase() -> Result<()> {
+    use std::io::Read;
+    let mut input = Vec::new();
+    std::io::stdin().take(524_289).read_to_end(&mut input)?;
+    if input.len() > 524_288 {
+        return Err("Routing input exceeds the limit".into());
+    }
+    let input: Value = serde_json::from_slice(&input)?;
+    let catalog: Catalog = serde_json::from_value(input["catalog"].clone())?;
+    let prefs: Preferences = serde_json::from_value(input["preferences"].clone())?;
+    let demand = routing::Demand::assess(
+        input["objective"].as_str().unwrap_or(""),
+        input["phase"].as_str().unwrap_or(""),
+        input["failures"].as_u64().unwrap_or(0).min(255) as u8,
+    );
+    print_json(&json!(routing::select(
+        &catalog,
+        &prefs,
+        &demand,
+        input["remaining"].as_f64(),
+        &[],
+        None
+    )?))
 }
 
 fn systemctl(args: &[&str]) -> Result<()> {
@@ -484,7 +593,20 @@ async fn server() -> Result<()> {
     let mut probe = connect(&state, true).await?;
     let (config, catalog) = live(&state, &mut probe, false).await?;
     require_included(&mut probe).await?;
-    let chosen = catalog.select(&prefs, &config)?;
+    let mut selected = prefs.clone();
+    if auto(&prefs) {
+        let preview = routing::select(
+            &catalog,
+            &prefs,
+            &routing::Demand::assess("", "", 0),
+            None,
+            &[],
+            None,
+        )?;
+        selected.model = Some(preview.model);
+        selected.effort = preview.effort;
+    }
+    let chosen = catalog.select(&selected, &config)?;
     probe.close().await;
 
     let mut command = engine_command()?;
@@ -675,6 +797,7 @@ fn legacy(action: &str, args: &[String]) -> Result<()> {
     if let Ok(engine) = engine() {
         command.env("AUTOROUTER_OFFICIAL_CODEX", engine);
     }
+    command.env("AUTOROUTER_ROUTE_BINARY", env::current_exe()?);
     Err(command.exec().into())
 }
 
@@ -690,6 +813,7 @@ async fn run() -> Result<()> {
         "version" | "--version" | "-V" => println!("AutoRouter {}", env!("CARGO_PKG_VERSION")),
         "help" | "--help" | "-h" => print!("{HELP}"),
         "runtime-server" => server().await?,
+        "route-phase" if tail.is_empty() => route_phase()?,
         "persist" | "daemon" => daemon(tail).await?,
         "login" | "logout" => auth(action, tail)?,
         "detach" => println!("Close the attached terminal. The local App Server stays up."),
@@ -701,6 +825,8 @@ async fn run() -> Result<()> {
             preferences(action, tail, &state()?).await?
         }
         "code" => code(tail, &state()?).await?,
+        "auto" if tail.is_empty() => preferences("model", &["auto".into()], &state()?).await?,
+        "route" => route_command(tail, &state()?).await?,
         "usage" if tail.is_empty() => {
             let state = state()?;
             let mut rpc = connect(&state, false).await?;

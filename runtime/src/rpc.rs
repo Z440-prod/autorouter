@@ -13,7 +13,7 @@ use tokio_tungstenite::tungstenite::protocol::{Message, WebSocketConfig};
 use tokio_tungstenite::{WebSocketStream, client_async_with_config};
 use tokio_util::codec::{FramedRead, LinesCodec};
 
-const FRAME: usize = 2 * 1024 * 1024;
+pub(crate) const FRAME: usize = 2 * 1024 * 1024;
 const DEADLINE: Duration = Duration::from_secs(12);
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -33,7 +33,11 @@ enum Transport {
 }
 
 impl Rpc {
-    pub async fn spawn(mut command: Command) -> Result<Self> {
+    pub async fn spawn(command: Command) -> Result<Self> {
+        Self::spawn_raw(command).await?.initialize().await
+    }
+
+    pub(crate) async fn spawn_raw(mut command: Command) -> Result<Self> {
         let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -43,15 +47,21 @@ impl Rpc {
         let input = child.stdin.take().ok_or("App Server stdin unavailable")?;
         let stdout = child.stdout.take().ok_or("App Server stdout unavailable")?;
         let output = FramedRead::new(stdout, LinesCodec::new_with_max_length(FRAME));
-        Self::new(Transport::Child {
-            child: Box::new(child),
-            input,
-            output,
+        Ok(Self {
+            next: 1,
+            transport: Transport::Child {
+                child: Box::new(child),
+                input,
+                output,
+            },
         })
-        .await
     }
 
     pub async fn connect(path: &Path) -> Result<Self> {
+        Self::connect_raw(path).await?.initialize().await
+    }
+
+    pub(crate) async fn connect_raw(path: &Path) -> Result<Self> {
         let uid = rustix::process::geteuid().as_raw();
         // Codex exposes an alias to its private socket on Linux.
         let parent = path.parent().ok_or("Missing App Server socket directory")?;
@@ -78,7 +88,10 @@ impl Rpc {
             client_async_with_config("ws://localhost/rpc", stream, Some(config)),
         )
         .await??;
-        Self::new(Transport::Socket(Box::new(socket))).await
+        Ok(Self {
+            next: 1,
+            transport: Transport::Socket(Box::new(socket)),
+        })
     }
 
     pub async fn close(self) {
@@ -96,19 +109,18 @@ impl Rpc {
         }
     }
 
-    async fn new(transport: Transport) -> Result<Self> {
-        let mut rpc = Self { transport, next: 1 };
-        rpc.call(
+    async fn initialize(mut self) -> Result<Self> {
+        self.call(
             "initialize",
             json!({"clientInfo": {"name": "autorouter", "version": env!("CARGO_PKG_VERSION")},
                    "capabilities": {"experimentalApi": true}}),
         )
         .await?;
-        timeout(DEADLINE, rpc.send(json!({"method": "initialized"}))).await??;
-        Ok(rpc)
+        timeout(DEADLINE, self.send(json!({"method": "initialized"}))).await??;
+        Ok(self)
     }
 
-    async fn send(&mut self, value: Value) -> Result<()> {
+    pub(crate) async fn send(&mut self, value: Value) -> Result<()> {
         let mut payload = serde_json::to_string(&value)?;
         if payload.len() > FRAME {
             return Err("App Server request exceeds the frame limit".into());

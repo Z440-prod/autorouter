@@ -42,7 +42,7 @@ pub struct Model {
 pub struct ModelDetails {
     context_window: Option<u64>,
     max_context_window: Option<u64>,
-    effective_context_window: Option<u64>,
+    pub(crate) effective_context_window: Option<u64>,
     default_auto_compact_token_limit: Option<u64>,
     pub tool_mode: Option<String>,
 }
@@ -98,12 +98,13 @@ pub struct Catalog {
     pub fetched_at: u64,
 }
 
-#[derive(Default, Deserialize, Serialize)]
+#[derive(Clone, Default, Deserialize, Serialize)]
 pub struct Preferences {
     pub model: Option<String>,
     pub effort: Option<String>,
     pub speed: Option<String>,
     pub code: Option<bool>,
+    pub reserve: Option<u8>,
 }
 
 pub struct Selection<'a> {

@@ -11,6 +11,7 @@ from queue import Empty, SimpleQueue
 import re
 import shlex
 import sqlite3
+import subprocess
 import time
 import uuid
 
@@ -186,6 +187,24 @@ def pick_model(models, mode, role, pin, profile=None, objective_bytes=0, failure
     return chosen["model"], effort
 
 
+def adaptive_phase(binary, status, objective, role, failures):
+    models = [{"displayName": model["model"], **model} for model in status["models"]]
+    windows = (status.get("allowance") or {}).get("codex") or []
+    remaining = min((100 - window["usedPercent"] for window in windows
+                     if type(window.get("usedPercent")) in (int, float)), default=None)
+    request = {"catalog": {"provider": "openai", "authentication": "chatgpt", "models": models,
+                           "catalogOverride": False, "fetchedAt": 0},
+               "preferences": {}, "objective": objective, "phase": role, "failures": failures,
+               "remaining": remaining}
+    try:
+        run = subprocess.run([binary, "route-phase"], input=encode(request), capture_output=True,
+                             text=True, timeout=3, check=True)
+        decision = json.loads(run.stdout)
+        return decision["model"], decision["effort"], decision["reason"]
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+        raise ProviderError("Native routing could not select an advertised phase model") from error
+
+
 def totals(attempts):
     counts = {field: [a.get("usage", {}).get(field) for a in attempts if type(a.get("usage", {}).get(field)) is int]
               for field in ("input", "output", "cached")}
@@ -319,6 +338,12 @@ class Run:
                 raise ValueError(f"{model} does not advertise requested effort {requested_effort}")
             effort = requested_effort
         reason = "operator pin" if pin or requested_effort else "advertised catalog and task phase"
+        router = os.environ.get("AUTOROUTER_ROUTE_BINARY")
+        if (router and provider == "openai" and not pin and not requested_effort
+                and self.state["mode"] in {"auto", "turbo"}):
+            failures = sum(a["node"] == node and a.get("status") in {"failed", "blocked"} for a in attempts)
+            model, effort, reason = adaptive_phase(router, self.statuses[provider],
+                                                  self.state["objective"], role, failures)
         if (not pin and not requested_effort and role == "implementation"
                 and self.state["mode"] in {"auto", "turbo"} and hasattr(self.store, "route_history")
                 and self.state.get("task_profile")):
