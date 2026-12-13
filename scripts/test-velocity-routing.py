@@ -41,16 +41,23 @@ def answer(method):
     return None
 
 
+def redirect(args):
+    """The sandbox re-execs the engine, so the real binary needs the read grant, not this shim."""
+    shim = json.dumps(os.path.abspath(sys.argv[0]))
+    forwarded = [a.replace(shim, json.dumps(os.environ["FIXTURE_ENGINE"])) for a in args]
+    assert not any('/engine/codex"="read"' in a for a in forwarded), "shim kept the sandbox grant"
+    return forwarded
+
+
 def rewrite(args):
     real = os.environ["FIXTURE_ENGINE"]
     drop = ('model_provider=', 'chatgpt_base_url=', 'forced_login_method=')
     forwarded = []
-    for arg in args:
+    for arg in redirect(args):
         if arg.startswith(drop):
             forwarded.pop()  # the preceding -c
             continue
-        # The sandbox re-execs the engine, so the real binary needs the read grant.
-        forwarded.append(arg.replace(json.dumps(str(Path(__file__).resolve())), json.dumps(real)))
+        forwarded.append(arg)
     return [real, "-c", 'model_provider="fixture"', *forwarded]
 
 
@@ -180,8 +187,7 @@ def engine_role(args):
     if os.environ.get("FIXTURE_LIVE") and "--remote" not in args:
         # Real provider: change only the sandbox read grant, which must name the real binary.
         real = os.environ["FIXTURE_ENGINE"]
-        shim = json.dumps(str(Path(__file__).resolve()))
-        os.execv(real, [real, *(a.replace(shim, json.dumps(real)) for a in args)])
+        os.execv(real, [real, *redirect(args)])
     if "--remote" in args and os.environ.get("FIXTURE_TUI"):
         os.execv(os.environ["FIXTURE_ENGINE"], rewrite(args))
     elif "--remote" in args:
@@ -318,7 +324,7 @@ def live(engine, runtime):
         }, indent=2))
 
 
-def probe(runtime, preferences):
+def accepts(runtime, preferences):
     """One tiny authenticated turn with a provider-native setting. Reports whether it was accepted."""
     with tempfile.TemporaryDirectory(prefix=".velocity-probe-", dir=Path.home()) as work:
         root = Path(work)
@@ -358,7 +364,7 @@ def main():
         live(engine, runtime)
         for preferences in ({"model": "gpt-6.3-astra", "effort": "low", "speed": "priority"},
                             {"model": "gpt-6.3-astra", "effort": "persistent"}):
-            print(json.dumps(probe(runtime, preferences), indent=2))
+            print(json.dumps(accepts(runtime, preferences), indent=2))
         return
 
     with tempfile.TemporaryDirectory(prefix=".velocity-routing-", dir=Path.home()) as work, \

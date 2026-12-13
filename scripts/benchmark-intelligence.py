@@ -186,6 +186,7 @@ def main():
     parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--stop-at", type=float, default=60,
                         help="stop once the 5-hour window reaches this used percentage")
+    parser.add_argument("--arms", nargs="+", choices=ARMS, default=list(ARMS))
     parser.add_argument("--self-check", action="store_true")
     options = parser.parse_args()
     if options.self_check:
@@ -196,6 +197,8 @@ def main():
         for repeat in range(options.repeats):
             for task in TASKS:
                 for arm in random.Random(f"{repeat}{task}").sample(ARMS, len(ARMS)):
+                    if arm not in options.arms:
+                        continue
                     if used_percent(runtime, dict(os.environ)) >= options.stop_at:
                         print("allowance ceiling reached; stopping", file=sys.stderr)
                         return
