@@ -712,12 +712,35 @@ pub fn publish_all(journal: &Path, task: &str, mut repos: Vec<Value>) -> Result<
             return Err(error);
         }
     }
+    complete(journal, task, &branch, repos)
+}
+
+fn journalled(
+    journal: &Path,
+    task: &str,
+    branch: &str,
+    status: &str,
+    repos: &[Value],
+) -> Result<(), Fail> {
+    let data = json!({"task": task, "branch": branch, "status": status, "repos": repos});
+    super::atomic(journal, data.to_string().as_bytes())
+}
+
+/// Moves the prepared branches, journalling each step; a failure removes what this task created.
+fn complete(
+    journal: &Path,
+    task: &str,
+    branch: &str,
+    mut repos: Vec<Value>,
+) -> Result<Published, Fail> {
+    let field = |item: &Value, key: &str| item[key].as_str().unwrap_or_default().to_owned();
+    let write = |status: &str, repos: &[Value]| journalled(journal, task, branch, status, repos);
     write("committing", &repos)?;
     for index in 0..repos.len() {
         let path = PathBuf::from(field(&repos[index], "path"));
         let commit = field(&repos[index], "commit");
         let moved = (|| {
-            if current(&path, &branch)?.as_deref() == Some(&commit) {
+            if current(&path, branch)?.as_deref() == Some(&commit) {
                 return Ok(());
             }
             repos[index]["state"] = "creating".into();
@@ -741,7 +764,7 @@ pub fn publish_all(journal: &Path, task: &str, mut repos: Vec<Value>) -> Result<
             Ok::<(), Fail>(())
         })();
         if let Err(error) = moved {
-            undo(&mut repos, &branch)?;
+            undo(&mut repos, branch)?;
             write("rolled-back", &repos)?;
             return Err(Fail::Runtime(format!(
                 "Publication failed and was rolled back: {error}"
@@ -756,11 +779,54 @@ pub fn publish_all(journal: &Path, task: &str, mut repos: Vec<Value>) -> Result<
         .map(|item| {
             let name = field(item, "name");
             (
-                (name.clone(), branch.clone().into()),
+                (name.clone(), branch.to_owned().into()),
                 (name, field(item, "commit").into()),
             )
         })
         .unzip())
+}
+
+fn read_journal(journal: &Path) -> Result<Value, Fail> {
+    let raw = fs::read(journal).map_err(|e| Fail::Runtime(e.to_string()))?;
+    serde_json::from_slice(&raw).map_err(|e| Fail::Invalid(e.to_string()))
+}
+
+/// Undoes an operator-selected publication. Anything moved since is left for the user.
+pub fn rollback(journal: &Path) -> Result<Value, Fail> {
+    let mut data = read_journal(journal)?;
+    let branch = data["branch"].as_str().unwrap_or_default().to_owned();
+    let mut repos = data["repos"].as_array().cloned().unwrap_or_default();
+    undo(&mut repos, &branch)?;
+    let clean = repos.iter().all(|r| r["state"] == "rolled-back");
+    data["repos"] = repos.into();
+    data["status"] = if clean {
+        "rolled-back"
+    } else {
+        "needs-recovery"
+    }
+    .into();
+    super::atomic(journal, data.to_string().as_bytes())?;
+    Ok(data)
+}
+
+/// Finishes an interrupted publication; if a precondition no longer holds it is rolled back.
+pub fn recover(journal: &Path) -> Result<Map<String, Value>, Fail> {
+    let data = read_journal(journal)?;
+    let text = |key: &str| data[key].as_str().unwrap_or_default().to_owned();
+    let repos = data["repos"].as_array().cloned().unwrap_or_default();
+    match text("status").as_str() {
+        "complete" => Ok(repos
+            .iter()
+            .map(|r| {
+                let name = r["name"].as_str().unwrap_or_default().to_owned();
+                (name, data["branch"].clone())
+            })
+            .collect()),
+        "committing" => Ok(complete(journal, &text("task"), &text("branch"), repos)?.0),
+        other => Err(Fail::Runtime(format!(
+            "Publication is {other}; resume the task to prepare it again"
+        ))),
+    }
 }
 
 /// Every commit an earlier publication of this task put, or was about to put, on its branch.

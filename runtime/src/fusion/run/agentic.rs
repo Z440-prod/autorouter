@@ -1104,6 +1104,7 @@ impl Run {
     /// Answers a tool request from the running turn.
     pub(super) fn tool(&mut self, params: &Value) -> Result<(bool, String), Fail> {
         let (exhausted, pressure) = (self.over_budget(1.0), self.over_budget(0.8));
+        self.announce_tool(params);
         let Some(bench) = self.bench.as_mut() else {
             return Ok((false, "This task has no mediated tools".into()));
         };
@@ -1115,6 +1116,33 @@ impl Run {
         )?;
         self.measure_tool_result(reply.1.len());
         Ok(reply)
+    }
+
+    /// The call, as the frontend's conversation stream shows it.
+    fn announce_tool(&self, params: &Value) {
+        let args = &params["arguments"];
+        let subject = ["path", "query", "argv", "prefix"]
+            .iter()
+            .map(|k| &args[*k])
+            .find(|v| match v {
+                Value::String(s) => !s.is_empty(),
+                Value::Array(a) => !a.is_empty(),
+                _ => false,
+            });
+        let subject: String = match subject {
+            Some(Value::String(s)) => s.clone(),
+            Some(Value::Array(a)) => {
+                let quoted: Vec<String> = a.iter().map(|v| format!("'{}'", string(v))).collect();
+                format!("[{}]", quoted.join(", "))
+            }
+            _ => String::new(),
+        };
+        let shown: String = subject.chars().take(120).collect();
+        let tool = params["tool"].as_str().unwrap_or_default();
+        self.emit(
+            "provider-event",
+            &json!({"kind": "tool-output", "text": format!("{tool} {shown}\n"), "node": "agent"}),
+        );
     }
 
     /// The tool catalogue for the next turn, or null without a workbench.

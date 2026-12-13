@@ -11,7 +11,7 @@ mod state;
 
 pub(super) use policy::asks_for_claude;
 
-pub(super) use repos::uncommitted;
+pub(super) use repos::{specs as repo_specs, uncommitted};
 
 use super::{Fail, protocol, run::now, task_id, workspace_dir};
 use args::Options;
@@ -84,7 +84,7 @@ fn state_home() -> Result<PathBuf, Fail> {
 }
 
 /// The operator's provider configuration.
-fn configuration() -> Result<Value, Fail> {
+pub(super) fn configuration() -> Result<Value, Fail> {
     match fs::read(state_home()?.join("fusion-providers.json")) {
         Ok(raw) => serde_json::from_slice(&raw).map_err(|e| invalid(e.to_string())),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(json!({})),
@@ -827,6 +827,161 @@ fn answer(root: &Path, text: &str, kind: &str) -> Result<Value, Fail> {
         }
     };
     Ok(json!({"kind": kind, "title": title, "text": body}))
+}
+
+/// A reply to a message that is not a request for work; `None` means schedule it.
+pub(super) fn converse(root: &Path, text: &str) -> Result<Option<Value>, Fail> {
+    let kind = intent::classify(text);
+    if kind == "engineering" || kind == "investigation" {
+        return Ok(None);
+    }
+    answer(root, text, kind).map(Some)
+}
+
+/// The intent layer for a bare message: (a reply instead of a task, whether to only look).
+pub(super) fn gate(root: &Path, prompt: &str) -> Result<(Option<Value>, bool), Fail> {
+    let argv = ["--".to_owned(), prompt.to_owned()];
+    let mut options = args::parse(&argv).map_err(Fail::Invalid)?;
+    let reply = intent_gate(root, &mut options)?;
+    Ok((reply, options.read_only))
+}
+
+/// What one provider reports about itself; a probe never fails.
+pub(super) fn probe(name: &str, codex: Option<String>) -> Value {
+    let unavailable = |error: Option<String>| {
+        json!({"connection": "unavailable", "authentication": null, "models": [],
+            "allowance": null, "automatic": false,
+            "error": error.unwrap_or_else(|| "Provider probe failed".into())})
+    };
+    let Ok(config) = configuration() else {
+        return unavailable(None);
+    };
+    let disabled = protocol::text_list(&config["disabled"])
+        .iter()
+        .any(|d| d == name);
+    if name == "anthropic" && !disabled && config["anthropic_api"] != true {
+        let found = if super::claude_installed() {
+            "native-handoff"
+        } else {
+            "client-unavailable"
+        };
+        return json!({"connection": found,
+            "authentication": "native user-controlled; account state unknown", "models": [],
+            "allowance": null, "automatic": false, "capabilities": ["manual-handoff"],
+            "session": "external"});
+    }
+    if name == "mock" {
+        return json!({"connection": "offline-fixture-available", "authentication": null,
+            "models": [], "allowance": null, "automatic": false, "capabilities": ["fixture"],
+            "session": "idle"});
+    }
+    let Ok(mut options) = args::parse(&[]) else {
+        return unavailable(None);
+    };
+    options.request_seconds = 20;
+    // Reading the status of a configured key is free; inference still needs the opt-in.
+    options.allow_paid = true;
+    let environment = Environment { codex };
+    match connect(name, &config, &options, &environment) {
+        Ok(adapter) => {
+            let mut status = adapter.status;
+            if name == "anthropic" {
+                status["automatic"] = "requires --allow-paid per task".into();
+            }
+            status
+        }
+        Err(Fail::Provider(message)) => unavailable(Some(message)),
+        Err(_) => unavailable(None),
+    }
+}
+
+/// Records a provider as configured or disconnected. No credential is read or written.
+pub(super) fn connection(name: &str, disconnect: bool, url: Option<&str>) -> Result<Value, Fail> {
+    let path = state_home()?.join("fusion-providers.json");
+    let _lock = flock(&path.with_extension("lock"))?;
+    let mut config = configuration()?;
+    let mut disabled = protocol::text_list(&config["disabled"]);
+    if disconnect {
+        disabled.push(name.to_owned());
+        disabled.sort();
+        disabled.dedup();
+    } else {
+        match name {
+            "local" => {
+                let url = url.ok_or_else(|| {
+                    invalid("Set --url to an existing literal loopback /v1 endpoint")
+                })?;
+                let provider = |message: String| Fail::Provider(message);
+                let mut adapter = Local::new(url).map_err(|e| provider(e.message))?;
+                let status = adapter
+                    .status(true, &mut Discovery)
+                    .map_err(|e| provider(e.message))?;
+                if status["models"].as_array().is_none_or(Vec::is_empty) {
+                    return Err(invalid("Local endpoint has no eligible models"));
+                }
+                config["local"] = loopback_url(url).unwrap_or_default().into();
+            }
+            "anthropic" => config["anthropic_api"] = false.into(),
+            _ => return Err(invalid("Unknown provider")),
+        }
+        disabled.retain(|p| p != name);
+    }
+    config["disabled"] = disabled.into();
+    super::atomic(&path, config.to_string().as_bytes())?;
+    let state = if disconnect {
+        "disconnected"
+    } else {
+        "configured"
+    };
+    Ok(json!({"provider": name, "state": state}))
+}
+
+/// The operator's notes: index status without a query, otherwise the best matches.
+pub(super) fn memory(query: &str, folder: &str) -> Result<Value, Fail> {
+    let home = PathBuf::from(std::env::var_os("HOME").ok_or_else(|| runtime("HOME is not set"))?);
+    let path = std::env::var_os("AUTOROUTER_CONFIG")
+        .filter(|v| !v.is_empty())
+        .map_or_else(
+            || home.join(".config/autorouter/config.json"),
+            PathBuf::from,
+        );
+    let config: Value = match fs::read(&path) {
+        Ok(raw) => serde_json::from_slice(&raw).map_err(|e| invalid(e.to_string()))?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => json!({}),
+        Err(error) => return Err(runtime(error)),
+    };
+    if config["embeddings"]
+        .as_object()
+        .is_some_and(|e| !e.is_empty())
+    {
+        return Err(invalid(
+            "Search with embeddings through autorouter knowledge search",
+        ));
+    }
+    let vault = config["vault"]
+        .as_str()
+        .map_or_else(|| home.join("Documents/AutoRouter-Brain"), PathBuf::from);
+    let database = state_home()?.join("memory.sqlite");
+    let mut memory = autorouter_core::memory::Memory::open(&vault, &database).map_err(runtime)?;
+    memory.ensure_current().map_err(runtime)?;
+    if query.is_empty() {
+        return Ok(json!({"status": memory.status().map_err(runtime)?, "matches": []}));
+    }
+    let matches: Vec<Value> = memory
+        .search(query, 6, folder)
+        .map_err(runtime)?
+        .into_iter()
+        .map(|m| {
+            let excerpt: String = m["excerpt"]
+                .as_str()
+                .unwrap_or("")
+                .chars()
+                .take(400)
+                .collect();
+            json!({"path": m["path"], "excerpt": excerpt})
+        })
+        .collect();
+    Ok(json!({"matches": matches}))
 }
 
 fn execute(

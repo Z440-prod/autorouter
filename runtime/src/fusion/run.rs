@@ -525,9 +525,34 @@ impl Run {
         Ok(())
     }
 
+    /// A checkpoint for the frontend service that started this process. Conversation streams stay
+    /// apart from the task snapshots and are never stored in them.
+    fn frame(&self, event: &str, details: &Value) {
+        let kind = string(&details["kind"]);
+        let streams = [
+            "assistant-text",
+            "reasoning-summary",
+            "tool-output",
+            "files",
+        ];
+        let value = if event == "provider-event" && streams.contains(&kind) {
+            json!({"event": "stream", "task": self.task.id, "node": details["node"],
+                "stream": kind, "text": details["text"], "paths": details["paths"]})
+        } else {
+            let Ok(snapshot) = super::service::snapshot(&self.task, &self.root) else {
+                return;
+            };
+            json!({"event": "task", "kind": event, "task": snapshot, "details": details})
+        };
+        eprintln!("{}{value}", super::service::FRAME);
+    }
+
     /// One checkpoint receipt per line. Model text is never printed.
     fn emit(&self, event: &str, details: &Value) {
         let kind = string(&details["kind"]);
+        if std::env::var_os(super::service::EVENTS).is_some() {
+            return self.frame(event, details);
+        }
         let stream = [
             "assistant-text",
             "reasoning-summary",

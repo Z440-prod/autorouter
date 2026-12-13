@@ -37,7 +37,7 @@ class WorkspaceScreens(unittest.TestCase):
                                                      "next_action": ""}}}))
             env = {"HOME": temp, "PATH": os.environ["PATH"], "PYTHONPATH": str(ROOT / "src"),
                    "TERM": "xterm-256color", "AUTOROUTER_HOME": temp + "/state",
-                   "AUTOROUTER_BACKEND": f"{sys.executable} -m autorouter.fusion_service"}
+                   "AUTOROUTER_BACKEND": f"{ROOT}/runtime/target/release/autorouter-runtime fusion-service"}
             term = capture.Term([binary()], 120, 44, env=env, cwd=str(work / "app"))
             self.addCleanup(lambda: os.kill(term.pid, 9))
             term.pump(2.5)

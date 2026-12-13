@@ -441,6 +441,42 @@ impl Store {
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
+    /// The newest journal entries of a task, oldest first: (sequence, time, kind).
+    pub fn events(&self, task: &str, limit: u32) -> Result<Vec<(i64, f64, String)>> {
+        let mut statement = self
+            .0
+            .prepare("SELECT seq,time,kind FROM events WHERE task=?1 ORDER BY seq DESC LIMIT ?2")?;
+        let rows = statement.query_map((task, limit), |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        let mut events = rows.collect::<std::result::Result<Vec<_>, _>>()?;
+        events.reverse();
+        Ok(events)
+    }
+
+    /// Subtasks reserved for claiming sessions, newest first.
+    pub fn assignments(&self, task: Option<&str>) -> Result<Vec<Value>> {
+        let known: bool = self.0.query_row(
+            "SELECT count(*) > 0 FROM sqlite_master WHERE name='fusion_assignments'",
+            [],
+            |r| r.get(0),
+        )?;
+        if !known {
+            return Ok(Vec::new());
+        }
+        let mut statement = self.0.prepare(
+            "SELECT task,node,provider,status,session,created,updated,note FROM fusion_assignments \
+             WHERE ?1 IS NULL OR task=?1 ORDER BY created DESC LIMIT 100",
+        )?;
+        let rows = statement.query_map([task], |r| {
+            Ok(
+                serde_json::json!({"task": r.get::<_, String>(0)?, "node": r.get::<_, String>(1)?,
+                "provider": r.get::<_, String>(2)?, "status": r.get::<_, String>(3)?,
+                "session": r.get::<_, Option<String>>(4)?, "created": r.get::<_, f64>(5)?,
+                "updated": r.get::<_, f64>(6)?, "note": r.get::<_, Option<String>>(7)?}),
+            )
+        })?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
     /// Reserves a subtask for a session that claims it itself, through `fusion-mcp`.
     pub fn assign(&self, task: &str, node: &str, provider: &str, now: f64) -> Result<()> {
         self.0.execute_batch(

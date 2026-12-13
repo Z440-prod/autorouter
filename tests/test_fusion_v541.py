@@ -237,7 +237,7 @@ class Terminal(Base):
         spec.loader.exec_module(capture)
         env = {"HOME": str(self.work), "PATH": os.environ["PATH"], "PYTHONPATH": str(ROOT / "src"),
                "TERM": "xterm-256color", "AUTOROUTER_HOME": str(self.work / "home"),
-               "AUTOROUTER_BACKEND": f"{sys.executable} -m autorouter.fusion_service"}
+               "AUTOROUTER_BACKEND": f"{ROOT}/runtime/target/release/autorouter-runtime fusion-service"}
         term = capture.Term([binary()], 140, 55, env=env, cwd=str(self.app))
         self.addCleanup(lambda: os.kill(term.pid, 9))
         term.pump(2.5)

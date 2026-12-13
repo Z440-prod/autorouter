@@ -910,12 +910,9 @@ fn legacy(action: &str, args: &[String]) -> Result<()> {
     Err(command.exec().into())
 }
 
-/// `run`, admitted and executed here unless the path is not ported yet.
-fn admission(args: &[String]) -> Result<()> {
-    if env::var_os("AUTOROUTER_NATIVE_FUSION").is_some_and(|v| v == "0") {
-        return legacy("run", args);
-    }
-    let codex = engine()
+/// The Codex executable the native paths drive: the pinned package, else the operator's own.
+fn client() -> Option<String> {
+    engine()
         .ok()
         .or_else(|| env::var_os("AUTOROUTER_OFFICIAL_CODEX").map(PathBuf::from))
         .or_else(|| {
@@ -923,7 +920,40 @@ fn admission(args: &[String]) -> Result<()> {
                 .map(|directory| directory.join("codex"))
                 .find(|path| path.is_file())
         })
-        .map(|path| path.canonicalize().unwrap_or(path).display().to_string());
+        .map(|path| path.canonicalize().unwrap_or(path).display().to_string())
+}
+
+/// The terminal frontend over the native service; the compatibility interface if it is not built.
+fn interface(args: &[String]) -> Result<()> {
+    let executable = env::current_exe()?;
+    let found = [
+        env::var_os("AUTOROUTER_TUI").map(PathBuf::from),
+        env::var_os("AUTOROUTER_RELEASE").map(|r| PathBuf::from(r).join("bin/autorouter-tui")),
+        executable.parent().map(|d| d.join("autorouter-tui")),
+    ]
+    .into_iter()
+    .flatten()
+    .find(|path| path.is_file());
+    let native = env::var_os("AUTOROUTER_NATIVE_FUSION").is_none_or(|v| v != "0");
+    let Some(frontend) = found.filter(|_| native) else {
+        return legacy("fusion", args);
+    };
+    let mut command = Command::new(frontend);
+    if env::var_os("AUTOROUTER_BACKEND").is_none() {
+        command.env(
+            "AUTOROUTER_BACKEND",
+            format!("{} fusion-service", executable.display()),
+        );
+    }
+    Err(command.args(args).exec().into())
+}
+
+/// `run`, admitted and executed here unless the path is not ported yet.
+fn admission(args: &[String]) -> Result<()> {
+    if env::var_os("AUTOROUTER_NATIVE_FUSION").is_some_and(|v| v == "0") {
+        return legacy("run", args);
+    }
+    let codex = client();
     let trace = |backend: &str| {
         if env::var_os("AUTOROUTER_TRACE_ADMISSION").is_some() {
             eprintln!("AutoRouter admission: {backend}");
@@ -1117,14 +1147,17 @@ async fn run() -> Result<()> {
                 }
             }
         }
+        "fusion" | "tui" => interface(tail)?,
+        "fusion-service" if tail.is_empty() => fusion::service::serve(client()),
+        "local-watch" if tail.len() == 1 => fusion::local::watch(tail[0].parse()?)?,
         "run" => admission(tail)?,
         "--mode" | "--provider" | "--collaborate" | "--resume" | "--plan-only" => admission(&args)?,
-        "classic" | "fusion" | "tui" | "fusion-mcp" | "claude" | "local" | "providers"
-        | "connect" | "disconnect" | "status" | "doctor" | "handoff" | "control"
-        | "fusion-history" | "remember" | "toolchain" | "fusion-workspace" | "publication"
-        | "install" | "uninstall" | "hosts" | "workspace" | "serve" | "session-context"
-        | "models" | "speed" | "routing" | "learning" | "security" | "memory" | "artifacts"
-        | "capabilities" | "code-mode" | "update" => legacy(action, tail)?,
+        "classic" | "fusion-mcp" | "claude" | "local" | "providers" | "connect" | "disconnect"
+        | "status" | "doctor" | "handoff" | "control" | "fusion-history" | "remember"
+        | "toolchain" | "fusion-workspace" | "publication" | "install" | "uninstall" | "hosts"
+        | "workspace" | "serve" | "session-context" | "models" | "speed" | "routing"
+        | "learning" | "security" | "memory" | "artifacts" | "capabilities" | "code-mode"
+        | "update" => legacy(action, tail)?,
         _ => launch("native", &args, &state()?).await?,
     }
     Ok(())

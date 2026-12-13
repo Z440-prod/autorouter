@@ -2,12 +2,15 @@
 
 pub mod admit;
 pub mod git;
+pub mod local;
 pub mod protocol;
 pub mod provider;
 mod run;
+pub mod service;
 mod stdlib;
 pub mod toolchain;
 pub mod workbench;
+pub mod workspace;
 
 use autorouter_core::{
     Result,
