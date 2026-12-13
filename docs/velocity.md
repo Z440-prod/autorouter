@@ -1,4 +1,40 @@
-# AutoRouter Velocity 6.2.0-rc.2
+# AutoRouter Velocity 6.2.0-rc.3
+
+RC3 is installed on the Z440 from `77fbd37`. It is a release candidate, not Stable: the Rust migration is incomplete and live validation is recorded below. RC2 sections that follow still describe routing, switching and security unless this section says otherwise.
+
+## Changed since RC2
+
+- **Exhausted window.** The service and interactive sessions start whenever no credit balance could be billed. The relay refuses new turns locally until the reset, with the time remaining, so nothing is retried against the provider. `exec` still fails up front. An account with credits is refused as before. There is no queue that runs a job automatically after the reset.
+- **Autostart is enabled** (`autorouter daemon disable` reverses it). The 83 MiB idle footprint is the upstream engine and was accepted provisionally.
+- **AUTO chooses effort too.** A saved `high` effort, apparently written during RC1 acceptance, was reset. The old file is `preferences.json.before-rc3` in the Velocity state directory.
+- **Routing state is visible.** The terminal shows `AUTO · model effort · Code Mode on · reason` when the choice changes, in addition to the native status line.
+- **Short repair requests** ("find the bug and fix it") are no longer treated as routine lookups.
+- **Memory MCP is Rust** (`autorouter-memory-mcp`), with the same schema, so the Python watcher shares its index. Enabling embeddings falls back to the Python server.
+
+## Memory server, same machine, 500 synthetic notes
+
+| | Python | Rust |
+| --- | --- | --- |
+| First index | 414 ms | 139 ms |
+| Cold start and search, median / p95 | 57.8 / 64.0 ms | 6.3 / 7.8 ms |
+| Warm search, median / p95 | 1.96 / 2.12 ms | 2.12 / 2.73 ms |
+| RSS | 20.3 MiB | 8.4 MiB |
+
+## Still in Python
+
+Fusion orchestration, provider scheduling and adapters (including Anthropic and local models), shared task state, context assembly, Fusion's MCP server, execution receipts and resource accounting, the memory watcher, the `autorouter memory`/`knowledge` commands, and the graph, update and evaluation units. No provider blocks porting them. It is unfinished work.
+
+Pre-existing and unfixed: `autorouter-graph.service` fails because installed releases look for a sibling `codex-autorouter` checkout.
+
+## RC3 test evidence
+
+12 runtime and 8 TUI Rust tests with strict Clippy; 183 Python tests (4 skipped) and 16 ledger tests, including differential tests of the two memory servers; the routing fixture on the staged binary with the real terminal, sandbox isolation and exhausted-window cases; RC1's acceptance suite; RustSec audit of the runtime lockfile (88 crates) with no advisories. After activation the service started at an exhausted window with no restarts.
+
+Rollback to RC2: `~/.local/lib/autorouter/releases/fusion-77fbd37/rollback.sh`.
+
+---
+
+# 6.2.0-rc.2
 
 RC2 is installed on the Z440 from `48a7e4e`. It is a **locally validated candidate**: the live provider check is still pending (see [Provider verification](#provider-verification)). Codex began the work and stopped at its usage limit. Claude recovered the uncommitted tree as `d843fb1` and finished it.
 
