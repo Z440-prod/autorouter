@@ -45,6 +45,8 @@ if [[ "$operation" != switch ]]; then
     printf '#!/usr/bin/env bash\nexport AUTOROUTER_RELEASE=%q\n' "$release" > "$launcher"
     if [[ $i == 0 && -x "$stage/bin/autorouter-runtime" ]]; then
       printf 'exec "$AUTOROUTER_RELEASE/bin/autorouter-runtime" "$@"\n' >> "$launcher"
+    elif [[ $i == 2 && -x "$stage/bin/autorouter-runtime" ]]; then
+      printf 'exec "$AUTOROUTER_RELEASE/bin/autorouter-runtime" memory-mcp\n' >> "$launcher"
     else
       printf 'export PYTHONPATH="$AUTOROUTER_RELEASE/src${PYTHONPATH:+:$PYTHONPATH}"\nexec python3 -m autorouter.%s "$@"\n' "${modules[$i]}" >> "$launcher"
     fi

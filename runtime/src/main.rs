@@ -1,3 +1,6 @@
+mod graph;
+mod mcp;
+mod memory;
 mod registry;
 mod relay;
 mod routing;
@@ -834,17 +837,56 @@ fn legacy(action: &str, args: &[String]) -> Result<()> {
             "PYTHONPATH",
             env::join_paths(std::iter::once(path).chain(paths))?,
         )
-        .args(["-m", "autorouter.native"]);
-    if action != "fusion" {
-        command.arg(action).args(args);
-    } else {
-        command.arg("tui");
+        .args([
+            "-m",
+            if action == "mcp" {
+                "autorouter.mcp"
+            } else {
+                "autorouter.native"
+            },
+        ]);
+    match action {
+        "mcp" => (),
+        "fusion" => {
+            command.arg("tui");
+        }
+        _ => {
+            command.arg(action).args(args);
+        }
     }
     if let Ok(engine) = engine() {
         command.env("AUTOROUTER_OFFICIAL_CODEX", engine);
     }
     command.env("AUTOROUTER_ROUTE_BINARY", env::current_exe()?);
     Err(command.exec().into())
+}
+
+/// The memory MCP server. Embedding retrieval stays in Python when it is explicitly enabled.
+fn memory_mcp() -> Result<()> {
+    let home = home()?;
+    let state = env::var_os("AUTOROUTER_HOME")
+        .map_or_else(|| home.join(".local/state/autorouter"), PathBuf::from);
+    let path = env::var_os("AUTOROUTER_CONFIG").map_or_else(
+        || home.join(".config/autorouter/config.json"),
+        PathBuf::from,
+    );
+    let config: Value = match std::fs::read(&path) {
+        Ok(data) => serde_json::from_slice(&data)?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => json!({}),
+        Err(error) => return Err(error.into()),
+    };
+    if config["embeddings"]["enabled"] == true {
+        return legacy("mcp", &[]);
+    }
+    let vault = config["vault"]
+        .as_str()
+        .map_or_else(|| home.join("Documents/AutoRouter-Brain"), PathBuf::from);
+    let release = env::var_os("AUTOROUTER_RELEASE")
+        .map(PathBuf::from)
+        .map_or_else(env::current_dir, Ok)?;
+    rustix::process::umask(rustix::fs::Mode::from_raw_mode(0o077));
+    std::fs::create_dir_all(&state)?;
+    mcp::Server::new(state, release, &vault)?.serve()
 }
 
 async fn run() -> Result<()> {
@@ -859,6 +901,7 @@ async fn run() -> Result<()> {
         "version" | "--version" | "-V" => println!("AutoRouter {}", env!("CARGO_PKG_VERSION")),
         "help" | "--help" | "-h" => print!("{HELP}"),
         "runtime-server" => server().await?,
+        "memory-mcp" if tail.is_empty() => memory_mcp()?,
         "route-phase" if tail.is_empty() => route_phase()?,
         "persist" | "daemon" => daemon(tail).await?,
         "login" | "logout" => auth(action, tail)?,

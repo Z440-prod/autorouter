@@ -1,0 +1,233 @@
+//! Bounded retrieval from Graphify's local, rebuildable project indexes.
+use md5::Md5;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeSet, HashMap};
+use std::fs::{self, File};
+use std::io::Read;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Component, Path};
+
+const GRAPH_LIMIT: u64 = 128 * 1024 * 1024;
+const MANIFEST_LIMIT: u64 = 4 * 1024 * 1024;
+const SOURCE_LIMIT: u64 = 8 * 1024 * 1024;
+
+fn read_json(path: &Path, limit: u64) -> Option<Value> {
+    let mut data = Vec::new();
+    File::open(path)
+        .ok()?
+        .take(limit + 1)
+        .read_to_end(&mut data)
+        .ok()?;
+    (data.len() as u64 <= limit)
+        .then(|| serde_json::from_slice(&data).ok())
+        .flatten()
+}
+
+fn identity(directory: &Path) -> std::io::Result<[[i128; 3]; 2]> {
+    let stamp = |name: &str, limit| {
+        let meta = fs::metadata(directory.join(name))?;
+        if meta.len() > limit {
+            return Err(std::io::Error::other("Graph exceeds the retrieval limit"));
+        }
+        let nanos = i128::from(meta.mtime()) * 1_000_000_000 + i128::from(meta.mtime_nsec());
+        Ok([i128::from(meta.ino()), i128::from(meta.len()), nanos])
+    };
+    let graph = stamp("graph.json", GRAPH_LIMIT)?;
+    let manifest = stamp("manifest.json", MANIFEST_LIMIT)?;
+    let receipt = read_json(&directory.join(".graphify_build_state.json"), 16 * 1024)
+        .ok_or_else(|| std::io::Error::other("Missing build receipt"))?;
+    if receipt["graph_size"].as_i64().map(i128::from) != Some(graph[1])
+        || receipt["graph_mtime_ns"].as_i64().map(i128::from) != Some(graph[2])
+    {
+        return Err(std::io::Error::other(
+            "Graph differs from its build receipt",
+        ));
+    }
+    Ok([graph, manifest])
+}
+
+fn health(root: &Path, directory: &Path) -> Value {
+    let marker = match fs::read_to_string(directory.join(".graphify_root")) {
+        Ok(marker) => marker,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return json!({"status": "missing"});
+        }
+        Err(_) => return json!({"status": "unavailable"}),
+    };
+    if Path::new(marker.trim()) != root {
+        return json!({"status": "wrong-root"});
+    }
+    if let Err(error) = identity(directory) {
+        let status = if error.kind() == std::io::ErrorKind::NotFound {
+            "missing"
+        } else {
+            "unavailable"
+        };
+        return json!({"status": status});
+    }
+    let indexed = fs::metadata(directory.join("manifest.json"))
+        .map(|m| m.mtime() as f64 + m.mtime_nsec() as f64 / 1e9)
+        .unwrap_or_default();
+    json!({"status": "available", "graph": directory.join("graph.json"), "indexed_at": indexed})
+}
+
+fn terms(text: &str) -> BTreeSet<String> {
+    text.to_lowercase()
+        .split(|c: char| !c.is_ascii_lowercase() && !c.is_ascii_digit())
+        .filter(|t| !t.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn key(value: &Value) -> String {
+    value
+        .as_str()
+        .map_or_else(|| value.to_string(), str::to_owned)
+}
+
+/// A relationship is reported only while its cited source still matches what was indexed.
+fn source(root: &Path, manifest: &Value, row: &Value) -> Option<Value> {
+    let name = row["source_file"].as_str().filter(|n| !n.is_empty())?;
+    let relative = Path::new(name);
+    if !relative
+        .components()
+        .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
+    {
+        return None;
+    }
+    let path = root.join(relative);
+    let meta = fs::symlink_metadata(&path).ok()?;
+    if !meta.is_file() || !path.canonicalize().ok()?.starts_with(root) {
+        return None;
+    }
+    let entry = entry(root, manifest, name)?;
+    let mtime = meta.mtime() as f64 + meta.mtime_nsec() as f64 / 1e9;
+    if (entry["mtime"].as_f64()? - mtime).abs() > 1e-6 {
+        return None;
+    }
+    let digest = ["sha256", "ast_hash", "semantic_hash"]
+        .iter()
+        .find_map(|k| entry[*k].as_str().filter(|d| !d.is_empty()));
+    if let Some(digest) = digest {
+        if meta.len() > SOURCE_LIMIT {
+            return None;
+        }
+        let data = fs::read(&path).ok()?;
+        // Graphify's ast_hash and semantic_hash are MD5 content checks, not trust signatures.
+        let actual = if digest.len() == 32 {
+            format!("{:x}", Md5::digest(&data))
+        } else {
+            format!("{:x}", Sha256::digest(&data))
+        };
+        if actual != digest {
+            return None;
+        }
+    }
+    Some(json!({"path": name, "location": row["source_location"]}))
+}
+
+fn entry<'a>(root: &Path, manifest: &'a Value, name: &str) -> Option<&'a Value> {
+    let prefixed = format!("{}/{name}", root.file_name()?.to_string_lossy());
+    manifest
+        .get(name)
+        .filter(|v| v.is_object())
+        .or_else(|| manifest.get(&prefixed))
+}
+
+pub(crate) fn query(root: &Path, directory: &Path, topic: &str) -> Value {
+    let mut report = health(root, directory);
+    if report["status"] != "available" {
+        report["relationships"] = json!([]);
+        return report;
+    }
+    lookup(root, directory, topic, report)
+        .unwrap_or_else(|| json!({"status": "unavailable", "relationships": []}))
+}
+
+fn lookup(root: &Path, directory: &Path, topic: &str, mut report: Value) -> Option<Value> {
+    let before = identity(directory).ok()?;
+    let graph = read_json(&directory.join("graph.json"), GRAPH_LIMIT)?;
+    let manifest = read_json(&directory.join("manifest.json"), MANIFEST_LIMIT)?;
+    let nodes: HashMap<String, &Value> = graph["nodes"]
+        .as_array()?
+        .iter()
+        .map(|n| (key(&n["id"]), n))
+        .collect();
+    let links = graph["links"].as_array()?;
+    if identity(directory).ok()? != before {
+        return Some(json!({"status": "updating", "relationships": []}));
+    }
+    let wanted = terms(topic);
+    if wanted.is_empty() {
+        report["relationships"] = json!([]);
+        return Some(report);
+    }
+    let exact = topic.to_lowercase();
+    let scores: HashMap<&str, (bool, usize)> = nodes
+        .iter()
+        .filter_map(|(id, node)| {
+            let label = node["label"].as_str()?.to_lowercase();
+            let count = terms(&label).intersection(&wanted).count();
+            (count > 0).then(|| {
+                let named = label.trim_end_matches(['(', ')']) == exact;
+                (id.as_str(), (named, count))
+            })
+        })
+        .collect();
+    let mut closest: Vec<_> = scores.keys().copied().collect();
+    closest.sort_by(|a, b| scores[b].cmp(&scores[a]).then_with(|| b.cmp(a)));
+    closest.truncate(10);
+    let closest: BTreeSet<&str> = closest.into_iter().collect();
+    let mut found = Vec::new();
+    let mut stale = false;
+    for edge in links {
+        let (start, end) = (key(&edge["source"]), key(&edge["target"]));
+        if !closest.contains(start.as_str()) && !closest.contains(end.as_str()) {
+            continue;
+        }
+        let (Some(from), Some(to)) = (nodes.get(&start), nodes.get(&end)) else {
+            continue;
+        };
+        let cited = [edge, *from, *to].map(|row| source(root, &manifest, row));
+        let [Some(evidence), Some(left), Some(right)] = cited else {
+            stale |= [edge, *from, *to].iter().zip(&cited).any(|(row, found)| {
+                found.is_none()
+                    && row["source_file"]
+                        .as_str()
+                        .is_some_and(|n| entry(root, &manifest, n).is_some())
+            });
+            continue;
+        };
+        let relation = edge["relation"].as_str()?;
+        let symbol = |node: &Value, mut at: Value| {
+            at["symbol"] = json!(
+                node["label"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .chars()
+                    .take(200)
+                    .collect::<String>()
+            );
+            at
+        };
+        let score = |id: &str| scores.get(id).copied().unwrap_or_default();
+        found.push((
+            (
+                score(&start).max(score(&end)),
+                !matches!(relation, "contains" | "defines"),
+            ),
+            json!({"from": symbol(from, left), "relation": relation, "to": symbol(to, right),
+                   "evidence": evidence,
+                   "confidence": edge.get("confidence").cloned().unwrap_or_else(|| json!("unknown"))}),
+        ));
+    }
+    found.sort_by_key(|row| std::cmp::Reverse(row.0));
+    report["status"] = json!(if stale {
+        "partially-stale"
+    } else {
+        "available"
+    });
+    report["relationships"] = json!(found.into_iter().take(8).map(|f| f.1).collect::<Vec<_>>());
+    Some(report)
+}
