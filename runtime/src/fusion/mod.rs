@@ -4,6 +4,9 @@ mod git;
 mod protocol;
 mod provider;
 mod run;
+mod stdlib;
+mod toolchain;
+mod workbench;
 
 use autorouter_core::{
     Result,
@@ -93,6 +96,7 @@ pub fn execute() -> Result<Value> {
     let store = open_store(&root)?;
     let task = store.get(id)?;
     let (send, events) = std::sync::mpsc::channel();
+    let signals = Arc::new(provider::Signals::default());
     let providers = request["providers"]
         .as_array()
         .into_iter()
@@ -105,6 +109,7 @@ pub fn execute() -> Result<Value> {
                 directory.clone(),
                 circuit.clone(),
                 send.clone(),
+                signals.clone(),
             );
             (name, worker)
         })
@@ -120,15 +125,79 @@ pub fn execute() -> Result<Value> {
         events,
         request["harness"].as_str().unwrap_or_default().to_owned(),
         request["quiet"] == true,
+        request["knowledge"].as_array().cloned().unwrap_or_default(),
+        signals,
     )?;
-    let outcome = match run.execute(request["planOnly"] == true)? {
-        run::Outcome::Finished => "finished",
-        run::Outcome::Escalated => "escalated",
-    };
-    Ok(json!({"outcome": outcome}))
+    run.execute(request["planOnly"] == true)?;
+    Ok(json!({"outcome": "finished"}))
 }
 
 /// The reading commands this binary answers itself.
+/// Drives the workbench with a given call sequence (request on stdin). The tool contract tests
+/// compare this with the Python workbench; it runs commands only inside the same sandbox.
+pub fn tools() -> Result<Value> {
+    let mut input = Vec::new();
+    std::io::stdin().take(4_000_000).read_to_end(&mut input)?;
+    let request: Value = serde_json::from_slice(&input)?;
+    let text = |key: &str| {
+        request[key]
+            .as_str()
+            .ok_or_else(|| format!("Missing {key}"))
+    };
+    let directory = PathBuf::from(text("directory")?);
+    let mut repos = Vec::new();
+    let mut origins = std::collections::BTreeMap::new();
+    for item in request["repos"].as_array().into_iter().flatten() {
+        let field = |key: &str| item[key].as_str().ok_or_else(|| format!("Missing {key}"));
+        let path = PathBuf::from(field("path")?);
+        repos.push((
+            field("name")?.to_owned(),
+            git::Project::new(&path, field("base")?)?,
+        ));
+        origins.insert(field("name")?.to_owned(), path.display().to_string());
+    }
+    let list = |key: &str| protocol::text_list(&request[key]);
+    let mut bench = workbench::Workbench::new(
+        repos,
+        &directory,
+        &PathBuf::from(text("stateRoot")?),
+        workbench::Options {
+            writable: list("writable"),
+            rules: list("rules"),
+            toolchains: request["toolchains"]
+                .as_object()
+                .cloned()
+                .unwrap_or_default(),
+            origins,
+            persist: true,
+        },
+    )?;
+    let set = |key: &str| request[key].as_u64();
+    bench.read_only = request["readOnly"] == true;
+    bench.max_calls = set("maxCalls").unwrap_or(150);
+    bench.max_files = set("maxFiles").unwrap_or(60) as usize;
+    bench.output_limit = set("outputLimit").unwrap_or(8000) as usize;
+    let mut results = Vec::new();
+    for call in request["calls"].as_array().into_iter().flatten() {
+        let (ok, text) = bench.call(
+            call["tool"].as_str().unwrap_or_default(),
+            &call["args"],
+            call["exhausted"] == true,
+            call["pressure"] == true,
+        )?;
+        results.push(json!([ok, text]));
+    }
+    Ok(json!({
+        "specs": workbench::specs(),
+        "results": results,
+        "overlay": bench.overlay,
+        "changed": bench.changed_json(),
+        "orientation": bench.orientation()?,
+        "small": bench.small_sources()?,
+        "withheld": bench.withheld,
+    }))
+}
+
 pub fn handles(action: &str, args: &[String]) -> bool {
     if env::var_os("AUTOROUTER_NATIVE_FUSION").is_some_and(|v| v == "0") {
         return false;

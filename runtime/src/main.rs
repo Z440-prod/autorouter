@@ -1103,8 +1103,17 @@ fn main() {
         autorouter_providers::serve::serve();
         return;
     }
-    if std::env::args().nth(1).as_deref() == Some("fusion-execute") {
-        match fusion::execute() {
+    let fusion_command = std::env::args().nth(1);
+    if matches!(
+        fusion_command.as_deref(),
+        Some("fusion-execute" | "fusion-tools")
+    ) {
+        let outcome = if fusion_command.as_deref() == Some("fusion-tools") {
+            fusion::tools()
+        } else {
+            fusion::execute()
+        };
+        match outcome {
             Ok(outcome) => println!("{outcome}"),
             Err(error) => {
                 eprintln!("AutoRouter Fusion: {error}");

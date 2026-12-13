@@ -1,15 +1,15 @@
 //! Isolated Git staging and sandboxed verification, ported from `fusion_git.py`.
 //! No hook, filter, replace object, global configuration or network protocol is ever consulted.
 
-use super::{Fail, sha256};
+use super::{Fail, sha256, toolchain::Toolchain};
 use regex::Regex;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::{
     collections::BTreeMap,
     fs,
     io::{Read, Write},
     os::unix::{ffi::OsStringExt, fs::PermissionsExt, process::CommandExt, process::ExitStatusExt},
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
     process::{Command, Output, Stdio},
     sync::LazyLock,
     time::{Duration, Instant},
@@ -17,17 +17,17 @@ use std::{
 
 pub const MAX_FILE: usize = 48_000;
 const MAX_PATCH: usize = 512_000;
-const MAX_TREE: usize = 200_000_000;
 /// Python's `os.defpath`: the only executable search path children get.
 const DEFPATH: &str = "/bin:/usr/bin";
 
 macro_rules! pattern {
-    ($name:ident, $text:expr) => {
-        static $name: LazyLock<Regex> = LazyLock::new(|| Regex::new($text).expect("valid pattern"));
+    ($visibility:vis $name:ident, $text:expr) => {
+        $visibility static $name: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new($text).expect("valid pattern"));
     };
 }
 pattern!(
-    SENSITIVE,
+    pub SENSITIVE,
     r"(?i)(?:^|/)(?:\.(?:env(?:\.[^/]+)?|git[^/]*|ssh|aws|config|codex|claude|netrc|npmrc|pypirc|docker|kube|gnupg|hg|svn)|credentials?|secrets?|id_rsa|id_ed25519|auth\.json)(?:/|$)|\.(?:pem|p12|pfx|key)$"
 );
 pattern!(
@@ -36,12 +36,12 @@ pattern!(
 );
 pattern!(PATH_NAME, r"^[a-zA-Z0-9_@.+ -][a-zA-Z0-9_@.+ /-]{0,239}$");
 pattern!(
-    GIT_METADATA,
+    pub GIT_METADATA,
     r"(?:^|/)\.(?:gitignore|gitattributes|gitleaksignore|github)(?:/|$)"
 );
 // Only actual secret material withholds a whole file from a command copy.
 pattern!(
-    MATERIAL,
+    pub MATERIAL,
     r#"-----BEGIN [A-Z ]*PRIVATE KEY-----\s+[A-Za-z0-9+/=]{20,}|\bsk-[A-Za-z0-9_-]{16,}|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{30,}|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|\beyJ[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{16,}|(?i:api[_-]?key|access[_-]?token|password|secret)["']?\s*[:=]\s*["'][^"'\s]{12,}["']"#
 );
 
@@ -129,7 +129,12 @@ fn missing() -> Fail {
     Fail::Runtime("A child process stream is unavailable".into())
 }
 
-fn run_git(at: &Path, args: &[&str], input: Option<&[u8]>, check: bool) -> Result<Output, Fail> {
+pub fn run_git(
+    at: &Path,
+    args: &[&str],
+    input: Option<&[u8]>,
+    check: bool,
+) -> Result<Output, Fail> {
     let mut command = Command::new("git");
     command
         .args([
@@ -184,6 +189,7 @@ pub fn head(at: &Path) -> Result<String, Fail> {
 }
 
 /// The tracked tree of one revision.
+#[derive(Clone)]
 pub struct Project {
     pub root: PathBuf,
     pub revision: String,
@@ -257,22 +263,17 @@ impl Project {
         Ok(json!({"path": name, "blob": oid, "text": text}))
     }
 
-    /// Writes this revision beneath `destination` without credential files. Symlinks are
-    /// recreated only when they stay inside the copy.
-    pub fn materialize(&self, destination: &Path) -> Result<(), Fail> {
-        let io = |e: std::io::Error| Fail::Runtime(e.to_string());
-        fs::create_dir_all(destination).map_err(io)?;
-        let kept: Vec<(&String, &(String, String, String))> = self
-            .entries
-            .iter()
-            .filter(|(path, (_, kind, _))| {
-                kind == "blob" && (!SENSITIVE.is_match(path) || GIT_METADATA.is_match(path))
-            })
-            .collect();
-        let request: String = kept
-            .iter()
-            .map(|(_, (_, _, oid))| format!("{oid}\n"))
-            .collect();
+    /// Committed bytes for many paths with one Git process.
+    pub fn blobs(&self, paths: &[&str]) -> Result<BTreeMap<String, Vec<u8>>, Fail> {
+        let mut out = BTreeMap::new();
+        if paths.is_empty() {
+            return Ok(out);
+        }
+        let mut request = String::new();
+        for path in paths {
+            let entry = self.entries.get(*path).ok_or_else(missing)?;
+            request.push_str(&format!("{}\n", entry.2));
+        }
         let batch = run_git(
             &self.root,
             &["cat-file", "--batch"],
@@ -281,8 +282,7 @@ impl Project {
         )?
         .stdout;
         let mut rest = batch.as_slice();
-        let (mut total, mut links) = (0, Vec::new());
-        for (path, (mode, _, _)) in kept {
+        for path in paths {
             let end = rest.iter().position(|&b| b == b'\n').ok_or_else(missing)?;
             let header = String::from_utf8_lossy(&rest[..end]);
             let size: usize = header
@@ -291,51 +291,15 @@ impl Project {
                 .and_then(|s| s.parse().ok())
                 .ok_or_else(missing)?;
             let data = rest.get(end + 1..end + 1 + size).ok_or_else(missing)?;
+            out.insert((*path).to_owned(), data.to_vec());
             rest = rest.get(end + size + 2..).ok_or_else(missing)?;
-            if mode == "120000" {
-                links.push((path, String::from_utf8_lossy(data).into_owned()));
-                continue;
-            }
-            // Command output returns to the provider, so committed credentials stay out.
-            if MATERIAL.is_match(&String::from_utf8_lossy(data)) {
-                continue;
-            }
-            total += size;
-            if total > MAX_TREE {
-                return Err(Fail::Invalid(
-                    "Repository is too large for an isolated command copy".into(),
-                ));
-            }
-            let target = destination.join(path);
-            fs::create_dir_all(target.parent().ok_or_else(missing)?).map_err(io)?;
-            fs::write(&target, data).map_err(io)?;
-            if mode == "100755" {
-                fs::set_permissions(&target, fs::Permissions::from_mode(0o755)).map_err(io)?;
-            }
         }
-        for (path, target) in links {
-            let inside = Path::new(path)
-                .parent()
-                .unwrap_or(Path::new(""))
-                .join(&target);
-            let mut depth = 0i64;
-            let escapes = target.starts_with('/')
-                || inside.components().any(|c| {
-                    match c {
-                        Component::ParentDir => depth -= 1,
-                        Component::Normal(_) => depth += 1,
-                        _ => {}
-                    }
-                    depth < 0
-                });
-            if !escapes {
-                let link = destination.join(path);
-                fs::create_dir_all(link.parent().ok_or_else(missing)?).map_err(io)?;
-                std::os::unix::fs::symlink(&target, link).map_err(io)?;
-            }
-        }
-        Ok(())
+        Ok(out)
     }
+}
+
+pub fn safe(path: &str) -> bool {
+    check_path(path).is_ok()
 }
 
 /// A private bare repository beside the task, borrowing the project's objects.
@@ -566,23 +530,40 @@ impl<'a> Staging<'a> {
     }
 }
 
-/// The Bubblewrap command line for one operator-owned check: no network, no capabilities, a cleared
-/// environment and bounded resources. Toolchain mounts stay with the Python orchestrator.
+/// What a sandboxed command may see beyond the system directories.
+#[derive(Default)]
+pub struct Sandbox<'a> {
+    pub writable: bool,
+    /// (host, sandbox) directories bound read-only.
+    pub mounts: &'a [(PathBuf, String)],
+    pub toolchain: Option<&'a Toolchain>,
+    pub build: Option<&'a Path>,
+}
+
+/// The Bubblewrap command line for one check: no network, no capabilities, a cleared environment
+/// and bounded resources.
 pub fn verification_argv(
     command: &[String],
     tree: &Path,
     timeout: f64,
-    writable: bool,
+    sandbox: &Sandbox,
 ) -> Result<Vec<String>, Fail> {
-    let find = |name: &str| {
-        DEFPATH
-            .split(':')
-            .map(|d| Path::new(d).join(name))
-            .find(|p| {
-                fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-            })
+    let search: String = sandbox
+        .toolchain
+        .iter()
+        .flat_map(|t| t.bins.iter().map(String::as_str))
+        .chain([DEFPATH])
+        .collect::<Vec<_>>()
+        .join(":");
+    let find = |name: &str, path: &str| {
+        path.split(':').map(|d| Path::new(d).join(name)).find(|p| {
+            fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        })
     };
-    let (Some(bwrap), true) = (find("bwrap"), Path::new("/usr/bin/prlimit").is_file()) else {
+    let (Some(bwrap), true) = (
+        find("bwrap", DEFPATH),
+        Path::new("/usr/bin/prlimit").is_file(),
+    ) else {
         return Err(Fail::Runtime(
             "Verified writes require Linux Bubblewrap and prlimit".into(),
         ));
@@ -594,7 +575,7 @@ pub fn verification_argv(
             "Verification executable must be a system command name".into(),
         ));
     }
-    let program = find(name).ok_or_else(|| {
+    let program = find(name, &search).ok_or_else(|| {
         Fail::Invalid(format!(
             "Verification command {name} is not on the system PATH or a registered toolchain"
         ))
@@ -616,15 +597,60 @@ pub fn verification_argv(
             add(&["--ro-bind", directory, directory]);
         }
     }
-    let cpu = format!("--cpu={}", (timeout as u64).max(1));
+    if sandbox.toolchain.is_some() {
+        // Compiler driver symlinks and the loader cache; nothing else from /etc.
+        for item in ["/etc/alternatives", "/etc/ld.so.cache"] {
+            add(&["--ro-bind-try", item, item]);
+        }
+    }
     add(&["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]);
-    let bind = if writable { "--bind" } else { "--ro-bind" };
-    add(&[bind, text(tree)?, "/repo", "--chdir", "/repo"]);
-    add(&["--setenv", "HOME", "/tmp", "--setenv", "PATH", DEFPATH]);
+    let bind = if sandbox.writable {
+        "--bind"
+    } else {
+        "--ro-bind"
+    };
+    add(&[bind, text(tree)?, "/repo"]);
+    for (source, target) in sandbox.mounts {
+        add(&["--ro-bind", text(source)?, target]);
+    }
+    let mut environment: Vec<(String, String)> = Vec::new();
+    if let Some(toolchain) = sandbox.toolchain {
+        let build = sandbox.build.ok_or_else(|| {
+            Fail::Invalid("A toolchain needs a disposable build directory".into())
+        })?;
+        environment = toolchain.env.clone();
+        environment.push(("TMPDIR".into(), "/tmp".into()));
+        environment.push(("XDG_CACHE_HOME".into(), "/build/cache".into()));
+        // Writable build space first, so read-only dependency caches can be bound inside it.
+        add(&["--bind", text(build)?, "/build"]);
+        for (source, target) in &toolchain.mounts {
+            add(&["--ro-bind", source, target]);
+        }
+        if !toolchain.libs.is_empty() {
+            environment.push(("LD_LIBRARY_PATH".into(), toolchain.libs.join(":")));
+        }
+    }
+    add(&["--chdir", "/repo"]);
+    for (key, value) in &environment {
+        add(&["--setenv", key, value]);
+    }
+    add(&["--setenv", "HOME", "/tmp", "--setenv", "PATH", &search]);
     add(&["--setenv", "LANG", "C.UTF-8"]);
     add(&["--setenv", "PYTHONDONTWRITEBYTECODE", "1"]);
+    let processors = std::thread::available_parallelism().map_or(1, usize::from) as u64;
+    let scale = if sandbox.toolchain.is_some() {
+        processors
+    } else {
+        1
+    };
+    let cpu = format!("--cpu={}", (timeout as u64).max(1) * scale);
     add(&["--", "/usr/bin/prlimit", &cpu]);
-    add(&["--fsize=1048576", "--as=2147483648", "--nofile=256"]);
+    // Compilers need far larger files and address space than a bare test command.
+    if sandbox.toolchain.is_some() {
+        add(&["--fsize=4294967296", "--as=68719476736", "--nofile=4096"]);
+    } else {
+        add(&["--fsize=1048576", "--as=2147483648", "--nofile=256"]);
+    }
     add(&["--", &program.to_string_lossy()]);
     args.extend(command[1..].iter().cloned());
     Ok(args)
@@ -636,10 +662,10 @@ pub fn verify(
     tree: &Path,
     log: &Path,
     timeout: f64,
-    writable: bool,
+    sandbox: &Sandbox,
 ) -> Result<Value, Fail> {
     let io = |e: std::io::Error| Fail::Runtime(e.to_string());
-    let args = verification_argv(command, tree, timeout, writable)?;
+    let args = verification_argv(command, tree, timeout, sandbox)?;
     let started = Instant::now();
     let stream = fs::File::create(log).map_err(io)?;
     let mut child = Command::new(&args[0])
@@ -680,4 +706,123 @@ pub fn verify(
         "elapsed": super::milliseconds(started.elapsed()),
         "log": log.file_name().and_then(|n| n.to_str()), "sha256": sha256(&output),
     }))
+}
+
+fn current(path: &Path, branch: &str) -> Result<Option<String>, Fail> {
+    let found = run_git(
+        path,
+        &["rev-parse", "--verify", "--quiet", branch],
+        None,
+        false,
+    )?;
+    Ok(found
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&found.stdout).trim().to_owned()))
+}
+
+/// Creates the task branch in every repository, or in none. The journal records each step so that
+/// an interrupted publication can be inspected and undone. Entries: name, path, staging, commit,
+/// head. Returns name -> branch.
+pub fn publish_all(
+    journal: &Path,
+    task: &str,
+    mut repos: Vec<Value>,
+) -> Result<Map<String, Value>, Fail> {
+    let branch = format!("refs/heads/autorouter/fusion/{task}");
+    let field = |item: &Value, key: &str| item[key].as_str().unwrap_or_default().to_owned();
+    for item in &mut repos {
+        item["state"] = "pending".into();
+    }
+    let write = |status: &str, repos: &[Value]| {
+        let data = json!({"task": task, "branch": branch, "status": status, "repos": repos});
+        super::atomic(journal, data.to_string().as_bytes())
+    };
+    write("preparing", &repos)?;
+    for item in &repos {
+        let path = PathBuf::from(field(item, "path"));
+        let prepared = (|| {
+            let name = field(item, "name");
+            if head(&path)? != field(item, "head") {
+                return Err(Fail::Runtime(format!(
+                    "Repository {name} HEAD changed. Verified changes are kept in the task artifacts"
+                )));
+            }
+            if current(&path, &branch)?.is_some_and(|c| c != field(item, "commit")) {
+                return Err(Fail::Runtime(format!(
+                    "Repository {name} already has {branch} at another commit"
+                )));
+            }
+            git(
+                &path,
+                &[
+                    "fetch",
+                    "--no-write-fetch-head",
+                    "--no-tags",
+                    "--no-auto-maintenance",
+                    &field(item, "staging"),
+                    &field(item, "commit"),
+                ],
+            )
+        })();
+        if let Err(error) = prepared {
+            write("aborted", &repos)?;
+            return Err(error);
+        }
+    }
+    write("committing", &repos)?;
+    for index in 0..repos.len() {
+        let path = PathBuf::from(field(&repos[index], "path"));
+        let commit = field(&repos[index], "commit");
+        let created = (|| {
+            if current(&path, &branch)?.as_deref() == Some(&commit) {
+                return Ok(());
+            }
+            repos[index]["state"] = "creating".into();
+            write("committing", &repos)?;
+            let operations = format!(
+                "start\nverify HEAD {}\ncreate {branch} {commit}\nprepare\ncommit\n",
+                field(&repos[index], "head")
+            );
+            run_git(
+                &path,
+                &["update-ref", "--stdin"],
+                Some(operations.as_bytes()),
+                true,
+            )?;
+            Ok::<(), Fail>(())
+        })();
+        if let Err(error) = created {
+            // Delete only branches that still point at this task's commit.
+            for item in &mut repos {
+                let path = PathBuf::from(field(item, "path"));
+                let commit = field(item, "commit");
+                let state = match current(&path, &branch)? {
+                    Some(found) if found == commit => {
+                        let removed =
+                            run_git(&path, &["update-ref", "-d", &branch, &commit], None, false)?;
+                        if removed.status.success() {
+                            "rolled-back"
+                        } else {
+                            "needs-attention"
+                        }
+                    }
+                    None => "rolled-back",
+                    Some(_) => "needs-attention",
+                };
+                item["state"] = state.into();
+            }
+            write("rolled-back", &repos)?;
+            return Err(Fail::Runtime(format!(
+                "Publication failed and was rolled back: {error}"
+            )));
+        }
+        repos[index]["state"] = "published".into();
+        write("committing", &repos)?;
+    }
+    write("complete", &repos)?;
+    Ok(repos
+        .iter()
+        .map(|item| (field(item, "name"), branch.clone().into()))
+        .collect())
 }

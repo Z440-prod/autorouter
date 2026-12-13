@@ -756,10 +756,8 @@ def run_task(root, store, cfg, options):
                                        state["limits"]["context_bytes"] // 3, include_memory=state["memory"],
                                        revision=state["base"])
         if not fusion_native.unsupported(state, options, adapters, knowledge):
-            outcome = fusion_native.execute(root, store, state, options, adapters, statuses)
-            state = store.get(state["id"])
-            if outcome != "escalated":
-                return report(state)
+            fusion_native.execute(root, store, state, options, adapters, statuses, knowledge)
+            return report(store.get(state["id"]))
         Run(root, directory, store, state, adapters, statuses, console(options), knowledge).execute(options.plan_only)
         return report(state)
 

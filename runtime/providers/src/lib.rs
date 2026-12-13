@@ -76,6 +76,9 @@ pub trait Host {
 }
 
 pub trait Provider {
+    /// Mediated tools for the following turns; providers without tool support ignore them.
+    fn tools(&mut self, _tools: Value) {}
+
     fn status(&mut self, models: bool, host: &mut dyn Host) -> Result<Value, ProviderError>;
     fn models(&mut self, host: &mut dyn Host) -> Result<Value, ProviderError>;
     fn run(&mut self, turn: &Turn, host: &mut dyn Host) -> Result<Reply, ProviderError>;

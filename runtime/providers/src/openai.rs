@@ -1039,6 +1039,10 @@ fn outward(failure: Failure) -> ProviderError {
 }
 
 impl Provider for OpenAi {
+    fn tools(&mut self, tools: Value) {
+        self.tools = tools;
+    }
+
     fn status(&mut self, models: bool, host: &mut dyn Host) -> Result<Value, ProviderError> {
         let deadline = None;
         self.read_status(host, models, deadline).map_err(outward)

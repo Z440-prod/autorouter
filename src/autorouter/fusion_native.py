@@ -1,15 +1,15 @@
 """Hands an admitted task to the Rust orchestrator when it covers everything the task needs.
 
-Opt in with AUTOROUTER_NATIVE_FUSION=1. Agentic tool work, toolchains, workspace repositories, memory
-and skills, local-first and the split-screen console are still executed by Python."""
+Opt in with AUTOROUTER_NATIVE_FUSION=1. Claude roles, read-only diagnostics, memory in one-shot workers,
+local-first and the split-screen console are still executed by Python."""
 import json
 import os
 import subprocess
 
-from . import __version__
+from . import __version__, fusion_preflight
 from .providers import native_binary
 
-STRATEGIES = {"single", "parallel", "delegated", "consensus"}
+STRATEGIES = {"single", "parallel", "delegated", "consensus", "agentic"}
 
 
 def unsupported(state, options, adapters, knowledge):
@@ -18,9 +18,11 @@ def unsupported(state, options, adapters, knowledge):
         (os.environ.get("AUTOROUTER_NATIVE_FUSION") != "1", "not enabled"),
         (not os.environ.get("AUTOROUTER_ROUTE_BINARY"), "no native runtime"),
         (state["strategy"] not in STRATEGIES, f"{state['strategy']} strategy"),
-        (bool(knowledge), "memory or skills"),
-        (any(state.get(k) for k in ("toolchains", "verify_repos", "repos", "claude", "local_first")),
-         "toolchains, repositories, Claude roles or local-first"),
+        (bool(knowledge) and state["strategy"] != "agentic", "memory or skills in one-shot workers"),
+        (any(state.get(k) for k in ("claude", "local_first")), "Claude roles or local-first"),
+        (state["strategy"] != "agentic" and any(state.get(k) for k in ("verify_repos", "repos")),
+         "repository commands outside an agentic task"),
+        (fusion_preflight.asks_for_claude(state["objective"]), "the objective asks for Claude"),
         (getattr(options, "split", False) or getattr(options, "emit", None) is not None, "interactive console"),
         (not set(adapters) <= {"openai", "anthropic", "local", "mock"}, "unknown provider"),
     ]
@@ -40,14 +42,14 @@ def specification(name, adapter, state, options):
     return spec
 
 
-def execute(root, store, state, options, adapters, statuses):
-    """Run the task natively; returns "finished" or "escalated" (continue with the agentic path)."""
+def execute(root, store, state, options, adapters, statuses, knowledge=()):
+    """Run the task natively to its next checkpoint."""
     # A resumed task has been adjusted in memory only; the runtime reads what is stored.
     store.save(state, "admitted", {})
     request = {
         "root": str(root), "task": state["id"], "harness": __version__,
         "quiet": bool(options.quiet), "planOnly": bool(options.plan_only),
-        "statuses": statuses,
+        "statuses": statuses, "knowledge": list(knowledge),
         "providers": [specification(name, adapter, state, options) for name, adapter in adapters.items()],
     }
     process = subprocess.Popen([os.environ["AUTOROUTER_ROUTE_BINARY"], "fusion-execute"],
@@ -69,4 +71,4 @@ def execute(root, store, state, options, adapters, statuses):
         process.stdout.close()
     if process.returncode:
         raise RuntimeError("The native orchestrator could not execute the task")
-    return json.loads(output)["outcome"]
+    json.loads(output)

@@ -568,6 +568,7 @@ class Mock(TextProvider):
     workbench = None
 
     def __init__(self, fixture):
+        self.turns = {}
         with Path(fixture).open("rb") as stream:
             raw = stream.read(1_000_001)
         if len(raw) > 1_000_000:
@@ -597,6 +598,10 @@ class Mock(TextProvider):
         if tag not in self.responses:
             raise ProviderError(f"Mock fixture has no response for {tag}")
         response = self.responses[tag]
+        if isinstance(response, list):  # successive turns of one node; the last entry repeats
+            turn = self.turns.get(tag, 0)
+            self.turns[tag] = turn + 1
+            response = response[min(turn, len(response) - 1)]
         if self.workbench and isinstance(response, dict) and "reply" in response:
             for call in response.get("calls", []):
                 self.workbench.call(call["tool"], call.get("args", {}))

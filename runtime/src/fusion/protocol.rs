@@ -79,6 +79,24 @@ pub fn handoff_schema() -> Value {
     ])
 }
 
+pub fn plan_report_schema() -> Value {
+    object(&[
+        ("summary", string()),
+        ("plan", strings()),
+        ("needs_changes", json!({"type": "boolean"})),
+        ("blockers", strings()),
+    ])
+}
+
+pub fn result_schema() -> Value {
+    object(&[
+        ("summary", string()),
+        ("findings", strings()),
+        ("blockers", strings()),
+        ("next_action", string()),
+    ])
+}
+
 pub fn summary_schema() -> Value {
     object(&[("summary", string())])
 }
@@ -167,6 +185,8 @@ fn conforms(value: &Value, spec: &Value) -> Result<(), Fail> {
             Some(items) => items.iter().try_for_each(|x| conforms(x, &spec["items"])),
             None => fail("Expected array"),
         },
+        Some("boolean") if value.is_boolean() => Ok(()),
+        Some("boolean") => fail("Expected boolean"),
         _ if value.is_string() => Ok(()),
         _ => fail("Expected string"),
     }

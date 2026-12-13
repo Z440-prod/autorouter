@@ -42,7 +42,7 @@ BOTH = work(A, B)
 class NativeFusion(unittest.TestCase):
     maxDiff = None
 
-    def run_one(self, native, local, codex, commands, files):
+    def run_one(self, native, local, codex, commands, files, mock=None):
         temp = tempfile.TemporaryDirectory(prefix=".velocity-fusion-", dir=Path.home())
         self.addCleanup(temp.cleanup)
         base = Path(temp.name)
@@ -57,6 +57,13 @@ class NativeFusion(unittest.TestCase):
                "GIT_COMMITTER_DATE": when, "GIT_CONFIG_GLOBAL": os.devnull}
         for args in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "base"]):
             subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@invalid", *args], cwd=repo,
+                           env=git, check=True)
+        (base / "mock.json").write_text(json.dumps(mock or {}))
+        lib = base / "lib"  # a second repository an operator may authorize
+        lib.mkdir()
+        (lib / "value.py").write_text("LIB = 1\n")
+        for args in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "base"]):
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@invalid", *args], cwd=lib,
                            env=git, check=True)
         sent, answers = [], {k: list(v) if isinstance(v, list) else v for k, v in local.items()}
 
@@ -108,7 +115,7 @@ class NativeFusion(unittest.TestCase):
             if callable(args):
                 steps.append(args(command, repo, env, task))
                 continue
-            done = command([word.replace("{task}", task) for word in args])
+            done = command([word.replace("{task}", task).replace("{base}", str(base)) for word in args])
             try:
                 output = json.loads(done.stdout)
                 task = output.get("id", task)
@@ -117,18 +124,40 @@ class NativeFusion(unittest.TestCase):
             steps.append({"exit": done.returncode, "output": output,
                           "error": done.stderr[-400:] if done.returncode == 1 else ""})
         databases = list((base / "state").glob("workspaces/*/fusion/tasks.sqlite"))
-        journal = []
+        journal, states = [], []
         if databases:
             with sqlite3.connect(databases[0]) as db:
                 journal = [kind for (kind,) in db.execute("SELECT kind FROM events ORDER BY seq")]
+                states = [self.state(json.loads(raw)) for (raw,) in db.execute("SELECT state FROM tasks")]
+        logs = [[json.loads(line) for line in path.read_text().splitlines()]
+                for path in sorted((base / "state").glob("workspaces/*/fusion/*/agent-tools.jsonl"))]
+        for entry in (entry for log in logs for entry in log):
+            if entry["tool"] == "run_command":
+                del entry["chars"]  # the transcript starts with its duration
         published = {}
-        refs = subprocess.run(["git", "for-each-ref", "--format=%(refname)", "refs/heads/autorouter"],
-                              cwd=repo, env=git, capture_output=True, text=True).stdout.split()
-        for number, ref in enumerate(sorted(refs)):
-            published[str(number)] = subprocess.run(["git", "diff", "HEAD", ref], cwd=repo, env=git,
-                                               capture_output=True, text=True).stdout
+        for where in (repo, lib):
+            refs = subprocess.run(["git", "for-each-ref", "--format=%(refname)", "refs/heads/autorouter"],
+                                  cwd=where, env=git, capture_output=True, text=True).stdout.split()
+            for number, ref in enumerate(sorted(refs)):
+                published[f"{where.name}{number}"] = subprocess.run(
+                    ["git", "diff", "HEAD", ref], cwd=where, env=git, capture_output=True, text=True).stdout
         return self.normalize({"steps": steps, "sent": sent, "published": published,
-                               "journal": journal}, base, server.server_address[1])
+                               "journal": journal, "state": states, "tools": logs}, base, server.server_address[1])
+
+    @staticmethod
+    def state(state):
+        """The parts of a checkpoint that describe what the task did."""
+        kept = {k: state.get(k) for k in ("status", "strategy", "error", "failure", "agent_plan", "recovery", "tools",
+                                          "preflight", "stalled", "unpublished", "branches", "budget", "escalated")}
+        kept["nodes"] = state.get("nodes")
+        kept["attempts"] = [{k: a.get(k) for k in ("node", "role", "status", "failure", "tool_calls", "verified",
+                                                   "joint_verification", "prompt_parts_bytes", "reserved_tokens")}
+                            for a in state.get("attempts", [])]
+        kept["verification"] = [{k: v.get(k) for k in ("argv", "exit_code", "passed", "repository", "revision")}
+                                for v in state.get("verification") or []]
+        integration = state.get("integration") or {}
+        kept["integration"] = {k: integration.get(k) for k in ("commit", "changed", "commits")}
+        return kept
 
     def normalize(self, record, base, port):
         identifiers = {}
@@ -153,18 +182,14 @@ class NativeFusion(unittest.TestCase):
 
         return walk(record)
 
-    def both(self, commands, local=None, codex=None, files=None, concurrent=False):
-        records = [self.run_one(native, local or {}, codex or {}, commands, files or {})
+    def both(self, commands, local=None, codex=None, files=None, concurrent=False, mock=None):
+        records = [self.run_one(native, local or {}, codex or {}, commands, files or {}, mock)
                    for native in (False, True)]
         python, native = records
         self.assertNotIn("admitted", python["journal"])
         # The journal proves which orchestrator ran; apart from that marker they must agree.
         self.assertIn("admitted", native["journal"], native["steps"])
         journal = [kind for kind in native["journal"] if kind != "admitted"]
-        if "handed-back" in journal:  # escalation: the agentic path starts again in Python
-            at = journal.index("handed-back")
-            self.assertEqual(journal[at + 1], "started")
-            del journal[at:at + 2]
         native["journal"] = journal
         if concurrent:
             # Two providers finish in either order; what was journalled and sent must still agree.
@@ -378,6 +403,113 @@ assert [name for _, name in socket.if_nameindex()] == ["lo"], socket.if_nameinde
         record = self.both([self.run_args(provider="openai")],
                            codex={"work": stuck, "investigate": done})
         self.assertEqual(self.last(record)["strategy"], "agentic")
+
+    # ---- agentic execution -------------------------------------------------------------------
+    def agentic(self, mock, *extra, check=CHECK, then=()):
+        args = ["run", "--provider", "mock", "--mock", "{base}/mock.json", "--quiet", "--agent", "on"]
+        args += (["--verify", check] if check else []) + [*extra, "Set the new values"]
+        record = self.both([args, *then], mock=mock)
+        self.assertNotIn("Traceback", str(record["steps"]))
+        return record
+
+    def final(self, record):
+        state, = record["state"]
+        return state
+
+    def test_agentic_implementation_is_verified_and_published(self):
+        record = self.agentic({"investigate": turn([("search", {"query": "VALUE"}), ("read_file", {"path": "a.py"})],
+                                                   PLAN),
+                               "implement": turn([WRITE_A, WRITE_B, RUN], REPORT)})
+        self.assertEqual("verified", self.final(record)["status"])
+        self.assertIn("+VALUE = 10", record["published"]["repo0"])
+        self.assertEqual(["search", "read_file", "write_file", "write_file", "run_command"],
+                         [e["tool"] for e in record["tools"][0]])
+
+    def test_agentic_repair_rounds(self):
+        wrong = turn([WRITE_A, ("write_file", {"path": "b.py", "content": "VALUE = 19\n"})], REPORT)
+        right = turn([WRITE_B], REPORT)
+        record = self.agentic({"investigate": turn([], PLAN), "implement": [wrong, right]})
+        self.assertEqual("verified", self.final(record)["status"])
+        self.assertIn("repair-started", record["journal"])
+        record = self.agentic({"investigate": turn([], PLAN), "implement": wrong})
+        state = self.final(record)
+        self.assertEqual("failed", state["status"])
+        self.assertEqual("test_failure", state["failure"])
+        self.assertEqual(2, record["journal"].count("repair-started"))
+        self.assertEqual({}, record["published"])
+
+    def test_agentic_denials_and_invalid_tool_calls(self):
+        calls = [("write_file", {"path": "test_values.py", "content": "pass\n"}), ("shell", {"command": "id"}),
+                 ("write_file", {"path": "../escape.py", "content": "x\n"}), ("read_file", {"path": "missing"}),
+                 ("delete_file", {"path": "test_values.py"}), WRITE_A, WRITE_B]
+        record = self.agentic({"investigate": turn([WRITE_A], PLAN), "implement": turn(calls, REPORT)})
+        outcomes = [e["ok"] for e in record["tools"][0]]
+        self.assertEqual([False, False, False, False, False, False, True, True], outcomes)
+        self.assertEqual("verified", self.final(record)["status"])
+
+    def test_agentic_blockers_recovery_and_resume(self):
+        stuck = turn([WRITE_A, WRITE_B], {**REPORT, "blockers": ["Need the schema"]})
+        # Without a check nothing is published, so the saved candidate is all a resume starts from.
+        record = self.agentic({"investigate": turn([], PLAN), "implement": stuck}, check=None,
+                              then=[["run", "--resume", "{task}", "--retry-incomplete", "--quiet",
+                                     "--mock", "{base}/mock.json"]])
+        self.assertIn("recovery-started", record["journal"])
+        self.assertEqual(2, record["journal"].count("finished"), record["steps"][1])
+        state = self.final(record)
+        self.assertEqual("paused", state["status"])
+        self.assertIn("Open blockers: Need the schema", state["error"])
+
+    def test_agentic_read_only_and_answered_by_investigation(self):
+        answered = {**PLAN, "needs_changes": False}
+        record = self.agentic({"investigate": turn([("git_history", {})], answered)}, "--read-only", check=None)
+        self.assertEqual("reported", self.final(record)["status"])
+        record = self.agentic({"investigate": turn([], answered)}, check=None)
+        self.assertEqual("reported", self.final(record)["status"])
+
+    def test_agentic_single_phase_and_unverified_candidate(self):
+        record = self.agentic({"investigate": turn([], PLAN), "implement": turn([WRITE_A, WRITE_B], REPORT)},
+                              "--mode", "eco")
+        self.assertEqual(["implement"], list(self.final(record)["nodes"]))
+        record = self.agentic({"investigate": turn([], PLAN), "implement": turn([WRITE_A], REPORT)}, check=None)
+        self.assertTrue(self.final(record)["unpublished"])
+        record = self.agentic({"investigate": turn([], PLAN), "implement": turn([], REPORT)}, check=None)
+        self.assertIn("none were made", json.dumps(record["steps"]))
+
+    def test_agentic_budgets_and_bad_results(self):
+        mock = {"investigate": turn([], PLAN), "implement": turn([WRITE_A, WRITE_B], REPORT)}
+        for extra, status in ((["--max-tokens", "5000"], "paused"), (["--max-calls", "1"], "paused")):
+            with self.subTest(extra):
+                record = self.agentic(mock, *extra)
+                self.assertEqual(status, self.final(record)["status"], self.final(record)["error"])
+                self.assertEqual({}, record["published"])
+        record = self.agentic({"investigate": turn([], {"summary": 1}), "implement": mock["implement"]})
+        self.assertEqual("paused", self.final(record)["status"])
+        # A repeated identical call is interrupted by the loop detector.
+        record = self.agentic({"investigate": turn([("list_files", {})] * 12, PLAN), "implement": mock["implement"]})
+        self.assertFalse(record["tools"][0][9]["ok"])
+
+    def test_agentic_task_spanning_two_repositories(self):
+        lib = ("write_file", {"repo": "lib", "path": "value.py", "content": "LIB = 2\n"})
+        mock = {"investigate": turn([("read_file", {"repo": "lib", "path": "value.py"})], PLAN),
+                "implement": turn([WRITE_A, WRITE_B, lib], REPORT)}
+        record = self.agentic(mock, "--repo", "lib={base}/lib",
+                              "--verify-in", "lib=python3 -c 'import value; assert value.LIB == 2'")
+        self.assertEqual("verified", self.final(record)["status"], record["steps"])
+        self.assertEqual({"repo0", "lib0"}, set(record["published"]))
+        record = self.agentic(mock, "--repo", "lib={base}/lib",
+                              "--verify-in", "lib=python3 -c 'import value; assert value.LIB == 3'")
+        self.assertEqual({}, record["published"], "nothing is published unless every repository passes")
+
+
+PLAN = {"summary": "Change both values", "plan": ["edit a.py", "edit b.py"], "needs_changes": True, "blockers": []}
+REPORT = {"summary": "Changed the values", "findings": ["checked"], "blockers": [], "next_action": "Merge."}
+WRITE_A = ("write_file", {"path": "a.py", "content": "VALUE = 10\n"})
+WRITE_B = ("write_file", {"path": "b.py", "content": "VALUE = 20\n"})
+RUN = ("run_command", {"argv": ["python3", "-m", "unittest", "-q"]})
+
+
+def turn(calls, reply):
+    return {"calls": [{"tool": tool, "args": args} for tool, args in calls], "reply": reply}
 
 
 if __name__ == "__main__":

@@ -7,8 +7,9 @@ use super::{
     git::{self, Project, Staging, protected},
     interrupted, milliseconds,
     protocol::{self, decode, encode, text_list},
-    provider::{Call, Done, Message, Worker},
+    provider::{Call, Done, Message, Signals, Worker},
     sha256,
+    workbench::{MAIN, Workbench},
 };
 use crate::{registry::Catalog, routing};
 use autorouter_core::task::{Attempt, AttemptStatus, NodeStatus, Store, Task, TaskStatus};
@@ -16,18 +17,18 @@ use serde_json::{Map, Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::PathBuf,
-    sync::mpsc::{Receiver, RecvTimeoutError},
+    sync::{
+        Arc,
+        atomic::Ordering,
+        mpsc::{Receiver, RecvTimeoutError},
+    },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 const EFFORTS: [&str; 7] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
 const POLL: Duration = Duration::from_millis(150);
 
-pub enum Outcome {
-    Finished,
-    /// A blocked one-shot worker needs repository tools, which the agentic path provides.
-    Escalated,
-}
+mod agentic;
 
 pub fn now() -> f64 {
     SystemTime::now()
@@ -361,6 +362,12 @@ pub struct Run {
     start: Instant,
     project: Project,
     done: Vec<Done>,
+    /// Present while an agentic turn may call tools.
+    bench: Option<Workbench>,
+    /// Knowledge selected at admission for agentic prompts.
+    knowledge: Vec<Value>,
+    signals: Arc<Signals>,
+    live_usage: Map<String, Value>,
 }
 
 impl Run {
@@ -375,6 +382,8 @@ impl Run {
         events: Receiver<Message>,
         harness: String,
         quiet: bool,
+        knowledge: Vec<Value>,
+        signals: Arc<Signals>,
     ) -> Result<Self, Fail> {
         let source = task.rest.get("source").and_then(Value::as_str);
         let source = source.map_or_else(|| root.clone(), PathBuf::from);
@@ -443,6 +452,10 @@ impl Run {
             start: Instant::now(),
             project,
             done: Vec::new(),
+            bench: None,
+            knowledge,
+            signals,
+            live_usage: Map::new(),
         })
     }
 
@@ -566,6 +579,22 @@ impl Run {
                 return Ok(());
             }
             Message::Event(node, event) => (node, event),
+            Message::Usage(usage) => {
+                self.live_usage = usage;
+                if self.over_budget(1.2) {
+                    self.signals.over_budget.store(true, Ordering::Relaxed);
+                }
+                return Ok(());
+            }
+            Message::Tool(params, reply) => {
+                let outcome = self.tool(&params);
+                let answer = match &outcome {
+                    Ok(answer) => answer.clone(),
+                    Err(_) => (false, "Cancelled by operator".into()),
+                };
+                let _ = reply.send(answer);
+                return outcome.map(|_| ());
+            }
         };
         match string(&event["kind"]) {
             "session" => {
@@ -631,6 +660,12 @@ impl Run {
         if provider == "anthropic" {
             prompt["output_schema"] = spec.clone();
         }
+        // Retrieved knowledge is the first thing dropped when a prompt is too large.
+        while encode(&prompt).len() as f64 > self.limit("context_bytes")
+            && prompt["knowledge"]
+                .as_array_mut()
+                .is_some_and(|k| k.pop().is_some())
+        {}
         let raw = encode(&prompt);
         let size = raw.len();
         let lead = self.text("lead");
@@ -791,6 +826,7 @@ impl Run {
                 thread: resume,
                 timeout: Duration::from_secs_f64(timeout.clamp(0.01, 86_400.0)),
                 context_bytes: self.limit("context_bytes") as usize,
+                tools: self.tool_specs(),
             },
         })
     }
@@ -832,6 +868,8 @@ impl Run {
     }
 
     fn submit(&mut self, provider: &str, call: Call) -> Result<(), Fail> {
+        self.live_usage = Map::new();
+        self.signals.over_budget.store(false, Ordering::Relaxed);
         self.providers
             .iter()
             .find(|(name, _)| name == provider)
@@ -1569,60 +1607,16 @@ impl Run {
         timeout: f64,
         log: &str,
     ) -> Result<Value, Fail> {
-        let io = |e: std::io::Error| Fail::Runtime(e.to_string());
-        let candidate;
         let project = if revision == self.text("base") {
-            &self.project
+            self.project.clone()
         } else {
             let stager = Staging::new(&self.project, &self.directory)?;
-            candidate = Project::new(&stager.repo, revision)?;
-            &candidate
+            Project::new(&stager.repo, revision)?
         };
-        let temporary = tempfile::Builder::new()
-            .prefix("autorouter-agent-")
-            .tempdir()
-            .map_err(io)?;
-        let tree = temporary.path().join("main");
-        project.materialize(&tree)?;
         // The command must not alter an acceptance file of its own copy.
-        let rules = text_list(self.get("protect"));
-        let watched: Vec<(PathBuf, Vec<u8>)> = project
-            .entries
-            .keys()
-            .filter(|path| protected(path, &rules))
-            .map(|path| tree.join(path))
-            .filter(|file| std::fs::symlink_metadata(file).is_ok_and(|m| m.is_file()))
-            .map(|file| std::fs::read(&file).map(|raw| (file, raw)).map_err(io))
-            .collect::<Result<_, _>>()?;
+        let mut bench = self.workbench(project, false)?;
         let log = self.directory.join(log);
-        let mut result = git::verify(command, &tree, &log, timeout, true)?;
-        let altered: Vec<String> = watched
-            .iter()
-            .filter(|(file, raw)| {
-                !std::fs::symlink_metadata(file).is_ok_and(|m| m.is_file())
-                    || std::fs::read(file).ok().as_ref() != Some(raw)
-            })
-            .filter_map(|(file, _)| file.strip_prefix(temporary.path()).ok())
-            .map(|p| p.to_string_lossy().into_owned())
-            .take(5)
-            .collect();
-        if !altered.is_empty() {
-            use std::io::Write;
-            let note = format!(
-                "\nAutoRouter: the command altered acceptance files: {}\n",
-                altered.join(", ")
-            );
-            std::fs::OpenOptions::new()
-                .append(true)
-                .open(&log)
-                .and_then(|mut f| f.write_all(note.as_bytes()))
-                .map_err(io)?;
-            result["passed"] = false.into();
-            if result["exit_code"] == 0 {
-                result["exit_code"] = 125.into();
-            }
-        }
-        Ok(result)
+        Ok(bench.run(command, timeout, &log, MAIN, true)?.receipt)
     }
 
     fn integrate(&mut self) -> Result<(), Fail> {
@@ -2072,7 +2066,7 @@ impl Run {
         }
     }
 
-    fn drive(&mut self, plan_only: bool) -> Result<Outcome, Fail> {
+    fn drive(&mut self, plan_only: bool) -> Result<(), Fail> {
         self.task.status = TaskStatus::Running;
         self.save("started", json!({}))?;
         let commands: Vec<Vec<String>> = self
@@ -2083,12 +2077,18 @@ impl Run {
             .map(text_list)
             .collect();
         if !plan_only && !commands.is_empty() {
+            let checker = self.workbench(self.project.clone(), false)?;
+            let tools = checker.toolchain(MAIN)?;
             for command in &commands {
                 git::verification_argv(
                     command,
                     &self.directory,
                     self.limit("request_seconds"),
-                    false,
+                    &git::Sandbox {
+                        toolchain: tools.as_ref(),
+                        build: tools.is_some().then_some(self.directory.as_path()),
+                        ..git::Sandbox::default()
+                    },
                 )?;
             }
             if self.get("integration").is_null() {
@@ -2097,7 +2097,7 @@ impl Run {
                     &self.directory,
                     &self.directory.join("verifier-preflight.log"),
                     self.limit("request_seconds").min(5.0),
-                    false,
+                    &git::Sandbox::default(),
                 )?;
                 if preflight["exit_code"] != 0 {
                     return Err(Fail::Runtime(
@@ -2107,18 +2107,21 @@ impl Run {
                 }
             }
         }
+        if self.text("strategy") == "agentic" && !plan_only {
+            return self.agentic();
+        }
         if !self.providers.is_empty() {
             self.planning()?;
         }
         if plan_only {
             self.task.status = TaskStatus::Planned;
-            return Ok(Outcome::Finished);
+            return Ok(());
         }
         let budget = |run: &Self| run.task.accounted_tokens() as f64 > run.limit("tokens");
         if !self.task.nodes.is_empty() {
             self.workers()?;
             if self.escalate()? {
-                return Ok(Outcome::Escalated);
+                return self.agentic();
             }
             let unfinished: Vec<String> = self
                 .task
@@ -2162,19 +2165,12 @@ impl Run {
             TaskStatus::Reported
         };
         self.task.rest.shift_remove("failure");
-        Ok(Outcome::Finished)
+        Ok(())
     }
 
     /// Runs the task and always leaves a consistent, resumable checkpoint.
-    pub fn execute(mut self, plan_only: bool) -> Result<Outcome, Fail> {
+    pub fn execute(mut self, plan_only: bool) -> Result<(), Fail> {
         let outcome = self.drive(plan_only);
-        if matches!(outcome, Ok(Outcome::Escalated)) {
-            let spent = self.get("wall_seconds").as_f64().unwrap_or(0.0)
-                + self.start.elapsed().as_secs_f64();
-            self.set("wall_seconds", spent);
-            self.save("handed-back", json!({}))?;
-            return outcome;
-        }
         if let Err(error) = &outcome {
             let (status, message) = match error {
                 Fail::Interrupted => (TaskStatus::Paused, "Interrupted by operator".to_owned()),
@@ -2187,6 +2183,7 @@ impl Run {
             self.set("error", message);
         }
         // Closing the provider channels stops their threads and official clients.
+        self.signals.closing.store(true, Ordering::Relaxed);
         self.providers.clear();
         while let Ok(message) = self.events.recv() {
             self.receive(message)?;
@@ -2208,8 +2205,7 @@ impl Run {
             self.get("wall_seconds").as_f64().unwrap_or(0.0) + milliseconds(self.start.elapsed());
         self.set("wall_seconds", (spent * 1000.0).round() / 1000.0);
         let status = self.task.status.as_str().to_owned();
-        self.save("finished", json!({"status": status}))?;
-        Ok(Outcome::Finished)
+        self.save("finished", json!({"status": status}))
     }
 }
 

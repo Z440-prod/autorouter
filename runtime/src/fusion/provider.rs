@@ -10,9 +10,14 @@ use autorouter_providers::{
 };
 use serde_json::{Map, Value, json};
 use std::{
+    collections::BTreeMap,
     fs,
     path::PathBuf,
-    sync::mpsc::{Sender, channel},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc::{RecvTimeoutError, Sender, channel},
+    },
     thread::JoinHandle,
     time::{Duration, Instant},
 };
@@ -28,6 +33,8 @@ pub struct Call {
     pub thread: Option<String>,
     pub timeout: Duration,
     pub context_bytes: usize,
+    /// Mediated tools offered to this turn, or null.
+    pub tools: Value,
 }
 
 pub struct Done {
@@ -39,12 +46,33 @@ pub struct Done {
 pub enum Message {
     Event(String, Value),
     Done(Box<Done>),
+    /// A tool request from a running turn, answered by the thread that owns the workbench.
+    Tool(Value, Sender<(bool, String)>),
+    /// The running turn's own usage report.
+    Usage(Map<String, Value>),
+}
+
+/// What the run tells its provider threads while a turn is in progress.
+#[derive(Default)]
+pub struct Signals {
+    /// The task token budget is exceeded; cancel the turn.
+    pub over_budget: AtomicBool,
+    /// The run is ending; no further tool request will be answered.
+    pub closing: AtomicBool,
 }
 
 /// The offline fixture provider used by tests and demonstrations.
-struct Mock(Map<String, Value>);
+struct Mock {
+    responses: Map<String, Value>,
+    tools: Value,
+    /// Turns already served per node, for fixtures that answer successive turns differently.
+    turns: BTreeMap<String, usize>,
+}
 
 impl Provider for Mock {
+    fn tools(&mut self, tools: Value) {
+        self.tools = tools;
+    }
     fn status(&mut self, _: bool, _: &mut dyn Host) -> Result<Value, ProviderError> {
         Ok(Value::Null)
     }
@@ -65,9 +93,27 @@ impl Provider for Mock {
                 std::thread::sleep(Duration::from_millis(100));
             }
         }
-        let response = self.0.get(&tag).ok_or_else(|| {
+        let mut response = self.responses.get(&tag).ok_or_else(|| {
             ProviderError::new(format!("Mock fixture has no response for {tag}"), None)
         })?;
+        if let Some(turns) = response.as_array() {
+            let turn = self.turns.entry(tag).or_default();
+            response = turns
+                .get((*turn).min(turns.len().saturating_sub(1)))
+                .unwrap_or(&Value::Null);
+            *turn += 1;
+        }
+        // Agentic fixtures script tool calls before their reply.
+        let response = match response.get("reply").filter(|_| !self.tools.is_null()) {
+            Some(reply) => {
+                for call in response["calls"].as_array().into_iter().flatten() {
+                    let arguments = call.get("args").cloned().unwrap_or_else(|| json!({}));
+                    host.tool(&json!({"tool": call["tool"], "arguments": arguments}));
+                }
+                reply
+            }
+            None => response,
+        };
         Ok(Reply {
             text: encode(response),
             ..Reply::default()
@@ -82,12 +128,18 @@ struct Control {
     directory: PathBuf,
     events: Sender<Message>,
     cancelled: Option<String>,
+    signals: Arc<Signals>,
 }
 
 impl Control {
     fn check(&mut self) -> Result<Option<String>, Cancelled> {
         if interrupted() {
             self.cancelled = Some("Cancelled by operator".into());
+            return Err(Cancelled);
+        }
+        if self.signals.over_budget.load(Ordering::Relaxed) {
+            self.cancelled =
+                Some("Task token budget exceeded; the candidate is checkpointed".into());
             return Err(Cancelled);
         }
         let request = self.directory.join(format!("control-{}.json", self.node));
@@ -115,9 +167,30 @@ impl Host for Control {
     fn event(&mut self, event: Value) {
         let _ = self.events.send(Message::Event(self.node.clone(), event));
     }
-    fn usage(&mut self, _: &Map<String, Value>) {}
-    fn tool(&mut self, _: &Value) -> (bool, String) {
-        (false, "This task has no mediated tools".into())
+    fn usage(&mut self, usage: &Map<String, Value>) {
+        let _ = self.events.send(Message::Usage(usage.clone()));
+    }
+    fn tool(&mut self, params: &Value) -> (bool, String) {
+        let (reply, answer) = channel();
+        let cancelled = || (false, "Cancelled by operator".to_owned());
+        if self
+            .events
+            .send(Message::Tool(params.clone(), reply))
+            .is_err()
+        {
+            return cancelled();
+        }
+        loop {
+            match answer.recv_timeout(Duration::from_millis(100)) {
+                Ok(result) => return result,
+                Err(RecvTimeoutError::Disconnected) => return cancelled(),
+                Err(RecvTimeoutError::Timeout) => {
+                    if interrupted() || self.signals.closing.load(Ordering::Relaxed) {
+                        return cancelled();
+                    }
+                }
+            }
+        }
     }
     fn poll(&mut self) -> Result<Option<String>, Cancelled> {
         self.check()
@@ -299,7 +372,11 @@ fn adapter(spec: &Value) -> Result<Box<dyn Provider>, ProviderError> {
                 .ok()
                 .filter(|raw| raw.len() <= 1_000_000);
             match raw.and_then(|raw| serde_json::from_slice(&raw).ok()) {
-                Some(Value::Object(responses)) => Box::new(Mock(responses)),
+                Some(Value::Object(responses)) => Box::new(Mock {
+                    responses,
+                    tools: Value::Null,
+                    turns: BTreeMap::new(),
+                }),
                 _ => return Err(ProviderError::new("Invalid offline provider fixture", None)),
             }
         }
@@ -321,6 +398,7 @@ impl Worker {
         directory: PathBuf,
         circuit: PathBuf,
         events: Sender<Message>,
+        signals: Arc<Signals>,
     ) -> Self {
         let agentic = spec["agentic"] == true;
         let (calls, incoming) = channel::<Call>();
@@ -334,12 +412,14 @@ impl Worker {
                     directory: directory.clone(),
                     events: events.clone(),
                     cancelled: None,
+                    signals: signals.clone(),
                 };
                 if current.is_none() {
                     current = Some(adapter(&spec));
                 }
                 let result = match current.as_mut() {
                     Some(Ok(adapter)) => {
+                        adapter.tools(call.tools.clone());
                         guarded(&name, adapter.as_mut(), &call, &circuit, &mut control)
                     }
                     Some(Err(error)) => {
