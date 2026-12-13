@@ -1884,6 +1884,9 @@
     "providers": [
      "mock"
     ],
+    "published": {
+     "main": "<hash11>"
+    },
     "read_only": false,
     "recovery": [],
     "repos": {},
@@ -2497,6 +2500,9 @@
     "providers": [
      "mock"
     ],
+    "published": {
+     "main": "<hash3>"
+    },
     "read_only": false,
     "recovery": [],
     "repos": {},
@@ -3425,6 +3431,9 @@
     "providers": [
      "mock"
     ],
+    "published": {
+     "main": "<hash3>"
+    },
     "read_only": false,
     "recovery": [],
     "repos": {},
@@ -3792,6 +3801,9 @@
     "providers": [
      "mock"
     ],
+    "published": {
+     "main": "<hash3>"
+    },
     "read_only": false,
     "recovery": [],
     "repos": {},
