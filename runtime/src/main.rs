@@ -1165,6 +1165,18 @@ async fn run() -> Result<()> {
                 }
             }
         }
+        "control" | "publication" | "fusion-workspace" | "connect" | "disconnect"
+            if env::var_os("AUTOROUTER_NATIVE_FUSION").is_none_or(|v| v != "0") =>
+        {
+            match fusion::service::admin(action, tail) {
+                Some(Ok(value)) => print_json(&value)?,
+                Some(Err(error)) => {
+                    eprintln!("AutoRouter Fusion: {error}");
+                    std::process::exit(1);
+                }
+                None => legacy(action, tail)?,
+            }
+        }
         "fusion-service" if tail.is_empty() => fusion::service::serve(client()),
         "local-watch" if tail.len() == 1 => fusion::local::watch(tail[0].parse()?)?,
         "run" => admission(tail)?,

@@ -525,7 +525,7 @@ impl Service {
         Ok(logs.into())
     }
 
-    fn control(&self, request: &Value) -> Result<Value, Fail> {
+    fn control(request: &Value) -> Result<Value, Fail> {
         let root = repository()?;
         let id = request["task"].as_str().unwrap_or("");
         let task = load(&root, id)?;
@@ -683,7 +683,7 @@ impl Service {
         Ok(store.assignments(task).map_err(runtime)?.into())
     }
 
-    fn workspace(&self, request: &Value) -> Result<Value, Fail> {
+    fn workspace(request: &Value) -> Result<Value, Fail> {
         let root = repository()?;
         if let Some(action) = request["action"].as_str().filter(|a| !a.is_empty()) {
             workspace::update(
@@ -704,7 +704,7 @@ impl Service {
         workspace::describe(&root, &tasks?)
     }
 
-    fn publication(&self, request: &Value) -> Result<Value, Fail> {
+    fn publication(request: &Value) -> Result<Value, Fail> {
         let root = repository()?;
         let journal =
             task_directory(&root, request["task"].as_str().unwrap_or(""))?.join("publication.json");
@@ -732,7 +732,7 @@ impl Service {
             "ask" => self.ask(request),
             "run" => self.run(request),
             "logs" => self.logs(request),
-            "control" => self.control(request),
+            "control" => Self::control(request),
             "history" => self.history(request),
             "task" => self.task(request),
             "diff" => self.diff(request),
@@ -741,8 +741,8 @@ impl Service {
             "local" => self.local(request),
             "assign" => self.assign(request),
             "assignments" => self.assignments(request),
-            "workspace" => self.workspace(request),
-            "publication" => self.publication(request),
+            "workspace" => Self::workspace(request),
+            "publication" => Self::publication(request),
             "memory" => self.memory(request),
             "ping" => {
                 let uptime = (self.started.elapsed().as_secs_f64() * 10.0).round() / 10.0;
@@ -799,6 +799,115 @@ fn probe(out: &Output, name: &str, codex: Option<String>) {
 
 /// Serves the protocol until the frontend closes standard input. A running task is then
 /// interrupted, which checkpoints it as paused.
+/// The administration commands the terminal and the shell share. `None` leaves a form to the
+/// compatibility implementation: sign-in flows and anything that could enable paid inference.
+pub fn admin(action: &str, args: &[String]) -> Option<Result<Value, Fail>> {
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    if words
+        .iter()
+        .any(|w| w.starts_with('-') && action != "connect")
+    {
+        return None;
+    }
+    match (action, words.as_slice()) {
+        ("control", [task, node, operation, rest @ ..]) if rest.len() <= 1 => Some(direct(
+            task,
+            node,
+            operation,
+            rest.first().copied().unwrap_or_default(),
+        )),
+        ("publication", [task, rest @ ..]) if rest.len() <= 1 => {
+            let operation = rest.first().copied().unwrap_or("show");
+            if !["show", "recover", "rollback"].contains(&operation) {
+                return None;
+            }
+            Some(locked(task, || {
+                Service::publication(&json!({"task": task, "action": operation}))
+            }))
+        }
+        ("fusion-workspace", ["show"]) => Some(Service::workspace(&json!({}))),
+        ("fusion-workspace", ["dirty", values @ ..]) => Some(Service::workspace(
+            &json!({"action": "dirty", "values": values.iter().take(1).collect::<Vec<_>>()}),
+        )),
+        (
+            "fusion-workspace",
+            [
+                op @ ("add-repo" | "remove-repo" | "toolchain" | "verify"),
+                name,
+                values @ ..,
+            ],
+        ) => {
+            if *op == "add-repo" && values.len() != 1 {
+                return Some(Err(invalid("Use add-repo NAME PATH")));
+            }
+            let values = if *op == "verify" && !values.is_empty() {
+                vec![values.join(" ")]
+            } else {
+                values.iter().map(|v| (*v).to_owned()).collect()
+            };
+            Some(Service::workspace(
+                &json!({"action": op, "name": name, "values": values}),
+            ))
+        }
+        ("disconnect", []) => Some(admit::connection("openai", true, None)),
+        ("disconnect", [name @ ("openai" | "anthropic" | "local")]) => {
+            Some(admit::connection(name, true, None))
+        }
+        ("connect", ["local", "--url", url]) => Some(admit::connection("local", false, Some(url))),
+        _ => None,
+    }
+}
+
+fn locked(task: &str, operation: impl FnOnce() -> Result<Value, Fail>) -> Result<Value, Fail> {
+    let directory = task_directory(&repository()?, task)?;
+    if !directory.join("publication.json").is_file() {
+        return Err(invalid("This task has not started publication"));
+    }
+    let _lock = admit::task_lock(&directory)?;
+    operation()
+}
+
+/// `autorouter control`: queues an instruction for one active worker.
+fn direct(task: &str, node: &str, operation: &str, text: &str) -> Result<Value, Fail> {
+    let root = repository()?;
+    let state = load(&root, task)?;
+    let directory = task_directory(&root, task)?;
+    let inactive = || invalid("The selected provider task is not active");
+    let attempt = state
+        .attempts
+        .iter()
+        .rev()
+        .find(|a| {
+            a.status.as_str() == "active"
+                && a.rest.get("node").and_then(Value::as_str) == Some(node)
+        })
+        .ok_or_else(inactive)?;
+    if state.status.as_str() != "running" || node.contains('/') {
+        return Err(inactive());
+    }
+    if !["pause", "cancel", "redirect"].contains(&operation) {
+        return Err(invalid("Unknown operation"));
+    }
+    if operation == "redirect" {
+        let transport = state.rest.get("transport").and_then(Value::as_str);
+        if attempt.provider != "openai" || transport != Some("app-server") {
+            return Err(invalid(
+                "Live redirection requires an active Codex App Server turn",
+            ));
+        }
+        if !(1..=1200).contains(&text.chars().count()) || protocol::secret(text) {
+            return Err(invalid("Supply a bounded redirect without credentials"));
+        }
+    }
+    let generation = attempt.rest.get("generation").cloned().unwrap_or_default();
+    let body = json!({"action": operation, "text": text, "generation": generation});
+    atomic(
+        &directory.join(format!("control-{node}.json")),
+        body.to_string().as_bytes(),
+    )?;
+    Ok(json!({"queued": operation, "node": node}))
+}
+
 pub fn serve(codex: Option<String>) {
     let out = Output(Arc::new(Mutex::new(std::io::stdout())));
     let mut service = Service {
