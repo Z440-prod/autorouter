@@ -331,8 +331,25 @@ async def persistence(engine, runtime, provider, cwd, env):
         async with asyncio.timeout(8):
             while process_alive(worker):
                 await asyncio.sleep(.05)
+        server.kill()
+        server.wait(timeout=5)
+        restarted = socket.with_name("restarted.sock")
+        server = subprocess.Popen([engine, "app-server", "--listen", f"unix://{restarted}"], cwd=cwd,
+                                  env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        async with asyncio.timeout(10):
+            while not restarted.exists():
+                if server.poll() is not None:
+                    raise RuntimeError("Fixture restart failed")
+                await asyncio.sleep(.03)
+        async with websockets.unix_connect(path=restarted, uri="ws://localhost/rpc") as ws:
+            client = Client(ws)
+            await client.init()
+            recovered = await client.call("thread/resume", {"threadId": sessions[0], "excludeTurns": True})
+            assert recovered["thread"]["id"] == sessions[0]
+            assert recovered["thread"]["status"]["type"] != "active"
         return {"idle_rss_mib": after[0], "idle_cpu_percent": cpu, "session_rss_mib": rss,
-                "ipc": stats(latencies), "reattach": stats(attached), "detached_stop": "pass"}
+                "ipc": stats(latencies), "reattach": stats(attached), "detached_stop": "pass",
+                "crash_recovery": "pass"}
     finally:
         server.terminate()
         try:

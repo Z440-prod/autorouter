@@ -1,6 +1,8 @@
 [Unit]
 Description=AutoRouter native App Server
 After=network.target
+StartLimitIntervalSec=60
+StartLimitBurst=3
 
 [Service]
 Type=exec
@@ -11,6 +13,8 @@ RuntimeDirectoryMode=0700
 UMask=0077
 KillMode=control-group
 TimeoutStopSec=15s
+Restart=on-failure
+RestartSec=2s
 
 [Install]
 WantedBy=default.target

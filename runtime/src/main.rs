@@ -15,7 +15,6 @@ const UNIT: &str = "autorouter-velocity.service";
 const BASE_URL: &str = "https://chatgpt.com/backend-api/";
 const PREFS: &str = "preferences.json";
 const CATALOG: &str = "openai-models.json";
-const WORKSPACE_PROFILE: &str = r#"permissions.autorouter-workspace={extends=":workspace",filesystem={":root"="deny",":minimal"="read",":tmpdir"="deny",":slash_tmp"="deny"},network={enabled=false}}"#;
 const HELP: &str = "\
 AutoRouter Velocity
   autorouter [native] [PROMPT]          Open the native Codex terminal
@@ -120,7 +119,6 @@ fn controlled_config(command: &mut Command, prefs: &Preferences, code_host: bool
         "chatgpt_base_url=\"https://chatgpt.com/backend-api/\"",
         "forced_login_method=\"chatgpt\"",
         "default_permissions=\"autorouter-workspace\"",
-        WORKSPACE_PROFILE,
         "approval_policy=\"on-request\"",
         "approvals_reviewer=\"user\"",
         "shell_environment_policy.inherit=\"core\"",
@@ -129,11 +127,11 @@ fn controlled_config(command: &mut Command, prefs: &Preferences, code_host: bool
         command.args(["-c", setting]);
     }
     // The Linux sandbox re-execs this exact binary after entering Bubblewrap.
-    let sandbox_binary = format!(
-        "permissions.autorouter-workspace.filesystem.{}=\"read\"",
+    let profile = format!(
+        r#"permissions.autorouter-workspace={{extends=":workspace",filesystem={{":root"="deny",":minimal"="read",":tmpdir"="deny",":slash_tmp"="deny",{}="read"}},network={{enabled=false}}}}"#,
         json!(command.get_program().to_string_lossy())
     );
-    command.args(["-c", &sandbox_binary]);
+    command.args(["-c", &profile]);
     let code = if code_host && prefs.code != Some(false) {
         "--enable"
     } else {
