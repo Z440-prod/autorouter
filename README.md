@@ -6,7 +6,7 @@ AutoRouter gives coding agents a shared way to retrieve project decisions, inspe
 
 - Run a managed engineering task in one terminal with Codex, an authorized Claude API key, or a local model. Fusion stages proposals in Git worktrees and runs independent checks before publishing a local result branch.
 - Search approved Obsidian Markdown with SQLite FTS5, or query Graphify for source-backed code relationships.
-- Share task snapshots across authorized agents using local MCP and inspect progress with [AutoRouter Pulse](docs/performance.md).
+- Share task snapshots across authorized agents using local MCP and inspect verification receipts.
 - Discover approved skills and get routing recommendations using each host’s own catalog.
 - Use the optional native Codex build for Luna-first classification, reasoning selection, and real execution-stage model changes.
 
@@ -190,5 +190,3 @@ flowchart LR
 - [Performance](docs/benchmarking.md), [contributing](CONTRIBUTING.md), [changelog](CHANGELOG.md)
 
 AutoRouter is independent software. The optional Rust adapter includes changes to OpenAI Codex under Apache-2.0. Graphify, Obsidian, Ponytail, Agent Skills, ECC, CLI-Anything and REA are independent integrations installed from their own sources. [License](LICENSE) · [Attribution](NOTICE)
-
-For local task progress, ETA, and host support, see [AutoRouter Pulse](docs/pulse.md).

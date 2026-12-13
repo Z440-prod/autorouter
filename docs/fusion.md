@@ -1,6 +1,6 @@
 # Managed Fusion tasks
 
-`autorouter run` starts the managed terminal. The native launcher, host integrations, Luna routing, native speed controls, Pulse, the evaluation job and the workspace MCP remain available through their existing commands. `autorouter doctor --native` opens the previous native diagnostics.
+`autorouter run` starts the managed terminal. The native launcher, host integrations, Luna routing, native speed controls, the evaluation job and the workspace MCP remain available through their existing commands. `autorouter doctor --native` opens the previous native diagnostics.
 
 ## Providers and spending
 

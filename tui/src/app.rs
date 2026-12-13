@@ -563,7 +563,7 @@ impl App {
         let kind = v["kind"].as_str().unwrap_or("").to_string();
         let task = v["task"].clone();
         let d = v["details"].clone();
-        if !self.running && kind != "tick" {
+        if !self.running {
             self.running = true;
         }
         if self.run_started.is_none() {
@@ -591,7 +591,6 @@ impl App {
             "branch-published" => Some(format!("verified branch {}", d["branch"].as_str().unwrap_or(""))),
             "provider-failed" => Some(format!("{} failed: {}", node, d["error"].as_str().unwrap_or(""))),
             "finished" => Some(format!("finished · {}", task["status"].as_str().unwrap_or(""))),
-            "tick" => None,
             other => Some(other.replace('-', " ")),
         };
         if let Some(l) = line {

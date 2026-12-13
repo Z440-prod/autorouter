@@ -352,6 +352,18 @@ def printable(value):
     return "".join(ch if ch.isprintable() else " " for ch in str(value))
 
 
+def fit(text, width):
+    from unicodedata import combining, east_asian_width
+
+    text = printable(text)
+    columns = 0
+    for index, character in enumerate(text):
+        columns += 0 if combining(character) else 2 if east_asian_width(character) in "WF" else 1
+        if columns > width:
+            return text[:max(0, index - 1)] + "…"
+    return text
+
+
 def console(options):
     if getattr(options, "emit", None):
         return options.emit
@@ -361,8 +373,6 @@ def console(options):
     def emit(s, event, details):
         nonlocal screen_open
         if options.quiet:
-            return
-        if event == "pulse" and not split_screen:
             return
         if event == "provider-event" and (details["kind"] == "dispatch" or details["kind"] in STREAM_KINDS):
             return  # the conversation stream belongs to the structured frontend, not the checkpoint log
@@ -381,7 +391,6 @@ def console(options):
                     print("\x1b[?1049l", end="", file=sys.stderr, flush=True)
                     screen_open = False
                 return
-            from .pulse import fit
             try:
                 width, height = os.get_terminal_size(sys.stderr.fileno())
             except OSError:
@@ -390,7 +399,7 @@ def console(options):
             cells = []
             for name in ("openai", "anthropic"):
                 status = [f"{a['model']} / {a['node']}" for a in active if a["provider"] == name]
-                cells.append(fit(printable(" · ".join(status) or "Idle"), half).ljust(half))
+                cells.append(fit(" · ".join(status) or "Idle", half).ljust(half))
             rows = [
                 f"Fusion {s['id']}  {elapsed:.1f}s elapsed, remaining time not estimated  lead {printable(lead or 'deterministic')}",
                 printable(s["objective"]) or "Operator verification",
@@ -405,7 +414,7 @@ def console(options):
                 event,
             ]
             prefix = "" if screen_open else "\x1b[?1049h"
-            print(prefix + "\x1b[H\x1b[2J" + "\n".join(fit(printable(row), width) for row in rows[:height - 1]),
+            print(prefix + "\x1b[H\x1b[2J" + "\n".join(fit(row, width) for row in rows[:height - 1]),
                   end="", file=sys.stderr, flush=True)
             screen_open = True
             return

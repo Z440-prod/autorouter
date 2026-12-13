@@ -284,12 +284,6 @@ def main():
         from . import __version__
         print(f"AutoRouter {__version__}")
         return
-    if args and args[0] in {"pulse", "progress"}:
-        from .pulse import main as progress
-        return progress(args[1:])
-    if args[:1] == ["pulse-hook"]:
-        from .pulse_hosts import main as observe
-        return observe(args[1:])
     if args[:1] == ["speed"]:
         from .speed import main as speed
         return speed(args[1:])

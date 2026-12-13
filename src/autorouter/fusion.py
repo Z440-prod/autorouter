@@ -243,7 +243,6 @@ class Run:
         self.staging = None
         self.q = SimpleQueue()
         self.start = time.monotonic()
-        self.heartbeat = self.start
         self.stop = False
 
     def save(self, event, **fields):
@@ -424,10 +423,6 @@ class Run:
                 self.emit(self.state, "provider-event", {"node": node, **event})
         for (node, _), event in latest.items():
             self.emit(self.state, "provider-event", {"node": node, **event})
-        now = time.monotonic()
-        if now - self.heartbeat >= 1:
-            self.heartbeat = now
-            self.emit(self.state, "pulse", {})
 
     def settle(self, attempt, returned):
         reply, elapsed, error = returned

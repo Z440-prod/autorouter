@@ -1,54 +1,15 @@
-import io
 import json
-import os
 from pathlib import Path
 import tempfile
-import time
 import unittest
 from unittest.mock import patch
 
-from autorouter import learning, pulse, speed
+from autorouter import learning, speed
 from autorouter.telemetry import fields_from
 from autorouter.memory import Memory
-from autorouter.state import TaskStore
 
 
 class PerformanceTests(unittest.TestCase):
-    def test_progress_cli_uses_local_checkpoints_and_successful_stage_history(self):
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        store = TaskStore(root / "tasks.sqlite")
-        self.addCleanup(store.db.close)
-        route = {"model": "test-model", "effort": "low", "speed": "standard",
-                 "decision": {"task_type": "engineering", "stage": "verification"},
-                 "started_at": time.time()}
-        for i in range(5):
-            store.save({"id": f"done-{i}", "status": "complete",
-                        "history": [dict(route, execution_ms=20_000 + i * 1000)]}, "checkpoint", {})
-        store.save({"id": "failed", "status": "blocked",
-                    "history": [dict(route, execution_ms=500)]}, "checkpoint", {})
-        task = {"id": "active", "status": "executing", "history": [route],
-                "checkpoints": [{"completed_operations": ["Edit"], "pending_operations": ["Test"]},
-                                {"pending_operations": ["Test", "Verify package"]}]}
-        store.save(task, "route", {})
-        store.save(task, "item/completed", {"item": {"type": "fileChange", "id": "receipt",
-                                                       "status": "completed"}})
-        out = io.StringIO()
-        with patch.dict(os.environ, {"AUTOROUTER_HOME": str(root)}), patch("sys.stdout", out), patch(
-            "socket.socket", side_effect=AssertionError("Pulse must never call a provider")
-        ):
-            pulse.main(["--task", "active", "--json"])
-        result = json.loads(out.getvalue())
-        self.assertEqual(result["percentage"], 43)
-        self.assertTrue(result["scope_changed"])
-        self.assertEqual(result["eta_state"], "estimated")
-        self.assertGreaterEqual(result["eta"]["median_seconds"], 21)
-        self.assertLessEqual(len(pulse.format_snapshot(result, 20)), 20)
-        self.assertIn("standard", pulse.format_snapshot(dict(result, scope_changed=False), 78))
-        for status in ("blocked", "paused", "cancelled"):
-            self.assertIsNone(pulse.snapshot(dict(task, status=status), [20] * 5)["eta"])
-        self.assertEqual(pulse.snapshot(task, [20] * 4, {"edit": 1})["eta_state"], "calculating")
-        self.assertIsNone(pulse.snapshot({"id": "unscoped"})["percentage"])
-
     def test_speed_uses_budget_eligibility_tool_time_and_hysteresis(self):
         forecast = {"interactive": True, "residency_allowed": True, "allow_ultrafast": True,
                     "supported": ["fast", "ultrafast"], "remaining_budget": 1,
@@ -126,70 +87,6 @@ class PerformanceTests(unittest.TestCase):
         second.unlink()
         self.assertEqual(writer.reindex()["notes"], 1)
 
-class PulseLifecycleTests(unittest.TestCase):
-    def test_native_snapshot_and_watch_are_local_and_read_only(self):
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        thread = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
-        turn = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
-        live = root / "pulse/live"
-        live.mkdir(parents=True)
-        snapshot = {
-            "task": turn, "thread": thread, "status": "Working", "stage": "Testing",
-            "percentage": 33, "scope_changed": False, "milestones": [],
-            "eta": {"range_seconds": [30, 52]}, "eta_state": "estimated",
-        }
-        (live / (thread + ".json")).write_text(json.dumps(snapshot))
-        with patch("socket.socket", side_effect=AssertionError("Pulse network access")), patch(
-            "subprocess.Popen", side_effect=AssertionError("Pulse started a provider")
-        ):
-            self.assertEqual(pulse.local_snapshot(root, turn), snapshot)
-            self.assertEqual(pulse.local_snapshot(root, thread), snapshot)
-            self.assertIn("ETA 30-52s", pulse.format_snapshot(snapshot))
-            self.assertIsNone(pulse.local_snapshot(root, "../tasks.sqlite"))
-            out = io.StringIO()
-            with patch.dict(os.environ, {"AUTOROUTER_HOME": str(root)}), patch(
-                "sys.stdout", out
-            ), patch("autorouter.pulse.time.sleep", side_effect=[None, KeyboardInterrupt]):
-                pulse.main(["--task", turn, "--watch", "--json"])
-            self.assertEqual(json.loads(out.getvalue()), snapshot)
-
-    def test_passing_a_different_test_does_not_clear_a_failed_verification(self):
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        store = TaskStore(root / "tasks.sqlite")
-        self.addCleanup(store.db.close)
-        task = {"id": "active", "thread": "fixture"}
-        for index, (command, exit_code) in enumerate(
-            (("pytest failed.py", 1), ("pytest other.py", 0), ("pytest failed.py", 0))
-        ):
-            item = {"id": str(index), "type": "commandExecution", "command": command,
-                    "status": "completed" if exit_code == 0 else "failed", "exitCode": exit_code}
-            store.save(task, "item/completed", {"threadId": "fixture", "item": item})
-            self.assertEqual(pulse.observed_receipts(store.db, task)["test"], 2 if index == 2 else 0)
-
-    def test_host_hook_requires_workspace_opt_in_and_drops_content(self):
-        from autorouter.pulse_hosts import observe
-        from autorouter.universal import workspace_dir
-
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        with patch.dict(os.environ, {"AUTOROUTER_HOME": str(root / "state")}), patch(
-            "socket.socket", side_effect=AssertionError("Pulse network access")
-        ):
-            events = {"session_id": "fixture", "cwd": str(root), "hook_event_name": "PreToolUse",
-                      "tool_input": {"command": "PASSWORD=secret"}}
-            self.assertIsNone(observe("claude-code", events))
-            self.assertIsNone(pulse.local_snapshot(root / "state"))
-            config = workspace_dir(root)
-            config.mkdir(parents=True)
-            (config / "profile.json").write_text(json.dumps(
-                {"schema": 1, "root": str(root), "hosts": ["claude-code"]}
-            ))
-            observe("claude-code", events)
-            snapshot = pulse.local_snapshot(root / "state")
-            self.assertEqual(snapshot["status"], "Running tools")
-            self.assertNotIn("PASSWORD", json.dumps(snapshot))
-            self.assertIn("Running tools", observe("claude-code", events, status_line=True))
-
-    @unittest.skipUnless(__import__("sys").platform == "linux", "inotify requires Linux")
     def test_file_event_batch_renames_deletes_and_never_returns_stale_secrets(self):
         from autorouter.memory_watch import batch, notifications
 

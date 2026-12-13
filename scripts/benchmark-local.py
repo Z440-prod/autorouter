@@ -3,7 +3,6 @@
 import argparse
 import hashlib
 import json
-from importlib.util import find_spec
 from pathlib import Path
 import statistics
 import time
@@ -82,12 +81,6 @@ def bench(root):
             return json.dumps({"checkpoints": checkpoints})
 
     result["handoff"] = {**measured(handoff), "payload_bytes": len(handoff().encode())}
-    if find_spec("autorouter.pulse"):
-        from autorouter import pulse
-
-        result["pulse_snapshot_and_render"] = measured(
-            lambda: pulse.format_snapshot(pulse.snapshot(task))
-        )
     return result
 
 
