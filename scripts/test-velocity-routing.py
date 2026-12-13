@@ -318,6 +318,29 @@ def live(engine, runtime):
         }, indent=2))
 
 
+def probe(runtime, preferences):
+    """One tiny authenticated turn with a provider-native setting. Reports whether it was accepted."""
+    with tempfile.TemporaryDirectory(prefix=".velocity-probe-", dir=Path.home()) as work:
+        root = Path(work)
+        state = root / "state" / "autorouter" / "velocity"
+        state.mkdir(parents=True, mode=0o700)
+        (state / "preferences.json").write_text(json.dumps(preferences))
+        (state / "preferences.json").chmod(0o600)
+        subprocess.run(["git", "init", "-q", root], check=True)
+        env = dict(os.environ, XDG_STATE_HOME=str(root / "state"), XDG_RUNTIME_DIR=work)
+        start = time.monotonic()
+        done = subprocess.run([runtime, "exec", "--json", "--", "Reply with the single word ready."],
+                              cwd=root, env=env, stdin=subprocess.DEVNULL, capture_output=True,
+                              text=True, timeout=240)
+        events = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
+        return {"preferences": preferences, "accepted": done.returncode == 0,
+                "wall_seconds": round(time.monotonic() - start, 2),
+                "usage": [e["usage"] for e in events if e.get("type") == "turn.completed"],
+                "errors": [str(e)[:300] for e in events if "error" in e.get("type", "")
+                           or e.get("item", {}).get("type") == "error"],
+                "stderr": done.stderr[-300:] if done.returncode else ""}
+
+
 def main():
     spec = importlib.util.spec_from_file_location(
         "acceptance", Path(__file__).with_name("test-velocity-runtime.py"))
@@ -332,7 +355,11 @@ def main():
     options = parser.parse_args()
     engine, runtime = options.codex.resolve(), options.runtime.resolve()
     if options.live:
-        return live(engine, runtime)
+        live(engine, runtime)
+        for preferences in ({"model": "gpt-6.3-astra", "effort": "low", "speed": "priority"},
+                            {"model": "gpt-6.3-astra", "effort": "persistent"}):
+            print(json.dumps(probe(runtime, preferences), indent=2))
+        return
 
     with tempfile.TemporaryDirectory(prefix=".velocity-routing-", dir=Path.home()) as work, \
             base.local_provider() as provider:
