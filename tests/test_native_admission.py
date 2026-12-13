@@ -106,7 +106,7 @@ class NativeAdmission(unittest.TestCase):
             value = re.sub(r"workspaces/[0-9a-f]{64}", "workspaces/<workspace>", value)
             value = re.sub(r"\b[0-9a-f]{40}\b", lambda m: number(m[0], "commit"), value)
             value = re.sub(r"\b[0-9a-f]{24}\b", lambda m: number(m[0], "task"), value)
-            return re.sub(r"\bin \d+\.\d+s\b", "in <time>", value)
+            return re.sub(r"\b\d+\.\d+s\b", "<time>", value)
 
         def walk(value):
             if isinstance(value, dict):
@@ -202,6 +202,50 @@ class NativeAdmission(unittest.TestCase):
         record = self.both(self.run_args("Inspect the project values", "--memory", "--skill", "small"),
                            mock=INSPECT, setup=setup)
         self.assertGreater(record["state"][0]["attempts"][0]["prompt_parts_bytes"].get("knowledge", 0), 100)
+
+    def test_memory_and_skills_reach_one_shot_workers(self):
+        def setup(base, repo, workspace):
+            vault = base / "vault"
+            vault.mkdir()
+            (vault / "values.md").write_text("# Values\nThe project values must stay integers.\n")
+            workspace.mkdir(parents=True)
+            (workspace / "profile.json").write_text(json.dumps(
+                {"schema": 1, "root": str(repo), "hosts": ["codex"], "vault": str(vault)}))
+        record = self.both(self.run_args("Fix the project value", "--file", "a.py", "--verify", CHECK,
+                                         "--agent", "off", "--memory"), setup=setup)
+        parts = record["state"][0]["attempts"][0]["prompt_parts_bytes"]
+        self.assertGreater(parts["knowledge"], 100)
+
+    def test_read_only_diagnostics(self):
+        ask = "Run the tests and report the git status. Do not modify any source code."
+        failing = {"tests/test_fail.py": "import unittest\n\n\nclass Fails(unittest.TestCase):\n"
+                                         "    def test_fails(self):\n        self.assertEqual(1, 2)\n",
+                   "docs/roadmap.md": "# Roadmap\n" + "next\n" * 200}
+
+        def commit(base, repo, workspace):
+            for name, text in failing.items():
+                (repo / name).parent.mkdir(exist_ok=True)
+                (repo / name).write_text(text)
+            git = {"PATH": os.environ["PATH"], "HOME": str(base), "GIT_AUTHOR_DATE": "2026-01-01T00:00:00+00:00",
+                   "GIT_COMMITTER_DATE": "2026-01-01T00:00:00+00:00", "GIT_CONFIG_GLOBAL": os.devnull}
+            for args in (["add", "-A"], ["commit", "-qm", "failing"]):
+                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@invalid", *args], cwd=repo,
+                               env=git, check=True)
+        record = self.both([ask, "--quiet"])
+        self.assertEqual("diagnostic", record["state"][0]["strategy"])
+        record = self.both([ask, "--quiet"], setup=commit)
+        self.assertIn("FAIL [main]", record["state"][0]["nodes"]["diagnose"]["handoff"]["summary"])
+        self.both(["Check the dependencies", "--quiet", "--diagnostic", "on", "--repo", "lib={base}/lib",
+                   "--verify", CHECK, "--verify-in", "lib=python3 -c 'raise SystemExit(3)'", "--toolchain", "none"],
+                  ["--resume", "{task}", "--quiet", "--retry-incomplete"])
+        # No test command at all, and a repository that needs a toolchain nobody granted.
+        self.both(["Inspect the dependencies", "--quiet", "--diagnostic", "on", "--toolchain", "none"],
+                  setup=lambda base, repo, workspace: None)
+
+        def rust(base, repo, workspace):
+            (repo / "Cargo.toml").write_text("[package]\nname='x'\nversion='0.1.0'\nedition='2021'\n")
+        record = self.both([ask, "--quiet", "--dirty", "committed"], setup=rust)
+        self.assertIn("Missing toolchain", record["state"][0]["error"])
 
     def test_pause_resume_restart_and_refusals(self):
         def answer(base, repo, workspace, task):

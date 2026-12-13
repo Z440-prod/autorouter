@@ -9,7 +9,7 @@ import subprocess
 from . import __version__, fusion_preflight
 from .providers import native_binary
 
-STRATEGIES = {"single", "parallel", "delegated", "consensus", "agentic"}
+STRATEGIES = {"single", "parallel", "delegated", "consensus", "diagnostic", "agentic"}
 
 
 def unsupported(state, options, adapters, knowledge):
@@ -18,9 +18,8 @@ def unsupported(state, options, adapters, knowledge):
         (os.environ.get("AUTOROUTER_NATIVE_FUSION") != "1", "not enabled"),
         (not os.environ.get("AUTOROUTER_ROUTE_BINARY"), "no native runtime"),
         (state["strategy"] not in STRATEGIES, f"{state['strategy']} strategy"),
-        (bool(knowledge) and state["strategy"] != "agentic", "memory or skills in one-shot workers"),
         (any(state.get(k) for k in ("claude", "local_first")), "Claude roles or local-first"),
-        (state["strategy"] != "agentic" and any(state.get(k) for k in ("verify_repos", "repos")),
+        (state["strategy"] not in {"agentic", "diagnostic"} and any(state.get(k) for k in ("verify_repos", "repos")),
          "repository commands outside an agentic task"),
         (fusion_preflight.asks_for_claude(state["objective"]), "the objective asks for Claude"),
         (getattr(options, "split", False) or getattr(options, "emit", None) is not None, "interactive console"),

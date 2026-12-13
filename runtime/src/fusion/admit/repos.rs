@@ -193,7 +193,7 @@ pub fn toolchains(
 }
 
 /// Modified, staged and untracked paths, without touching the user's index.
-fn uncommitted(root: &Path) -> Result<Vec<String>, Fail> {
+pub fn uncommitted(root: &Path) -> Result<Vec<String>, Fail> {
     let status = git::git(
         root,
         &[

@@ -31,7 +31,7 @@ impl Run {
     }
 
     /// (name, operator path) of every authorized repository, main first.
-    fn repositories(&self) -> Vec<(String, PathBuf)> {
+    pub(super) fn repositories(&self) -> Vec<(String, PathBuf)> {
         let mut all = vec![(MAIN.to_owned(), self.root.clone())];
         for (name, item) in self.get("repos").as_object().into_iter().flatten() {
             all.push((name.clone(), PathBuf::from(string(&item["path"]))));
@@ -76,7 +76,7 @@ impl Run {
         )
     }
 
-    fn open_workbench(&mut self) -> Result<(), Fail> {
+    pub(super) fn open_workbench(&mut self) -> Result<(), Fail> {
         let changed = || Fail::Invalid("Repository HEAD changed since the checkpoint".into());
         let head = |item: &Value| {
             item.get("head")
@@ -101,14 +101,14 @@ impl Run {
         Ok(())
     }
 
-    fn bench(&mut self) -> Result<&mut Workbench, Fail> {
+    pub(super) fn bench(&mut self) -> Result<&mut Workbench, Fail> {
         self.bench
             .as_mut()
             .ok_or_else(|| Fail::Runtime("The workbench is closed".into()))
     }
 
     /// Acceptance commands with the repository each runs in.
-    fn commands(&self) -> Vec<(String, Vec<String>)> {
+    pub(super) fn commands(&self) -> Vec<(String, Vec<String>)> {
         let list = |items: &Value| {
             items
                 .as_array()
@@ -127,7 +127,7 @@ impl Run {
         all
     }
 
-    fn check_seconds(&self) -> f64 {
+    pub(super) fn check_seconds(&self) -> f64 {
         self.limit("request_seconds")
             .min(self.remaining())
             .max(30.0)
@@ -135,7 +135,10 @@ impl Run {
 
     // ---- preflight ----------------------------------------------------------------------------
     /// Refuses to start when a repository plainly needs a toolchain that nobody authorized.
-    fn require_toolchains(&self) -> Result<(), Fail> {
+    ///
+    /// `every_kind`: a diagnostic needs each detected kind; other tasks only need something to
+    /// have been chosen.
+    pub(super) fn require_toolchains(&self, every_kind: bool) -> Result<(), Fail> {
         let chosen = self.get("toolchains");
         for (name, path) in self.repositories() {
             let specs = [name.as_str(), MAIN]
@@ -143,18 +146,47 @@ impl Run {
                 .map(|key| text_list(&chosen[*key]))
                 .find(|specs| !specs.is_empty())
                 .unwrap_or_default();
-            if !specs.is_empty() {
-                continue; // something was chosen, including `none`
+            if specs.iter().any(|s| s == "none") {
+                continue;
             }
-            let missing = toolchain::discover(&path);
+            let suggested = toolchain::discover(&path);
+            let missing: Vec<&String> = if specs.is_empty() {
+                suggested.iter().collect()
+            } else {
+                let state_root = self.state_root();
+                let have: Vec<&str> = toolchain::resolve(&specs, &state_root)?
+                    .labels
+                    .iter()
+                    .map(|x| match x {
+                        x if x.starts_with("rust ") => "rust",
+                        x if x.starts_with("python venv") => "python",
+                        _ => "dir",
+                    })
+                    .collect();
+                suggested
+                    .iter()
+                    .filter(|s| {
+                        let kind = if s.starts_with("rust") {
+                            "rust"
+                        } else {
+                            "python"
+                        };
+                        every_kind && !have.contains(&kind) && !have.contains(&"dir")
+                    })
+                    .collect()
+            };
             if !missing.is_empty() {
-                let every = missing.join(" ");
+                let every = suggested.join(" ");
                 return Err(Fail::Provider(format!(
                     "Missing toolchain for repository {name}: it needs {} and none is authorized. \
                      No provider was called. Authorize it with `/toolchain {name} {every}` (CLI: \
                      `autorouter fusion-workspace toolchain {name} {every}`), then resume; use \
                      `none` instead to run with system tools only.",
-                    missing.join(", ")
+                    missing
+                        .iter()
+                        .map(|s| s.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
                 )));
             }
         }
@@ -429,7 +461,7 @@ impl Run {
             bench.max_calls = 1_000_000;
             bench.max_files = 2000;
         }
-        self.require_toolchains()?;
+        self.require_toolchains(false)?;
         let checks = self.dependencies()?;
         if !checks.is_empty() {
             self.set("preflight", checks.clone());

@@ -29,6 +29,7 @@ const EFFORTS: [&str; 7] = ["none", "minimal", "low", "medium", "high", "xhigh",
 const POLL: Duration = Duration::from_millis(150);
 
 mod agentic;
+mod diagnostic;
 
 pub fn now() -> f64 {
     SystemTime::now()
@@ -1178,6 +1179,7 @@ impl Run {
              otherwise.",
             handoffs,
         );
+        prompt["knowledge"] = json!(self.knowledge);
         prompt["writable"] = node["files"].clone();
         if let Some(diagnostics) = node.get("diagnostics").filter(|d| !d.is_null()) {
             prompt["failed_local_attempt"] = diagnostics.clone();
@@ -2114,6 +2116,9 @@ impl Run {
                     ));
                 }
             }
+        }
+        if self.text("strategy") == "diagnostic" {
+            return self.diagnostic();
         }
         if self.text("strategy") == "agentic" && !plan_only {
             return self.agentic();

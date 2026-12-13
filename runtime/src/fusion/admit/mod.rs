@@ -9,6 +9,8 @@ mod policy;
 mod repos;
 mod state;
 
+pub(super) use repos::uncommitted;
+
 use super::{Fail, protocol, run::now, task_id, workspace_dir};
 use args::Options;
 use autorouter_core::task::{Task, TaskStatus, totals};
@@ -55,7 +57,12 @@ fn invalid(message: impl Into<String>) -> Fail {
 }
 
 /// A short question to the local model the operator already runs, if any.
-fn local_ask(schema: &Value, system: &str, user: &str, max_tokens: u64) -> Option<Value> {
+pub(super) fn local_ask(
+    schema: &Value,
+    system: &str,
+    user: &str,
+    max_tokens: u64,
+) -> Option<Value> {
     let settings = state_home().ok()?.join("local-service/settings.json");
     let port = fs::read(settings)
         .ok()
@@ -359,14 +366,11 @@ fn unported(options: &Options, objective: &str) -> Option<&'static str> {
     if policy::asks_for_claude(objective) {
         return Some("the objective asks for Claude");
     }
-    if options.resume.is_none() && state::task_intent(objective, options).1 {
-        return Some("read-only diagnostic");
-    }
     None
 }
 
 /// Why an admitted task must run in the compatibility backend, if it must.
-fn unsupported(task: &Task, knowledge: bool) -> Option<&'static str> {
+fn unsupported(task: &Task) -> Option<&'static str> {
     let truthy = |key: &str| {
         task.rest.get(key).is_some_and(|v| match v {
             Value::Array(a) => !a.is_empty(),
@@ -385,24 +389,11 @@ fn unsupported(task: &Task, knowledge: bool) -> Option<&'static str> {
         .get("objective")
         .and_then(Value::as_str)
         .unwrap_or("");
-    let known = [
-        "single",
-        "delegated",
-        "parallel",
-        "consensus",
-        "deterministic",
-        "agentic",
-    ];
-    if !known.contains(&strategy) {
-        return Some("read-only diagnostic");
-    }
-    if knowledge && strategy != "agentic" {
-        return Some("memory or skills in one-shot workers");
-    }
     if truthy("claude") || truthy("local_first") {
         return Some("Claude roles or local-first");
     }
-    if strategy != "agentic" && (truthy("verify_repos") || truthy("repos")) {
+    let inspects = strategy == "agentic" || strategy == "diagnostic";
+    if !inspects && (truthy("verify_repos") || truthy("repos")) {
         return Some("repository commands outside an agentic task");
     }
     if policy::asks_for_claude(objective) {
@@ -594,8 +585,7 @@ fn admit(
             );
         }
         // A task that will run elsewhere is recorded only by the backend that runs it.
-        let memory = options.memory || !options.skill.is_empty();
-        if let Some(reason) = unsupported(&task, memory && !adapters.is_empty()) {
+        if let Some(reason) = unsupported(&task) {
             return Err(Stop::Fallback(reason));
         }
         let route = json!({"route": task.rest.get("route")});
@@ -611,7 +601,7 @@ fn admit(
         (task, directory, adapters)
     };
     let knowledge = knowledge(root, &workspace, &task, &adapters)?;
-    if let Some(reason) = unsupported(&task, !knowledge.is_empty()) {
+    if let Some(reason) = unsupported(&task) {
         return Err(Stop::Fallback(reason));
     }
     // The run reads what is stored; a resumed task has so far been adjusted in memory only.
