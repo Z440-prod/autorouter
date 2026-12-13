@@ -5,7 +5,7 @@ use super::{Fail, sha256, toolchain::Toolchain};
 use regex::Regex;
 use serde_json::{Map, Value, json};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
     io::{Read, Write},
     os::unix::{ffi::OsStringExt, fs::PermissionsExt, process::CommandExt, process::ExitStatusExt},
@@ -487,47 +487,6 @@ impl<'a> Staging<'a> {
         }
         Ok(patch)
     }
-
-    /// Creates the task branch in the operator's repository, only while HEAD is unchanged.
-    pub fn publish(&self, commit: &str, task: &str) -> Result<String, Fail> {
-        let (root, base) = (&self.project.root, &self.project.revision);
-        let branch = format!("refs/heads/autorouter/fusion/{task}");
-        let current = run_git(root, &["rev-parse", "--verify", &branch], None, false)?;
-        if current.status.success() {
-            if line(current.stdout) != commit {
-                return Err(Fail::Runtime(
-                    "The task branch already points to a different commit".into(),
-                ));
-            }
-            return Ok(branch);
-        }
-        if head(root)? != *base {
-            return Err(Fail::Runtime(
-                "Repository HEAD changed. Verified changes are retained in the task artifacts"
-                    .into(),
-            ));
-        }
-        git(
-            root,
-            &[
-                "fetch",
-                "--no-write-fetch-head",
-                "--no-tags",
-                "--no-auto-maintenance",
-                text(&self.repo)?,
-                commit,
-            ],
-        )?;
-        let operations =
-            format!("start\nverify HEAD {base}\ncreate {branch} {commit}\nprepare\ncommit\n");
-        run_git(
-            root,
-            &["update-ref", "--stdin"],
-            Some(operations.as_bytes()),
-            true,
-        )?;
-        Ok(branch)
-    }
 }
 
 /// What a sandboxed command may see beyond the system directories.
@@ -721,51 +680,34 @@ fn current(path: &Path, branch: &str) -> Result<Option<String>, Fail> {
         .then(|| String::from_utf8_lossy(&found.stdout).trim().to_owned()))
 }
 
+/// `{repository: branch}` and `{repository: published commit}`.
+pub type Published = (Map<String, Value>, Map<String, Value>);
+
 /// Creates the task branch in every repository, or in none. The journal records each step so that
 /// an interrupted publication can be inspected and undone. Entries: name, path, staging, commit,
 /// head. Returns name -> branch.
-pub fn publish_all(
-    journal: &Path,
-    task: &str,
-    mut repos: Vec<Value>,
-) -> Result<Map<String, Value>, Fail> {
+pub fn publish_all(journal: &Path, task: &str, mut repos: Vec<Value>) -> Result<Published, Fail> {
     let branch = format!("refs/heads/autorouter/fusion/{task}");
     let field = |item: &Value, key: &str| item[key].as_str().unwrap_or_default().to_owned();
+    let mut mine = owned(journal);
     for item in &mut repos {
+        let mut ours = mine.remove(&field(item, "name")).unwrap_or_default();
+        if let Some(Value::String(commit)) =
+            item.as_object_mut().and_then(|i| i.shift_remove("owned"))
+            && !commit.is_empty()
+        {
+            ours.insert(commit);
+        }
         item["state"] = "pending".into();
+        item["ours"] = json!(ours);
     }
     let write = |status: &str, repos: &[Value]| {
         let data = json!({"task": task, "branch": branch, "status": status, "repos": repos});
         super::atomic(journal, data.to_string().as_bytes())
     };
     write("preparing", &repos)?;
-    for item in &repos {
-        let path = PathBuf::from(field(item, "path"));
-        let prepared = (|| {
-            let name = field(item, "name");
-            if head(&path)? != field(item, "head") {
-                return Err(Fail::Runtime(format!(
-                    "Repository {name} HEAD changed. Verified changes are kept in the task artifacts"
-                )));
-            }
-            if current(&path, &branch)?.is_some_and(|c| c != field(item, "commit")) {
-                return Err(Fail::Runtime(format!(
-                    "Repository {name} already has {branch} at another commit"
-                )));
-            }
-            git(
-                &path,
-                &[
-                    "fetch",
-                    "--no-write-fetch-head",
-                    "--no-tags",
-                    "--no-auto-maintenance",
-                    &field(item, "staging"),
-                    &field(item, "commit"),
-                ],
-            )
-        })();
-        if let Err(error) = prepared {
+    for index in 0..repos.len() {
+        if let Err(error) = prepare(&mut repos[index], &branch, task) {
             write("aborted", &repos)?;
             return Err(error);
         }
@@ -774,14 +716,20 @@ pub fn publish_all(
     for index in 0..repos.len() {
         let path = PathBuf::from(field(&repos[index], "path"));
         let commit = field(&repos[index], "commit");
-        let created = (|| {
+        let moved = (|| {
             if current(&path, &branch)?.as_deref() == Some(&commit) {
                 return Ok(());
             }
             repos[index]["state"] = "creating".into();
             write("committing", &repos)?;
+            let previous = field(&repos[index], "previous");
+            let change = if previous.is_empty() {
+                format!("create {branch} {commit}")
+            } else {
+                format!("update {branch} {commit} {previous}")
+            };
             let operations = format!(
-                "start\nverify HEAD {}\ncreate {branch} {commit}\nprepare\ncommit\n",
+                "start\nverify HEAD {}\n{change}\nprepare\ncommit\n",
                 field(&repos[index], "head")
             );
             run_git(
@@ -792,26 +740,8 @@ pub fn publish_all(
             )?;
             Ok::<(), Fail>(())
         })();
-        if let Err(error) = created {
-            // Delete only branches that still point at this task's commit.
-            for item in &mut repos {
-                let path = PathBuf::from(field(item, "path"));
-                let commit = field(item, "commit");
-                let state = match current(&path, &branch)? {
-                    Some(found) if found == commit => {
-                        let removed =
-                            run_git(&path, &["update-ref", "-d", &branch, &commit], None, false)?;
-                        if removed.status.success() {
-                            "rolled-back"
-                        } else {
-                            "needs-attention"
-                        }
-                    }
-                    None => "rolled-back",
-                    Some(_) => "needs-attention",
-                };
-                item["state"] = state.into();
-            }
+        if let Err(error) = moved {
+            undo(&mut repos, &branch)?;
             write("rolled-back", &repos)?;
             return Err(Fail::Runtime(format!(
                 "Publication failed and was rolled back: {error}"
@@ -823,6 +753,137 @@ pub fn publish_all(
     write("complete", &repos)?;
     Ok(repos
         .iter()
-        .map(|item| (field(item, "name"), branch.clone().into()))
-        .collect())
+        .map(|item| {
+            let name = field(item, "name");
+            (
+                (name.clone(), branch.clone().into()),
+                (name, field(item, "commit").into()),
+            )
+        })
+        .unzip())
+}
+
+/// Every commit an earlier publication of this task put, or was about to put, on its branch.
+fn owned(journal: &Path) -> BTreeMap<String, BTreeSet<String>> {
+    let data: Value = fs::read(journal)
+        .ok()
+        .and_then(|raw| serde_json::from_slice(&raw).ok())
+        .unwrap_or_default();
+    data["repos"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|item| {
+            let commits = ["commit", "previous"]
+                .iter()
+                .filter_map(|k| item[*k].as_str())
+                .chain(
+                    item["ours"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str),
+                )
+                .map(str::to_owned)
+                .collect();
+            (
+                item["name"].as_str().unwrap_or_default().to_owned(),
+                commits,
+            )
+        })
+        .collect()
+}
+
+/// Checks one repository and stages the objects. An existing branch is only ever advanced, and
+/// only from a commit this task published: the new one is added on top of it.
+fn prepare(item: &mut Value, branch: &str, task: &str) -> Result<(), Fail> {
+    let field = |item: &Value, key: &str| item[key].as_str().unwrap_or_default().to_owned();
+    let (name, commit) = (field(item, "name"), field(item, "commit"));
+    let path = PathBuf::from(field(item, "path"));
+    if head(&path)? != field(item, "head") {
+        return Err(Fail::Runtime(format!(
+            "Repository {name} HEAD changed. Verified changes are kept in the task artifacts"
+        )));
+    }
+    let found = current(&path, branch)?;
+    let ours = |c: &str| {
+        item["ours"]
+            .as_array()
+            .is_some_and(|o| o.iter().any(|x| x == c))
+    };
+    if found.as_deref().is_some_and(|c| c != commit && !ours(c)) {
+        return Err(Fail::Runtime(format!(
+            "Repository {name} already has {branch} at another commit; it was not changed. Verified changes are kept in the task artifacts"
+        )));
+    }
+    git(
+        &path,
+        &[
+            "fetch",
+            "--no-write-fetch-head",
+            "--no-tags",
+            "--no-auto-maintenance",
+            &field(item, "staging"),
+            &commit,
+        ],
+    )?;
+    let Some(found) = found.filter(|c| *c != commit) else {
+        return Ok(());
+    };
+    let worktrees = git(&path, &["worktree", "list", "--porcelain"])?;
+    let checked_out = format!("branch {branch}");
+    if String::from_utf8_lossy(&worktrees)
+        .lines()
+        .any(|l| l == checked_out)
+    {
+        return Err(Fail::Runtime(format!(
+            "Repository {name} has {branch} checked out in a worktree; switch it to another branch and resume"
+        )));
+    }
+    let tree = |c: &str| git(&path, &["rev-parse", &format!("{c}^{{tree}}")]).map(line);
+    let wanted = tree(&commit)?;
+    if wanted == tree(&found)? {
+        item["commit"] = found.into();
+    } else {
+        let message = format!("AutoRouter task {task}");
+        let next = line(git(
+            &path,
+            &["commit-tree", &wanted, "-p", &found, "-m", &message],
+        )?);
+        item["previous"] = found.into();
+        item["commit"] = next.into();
+    }
+    Ok(())
+}
+
+/// Undoes only what still stands as this publication left it.
+fn undo(repos: &mut [Value], branch: &str) -> Result<(), Fail> {
+    for item in repos {
+        let field = |key: &str| item[key].as_str().unwrap_or_default().to_owned();
+        let (path, commit, previous) = (
+            PathBuf::from(field("path")),
+            field("commit"),
+            field("previous"),
+        );
+        let found = current(&path, branch)?;
+        let state = if found.as_deref() == Some(&commit) {
+            let mut args = vec!["update-ref"];
+            if previous.is_empty() {
+                args.extend(["-d", branch, &commit]);
+            } else {
+                args.extend([branch, &previous, &commit]);
+            }
+            if run_git(&path, &args, None, false)?.status.success() {
+                "rolled-back"
+            } else {
+                "needs-attention"
+            }
+        } else if found.is_none() || found.as_deref() == Some(&previous) {
+            "rolled-back"
+        } else {
+            "needs-attention"
+        };
+        item["state"] = state.into();
+    }
+    Ok(())
 }

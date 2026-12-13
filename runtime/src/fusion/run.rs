@@ -1779,8 +1779,16 @@ impl Run {
                     "Task time budget exhausted before publication".into(),
                 ));
             }
-            let branch =
-                Staging::new(&self.project, &self.directory)?.publish(&revision, &self.task.id)?;
+            let staging = Staging::new(&self.project, &self.directory)?;
+            let owned = self.task.rest.get("published").map(|p| p[MAIN].clone());
+            let entry = json!({
+                "name": MAIN, "path": self.root.display().to_string(),
+                "staging": staging.repo.display().to_string(), "commit": revision,
+                "head": expected, "owned": owned});
+            let journal = self.directory.join("publication.json");
+            let (branches, published) = git::publish_all(&journal, &self.task.id, vec![entry])?;
+            let branch = branches[MAIN].clone();
+            self.set("published", published);
             self.set("branch", branch.clone());
             self.save("branch-published", json!({"branch": branch}))?;
         }

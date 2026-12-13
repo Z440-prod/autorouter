@@ -797,7 +797,11 @@ class Run:
                 raise RuntimeError("Repository HEAD changed. Verified changes are retained in the task artifacts")
             if self.remaining() <= 0:
                 raise ProviderError("Task time budget exhausted before publication")
-            state["branch"] = self.stager().publish(revision, state["id"])
+            branches, state["published"] = fusion_workspace.publish(
+                self.directory / "publication.json", state["id"], [{
+                    "name": MAIN, "path": self.root, "staging": self.stager().repo, "commit": revision,
+                    "head": state.get("head", state["base"]), "owned": state.get("published", {}).get(MAIN)}])
+            state["branch"] = branches[MAIN]
             self.save("branch-published", branch=state["branch"])
         if state.get("branch"):
             self.review(pool, revision)
@@ -1294,8 +1298,10 @@ class Run:
         if not self.commands() or not changed:
             return
         entries = [{"name": name, "path": records[name]["path"], "staging": stagers[name].repo, "commit": commit,
-                    "head": records[name].get("head", records[name].get("base"))} for name, commit in commits.items()]
-        state["branches"] = fusion_workspace.publish(self.directory / "publication.json", state["id"], entries)
+                    "head": records[name].get("head", records[name].get("base")),
+                    "owned": state.get("published", {}).get(name)} for name, commit in commits.items()]
+        state["branches"], state["published"] = fusion_workspace.publish(
+            self.directory / "publication.json", state["id"], entries)
         self.save("branch-published", branch=next(iter(state["branches"].values())), repository=", ".join(commits))
         if MAIN in commits:
             state["branch"] = state["branches"][MAIN]

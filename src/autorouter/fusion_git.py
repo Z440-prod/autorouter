@@ -211,20 +211,6 @@ class Staging:
             raise ValueError("Patch exceeds the integration limit")
         return patch
 
-    def publish(self, commit, task):
-        root, base = self.project.root, self.project.revision
-        branch = "refs/heads/autorouter/fusion/" + task
-        current = git(root, "rev-parse", "--verify", branch, check=False)
-        if current.returncode == 0:
-            if current.stdout.decode().strip() != commit:
-                raise RuntimeError("The task branch already points to a different commit")
-            return branch
-        if ref(root) != base:
-            raise RuntimeError("Repository HEAD changed. Verified changes are retained in the task artifacts")
-        git(root, "fetch", "--no-write-fetch-head", "--no-tags", "--no-auto-maintenance", str(self.repo), commit)
-        operations = f"start\nverify HEAD {base}\ncreate {branch} {commit}\nprepare\ncommit\n"
-        git(root, "update-ref", "--stdin", data=operations.encode())
-        return branch
 
 
 @dataclass

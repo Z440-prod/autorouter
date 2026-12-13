@@ -977,9 +977,10 @@ impl Run {
             let record = records.iter().find(|r| r.0 == *name);
             let (_, path, head) =
                 record.ok_or_else(|| Fail::Runtime("Unknown repository".into()))?;
+            let owned = self.task.rest.get("published").map(|p| p[name].clone());
             entries.push(
                 json!({"name": name, "path": path, "staging": repo, "commit": commit,
-                "head": head}),
+                "head": head, "owned": owned}),
             );
             commits.insert(name.clone(), commit.into());
         }
@@ -1032,11 +1033,12 @@ impl Run {
             return Ok(());
         }
         let journal = self.directory.join("publication.json");
-        let branches = git::publish_all(&journal, &self.task.id, entries)?;
+        let (branches, published) = git::publish_all(&journal, &self.task.id, entries)?;
         let branch = branches.values().next().cloned().unwrap_or(Value::Null);
         let repositories = commits.keys().cloned().collect::<Vec<_>>().join(", ");
         let main_branch = branches.get(MAIN).cloned();
         self.set("branches", branches);
+        self.set("published", published);
         self.save(
             "branch-published",
             json!({"branch": branch, "repository": repositories}),

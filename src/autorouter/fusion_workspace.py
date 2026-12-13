@@ -171,27 +171,65 @@ def _current(path, branch):
 
 
 def publish(journal, task, entries):
-    """entries: [{name, path, staging, commit, head}]. Returns {name: branch}."""
+    """entries: [{name, path, staging, commit, head, owned?}]. Returns ({name: branch}, {name: commit}).
+
+    A branch that already exists is only ever advanced, and only when it still points where this task
+    last put it: `owned` is that commit, and the journal of an interrupted publication remembers it too.
+    The new commit is added on top, so nothing already published is lost. Any other value means someone
+    else changed the branch, which is left exactly as found."""
     journal = Path(journal)
     branch = "refs/heads/autorouter/fusion/" + task
+    mine = _owned(journal)
     data = {"task": task, "branch": branch, "status": "preparing",
-            "repos": [{**{k: str(v) for k, v in e.items()}, "state": "pending"} for e in entries]}
+            "repos": [{**{k: str(v) for k, v in e.items() if v and k != "owned"}, "state": "pending"}
+                      for e in entries]}
+    for item, entry in zip(data["repos"], entries):
+        item["ours"] = sorted(mine.get(item["name"], set()) | ({entry["owned"]} if entry.get("owned") else set()))
     _write(journal, data)
     try:
         for item in data["repos"]:
-            if ref(Path(item["path"])) != item["head"]:
+            path = Path(item["path"])
+            if ref(path) != item["head"]:
                 raise RuntimeError(f"Repository {item['name']} HEAD changed. Verified changes are kept in the task artifacts")
-            if _current(item["path"], branch) not in (None, item["commit"]):
-                raise RuntimeError(f"Repository {item['name']} already has {branch} at another commit")
-            git(item["path"], "fetch", "--no-write-fetch-head", "--no-tags", "--no-auto-maintenance",
+            current = _current(path, branch)
+            if current not in (None, item["commit"], *item["ours"]):
+                raise RuntimeError(f"Repository {item['name']} already has {branch} at another commit; it was not "
+                                   "changed. Verified changes are kept in the task artifacts")
+            git(path, "fetch", "--no-write-fetch-head", "--no-tags", "--no-auto-maintenance",
                 item["staging"], item["commit"])
+            if current not in (None, item["commit"]):
+                if _checked_out(path, branch):
+                    raise RuntimeError(f"Repository {item['name']} has {branch} checked out in a worktree; "
+                                       "switch it to another branch and resume")
+                tree = git(path, "rev-parse", item["commit"] + "^{tree}").stdout.decode().strip()
+                if tree == git(path, "rev-parse", current + "^{tree}").stdout.decode().strip():
+                    item["commit"] = current
+                else:
+                    item["previous"] = current
+                    item["commit"] = git(path, "commit-tree", tree, "-p", current, "-m",
+                                         "AutoRouter task " + task).stdout.decode().strip()
     except (RuntimeError, OSError, subprocess.SubprocessError):
         data["status"] = "aborted"
         _write(journal, data)
         raise
     data["status"] = "committing"
     _write(journal, data)
-    return _commit(journal, data)
+    return _commit(journal, data), {item["name"]: item["commit"] for item in data["repos"]}
+
+
+def _owned(journal):
+    """Every commit an earlier publication of this task put, or was about to put, on its branch."""
+    try:
+        data = json.loads(journal.read_text())
+    except (OSError, ValueError):
+        return {}
+    return {item["name"]: {*item.get("ours", []), item["commit"], *filter(None, [item.get("previous")])}
+            for item in data.get("repos", [])}
+
+
+def _checked_out(path, branch):
+    listing = git(path, "worktree", "list", "--porcelain").stdout.decode(errors="replace")
+    return "branch " + branch in listing.splitlines()
 
 
 def _commit(journal, data):
@@ -203,7 +241,9 @@ def _commit(journal, data):
                 continue
             item["state"] = "creating"
             _write(journal, data)
-            operations = f"start\nverify HEAD {item['head']}\ncreate {branch} {item['commit']}\nprepare\ncommit\n"
+            change = (f"update {branch} {item['commit']} {item['previous']}" if item.get("previous")
+                      else f"create {branch} {item['commit']}")
+            operations = f"start\nverify HEAD {item['head']}\n{change}\nprepare\ncommit\n"
             git(item["path"], "update-ref", "--stdin", data=operations.encode())
             item["state"] = "published"
             _write(journal, data)
@@ -216,16 +256,18 @@ def _commit(journal, data):
 
 
 def rollback(journal, data=None):
-    """Delete only branches that still point at this task's commit. Anything else is left for the user."""
+    """Undo only what still stands as this task left it. Anything else is left for the user."""
     journal = Path(journal)
     data = data or json.loads(journal.read_text())
     clean = True
     for item in data["repos"]:
         found = _current(item["path"], data["branch"])
+        previous = item.get("previous")
         if found == item["commit"]:
-            result = git(item["path"], "update-ref", "-d", data["branch"], item["commit"], check=False)
+            undo = [data["branch"], previous, item["commit"]] if previous else ["-d", data["branch"], item["commit"]]
+            result = git(item["path"], "update-ref", *undo, check=False)
             item["state"] = "rolled-back" if result.returncode == 0 else "needs-attention"
-        elif found is None:
+        elif found in (None, previous):
             item["state"] = "rolled-back"
         else:
             item["state"] = "needs-attention"

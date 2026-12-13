@@ -144,8 +144,9 @@ class NativeFusion(unittest.TestCase):
             refs = subprocess.run(["git", "for-each-ref", "--format=%(refname)", "refs/heads/autorouter"],
                                   cwd=where, env=git, capture_output=True, text=True).stdout.split()
             for number, ref in enumerate(sorted(refs)):
-                published[f"{where.name}{number}"] = subprocess.run(
-                    ["git", "diff", "HEAD", ref], cwd=where, env=git, capture_output=True, text=True).stdout
+                published[f"{where.name}{number}"] = "".join(subprocess.run(
+                    ["git", *args], cwd=where, env=git, capture_output=True, text=True).stdout
+                    for args in (["diff", "HEAD", ref], ["rev-list", "--count", f"HEAD..{ref}"]))
         return self.normalize({"steps": steps, "sent": sent, "published": published,
                                "journal": journal, "state": states, "tools": logs, "rpc": rpc}, base, server.server_address[1])
 
@@ -468,6 +469,52 @@ assert [name for _, name in socket.if_nameindex()] == ["lo"], socket.if_nameinde
         state = self.final(record)
         self.assertEqual("paused", state["status"])
         self.assertIn("Open blockers: Need the schema", state["error"])
+
+    @staticmethod
+    def remock(**mock):
+        def step(command, repo, env, task):
+            (repo.parent / "mock.json").write_text(json.dumps(mock))
+            time.sleep(1.1)  # commits carry whole seconds: keep later ones distinct in both runs
+            return "changed the fixture"
+        return step
+
+    RESUME = ["run", "--resume", "{task}", "--retry-incomplete", "--quiet", "--mock", "{base}/mock.json"]
+
+    def test_resume_after_publication_adds_to_the_branch(self):
+        stuck = {**REPORT, "blockers": ["Need the schema"]}
+        note = ("write_file", {"path": "note.py", "content": "NOTE = 1\n"})
+        first = {"investigate": turn([], PLAN), "implement": turn([WRITE_A, WRITE_B], stuck)}
+        second = self.remock(investigate=turn([], PLAN), implement=turn([note], stuck))
+        third = self.remock(investigate=turn([], PLAN), implement=turn([], REPORT))
+        record = self.agentic(first, then=[second, self.RESUME, third, self.RESUME, self.RESUME])
+        runs = [step for step in record["steps"] if isinstance(step, dict)]
+        self.assertEqual(["paused", "paused", "verified", "verified"],
+                         [step["output"]["status"] for step in runs], runs)
+        (history,) = record["published"].values()
+        self.assertIn("+NOTE = 1", history)
+        self.assertTrue(history.endswith("\n2\n"), history)  # the first publication and one on top of it
+
+    def test_resume_leaves_a_branch_somebody_else_changed(self):
+        stuck = {**REPORT, "blockers": ["Need the schema"]}
+
+        def meddle(command, repo, env, task):
+            git = ["git", "-c", "user.name=u", "-c", "user.email=u@invalid"]
+            branch = "refs/heads/autorouter/fusion/" + task
+            tree = subprocess.run([*git, "rev-parse", branch + "^{tree}"], cwd=repo, capture_output=True,
+                                  text=True, check=True).stdout.strip()
+            commit = subprocess.run([*git, "commit-tree", tree, "-p", branch, "-m", "operator"], cwd=repo,
+                                    capture_output=True, text=True, check=True).stdout.strip()
+            subprocess.run([*git, "update-ref", branch, commit], cwd=repo, check=True)
+            return "committed on the task branch"
+
+        note = ("write_file", {"path": "note.py", "content": "NOTE = 1\n"})
+        later = self.remock(investigate=turn([], PLAN), implement=turn([note], REPORT))
+        record = self.agentic({"investigate": turn([], PLAN), "implement": turn([WRITE_A, WRITE_B], stuck)},
+                              then=[meddle, later, self.RESUME])
+        state = self.final(record)
+        self.assertEqual("failed", state["status"])
+        self.assertIn("at another commit; it was not changed", state["error"])
+        self.assertNotIn("NOTE", "".join(record["published"].values()))
 
     def test_agentic_read_only_and_answered_by_investigation(self):
         answered = {**PLAN, "needs_changes": False}
