@@ -10,6 +10,22 @@ RC4 is installed on the Z440 from `34c192a`. It is **not Stable**: Fusion, the p
 - **Background jobs** (below).
 - **`autorouter-core` crate** holds state, memory, watcher, graph and MCP.
 
+## Live check and intelligence pilot (2026-12-13)
+
+The live check ran the relay against the signed-in provider: a turn started on Sol medium and switched to Astra high after two failed commands. `astra/low` with Fast and `astra` with Persistent effort were both accepted, which shows the settings are valid, not that they change speed or quality.
+
+Four tasks with hidden verifiers, one run each, on the RC4 engine configuration (`benchmarks/perf/velocity-intelligence.json`, totals):
+
+| Arm | Passed | Wall | Provider requests | Uncached input | Cached input | Output | 5-hour window |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Direct Astra high | 4/4 | 167 s | 24 | 30k | 335k | 4.5k | 4 points |
+| AUTO per task | 4/4 | 169 s | 25 | 47k | 363k | 5.0k | 1 point |
+| AUTO via terminal relay | 4/4 | 173 s | 25 | 65k | 343k | 5.4k | 2 points |
+
+AUTO chose Sol medium for three tasks and Astra high for the concurrency bug, with no quality difference on these tasks and less of the allowance window used. The window figure is coarse (whole percentage points) and the sample is far too small to rank the arms. **No switch happened inside any relay turn, so this says nothing about whether mid-turn switching helps.** That needs tasks that fail on the first model. No Code Mode ablation: the models are Code Mode only, so there is no real control. No Fusion arm: Fusion is not native yet.
+
+The first relay-arm run was invalid: a fixture bug denied the sandbox the engine binary, so every command failed. The arm was rerun; the invalid rows are in commit `d953ee2`. For a larger evaluation use `--repeats N --stop-at PERCENT`.
+
 ## Background jobs
 
 ```sh

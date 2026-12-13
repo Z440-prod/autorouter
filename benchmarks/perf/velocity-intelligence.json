@@ -1,24 +1,5 @@
 [
  {
-  "arm": "auto-midturn",
-  "task": "localized-repair",
-  "wall_seconds": 96.1,
-  "exit": 0,
-  "cpu_seconds": 8.9,
-  "used_percent_delta": 3.0,
-  "failed_commands": 7,
-  "provider_requests": 15,
-  "uncached_input": 45712,
-  "cached_input": 372864,
-  "output": 1119,
-  "turn_models": [
-   "gpt-6.2-sol:medium"
-  ],
-  "switches": 2,
-  "passed": false,
-  "repeat": 0
- },
- {
   "arm": "auto-task",
   "task": "localized-repair",
   "wall_seconds": 23.6,
@@ -76,25 +57,6 @@
   "repeat": 0
  },
  {
-  "arm": "auto-midturn",
-  "task": "multi-file-change",
-  "wall_seconds": 227.8,
-  "exit": 0,
-  "cpu_seconds": 27.0,
-  "used_percent_delta": 6.0,
-  "failed_commands": 9,
-  "provider_requests": 36,
-  "uncached_input": 36865,
-  "cached_input": 1193984,
-  "output": 6758,
-  "turn_models": [
-   "gpt-6.2-sol:medium"
-  ],
-  "switches": 2,
-  "passed": true,
-  "repeat": 0
- },
- {
   "arm": "direct-astra",
   "task": "multi-file-change",
   "wall_seconds": 31.1,
@@ -129,25 +91,6 @@
    "gpt-6.3-astra:high"
   ],
   "switches": 0,
-  "passed": true,
-  "repeat": 0
- },
- {
-  "arm": "auto-midturn",
-  "task": "concurrency-debug",
-  "wall_seconds": 162.1,
-  "exit": 0,
-  "cpu_seconds": 18.8,
-  "used_percent_delta": 3.0,
-  "failed_commands": 5,
-  "provider_requests": 29,
-  "uncached_input": 24056,
-  "cached_input": 485760,
-  "output": 4686,
-  "turn_models": [
-   "gpt-6.3-astra:high"
-  ],
-  "switches": 1,
   "passed": true,
   "repeat": 0
  },
@@ -210,20 +153,77 @@
  },
  {
   "arm": "auto-midturn",
-  "task": "design-feature",
-  "wall_seconds": 125.5,
+  "task": "localized-repair",
+  "wall_seconds": 28.1,
   "exit": 0,
-  "cpu_seconds": 10.3,
-  "used_percent_delta": 3.0,
-  "failed_commands": 11,
-  "provider_requests": 14,
-  "uncached_input": 34385,
-  "cached_input": 374784,
-  "output": 4515,
+  "cpu_seconds": 8.4,
+  "used_percent_delta": 1.0,
+  "failed_commands": 3,
+  "provider_requests": 6,
+  "uncached_input": 17578,
+  "cached_input": 82944,
+  "output": 698,
   "turn_models": [
    "gpt-6.2-sol:medium"
   ],
-  "switches": 2,
+  "switches": 0,
+  "passed": true,
+  "repeat": 0
+ },
+ {
+  "arm": "auto-midturn",
+  "task": "multi-file-change",
+  "wall_seconds": 29.1,
+  "exit": 0,
+  "cpu_seconds": 8.2,
+  "used_percent_delta": 0.0,
+  "failed_commands": 0,
+  "provider_requests": 5,
+  "uncached_input": 11304,
+  "cached_input": 71040,
+  "output": 866,
+  "turn_models": [
+   "gpt-6.2-sol:medium"
+  ],
+  "switches": 0,
+  "passed": true,
+  "repeat": 0
+ },
+ {
+  "arm": "auto-midturn",
+  "task": "concurrency-debug",
+  "wall_seconds": 53.0,
+  "exit": 0,
+  "cpu_seconds": 9.7,
+  "used_percent_delta": 1.0,
+  "failed_commands": 1,
+  "provider_requests": 7,
+  "uncached_input": 6109,
+  "cached_input": 98176,
+  "output": 1462,
+  "turn_models": [
+   "gpt-6.3-astra:high"
+  ],
+  "switches": 0,
+  "passed": true,
+  "repeat": 0
+ },
+ {
+  "arm": "auto-midturn",
+  "task": "design-feature",
+  "wall_seconds": 63.1,
+  "exit": 0,
+  "cpu_seconds": 10.5,
+  "used_percent_delta": 0.0,
+  "failed_commands": 1,
+  "provider_requests": 7,
+  "uncached_input": 30200,
+  "cached_input": 90496,
+  "output": 2340,
+  "turn_models": [
+   "gpt-6.2-sol:medium"
+  ],
+  "switches": 0,
   "passed": true,
   "repeat": 0
  }
