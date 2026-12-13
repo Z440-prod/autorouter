@@ -144,27 +144,6 @@ impl Provider for Local {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_literal_loopback_endpoints_are_accepted() {
-        assert!(loopback_url("http://127.0.0.1:11434/v1/").is_some());
-        assert!(loopback_url("http://[::1]:8080/v1").is_some());
-        for bad in [
-            "http://localhost:11434/v1",
-            "https://127.0.0.1:1/v1",
-            "http://10.0.0.1:1/v1",
-            "http://user@127.0.0.1:1/v1",
-            "http://127.0.0.1:1/v1?x=1",
-            "http://127.0.0.1:1/other",
-        ] {
-            assert!(loopback_url(bad).is_none(), "{bad}");
-        }
-    }
-}
-
 /// One short schema-constrained question to an already-running loopback model. Any failure means
 /// no answer, so callers keep their deterministic result.
 pub fn ask(port: u64, schema: &Value, system: &str, user: &str, max_tokens: u64) -> Option<Value> {
@@ -191,4 +170,25 @@ pub fn ask(port: u64, schema: &Value, system: &str, user: &str, max_tokens: u64)
         .ok()?;
     let data: Value = serde_json::from_slice(&body(response)?).ok()?;
     serde_json::from_str(data["choices"][0]["message"]["content"].as_str()?).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_literal_loopback_endpoints_are_accepted() {
+        assert!(loopback_url("http://127.0.0.1:11434/v1/").is_some());
+        assert!(loopback_url("http://[::1]:8080/v1").is_some());
+        for bad in [
+            "http://localhost:11434/v1",
+            "https://127.0.0.1:1/v1",
+            "http://10.0.0.1:1/v1",
+            "http://user@127.0.0.1:1/v1",
+            "http://127.0.0.1:1/v1?x=1",
+            "http://127.0.0.1:1/other",
+        ] {
+            assert!(loopback_url(bad).is_none(), "{bad}");
+        }
+    }
 }
