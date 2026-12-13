@@ -240,7 +240,20 @@ def native_terminal(runtime, cwd, env, provider, done):
         used = [(r["model"], r["reasoning"]["effort"]) for r in provider.requests]
         assert [m for m, _ in used] == ["gpt-6-luna", "gpt-6.3-astra"], (used, text()[-3000:])
         shown = sorted(set(re.findall(r"gpt-[\w.]+-\w+ (?:low|medium|high|max)", text())))
-        return {"models": used, "status_line_showed": shown}
+
+        def usage():
+            proc = Path(f"/proc/{child.pid}")
+            fields = (proc / "stat").read_text().rsplit(")", 1)[1].split()
+            rss = next(line.split()[1] for line in (proc / "status").read_text().splitlines()
+                       if line.startswith("VmRSS:"))
+            return int(fields[11]) + int(fields[12]), round(int(rss) / 1024, 2)
+
+        before = usage()[0]
+        pump(30)
+        after, rss = usage()
+        cpu = round((after - before) / os.sysconf("SC_CLK_TCK") / 30 * 100, 3)
+        return {"models": used, "status_line_showed": shown,
+                "relay_process": {"rss_mib": rss, "idle_cpu_percent_over_30s": cpu}}
     finally:
         child.terminate()
         try:
@@ -338,6 +351,18 @@ def main():
             immediate.append([m for m, _ in used].index("gpt-6.3-astra")
                              if any(m == "gpt-6.3-astra" for m, _ in used) else None)
         report["first_astra_request_without_pause"] = immediate
+
+        # A model-run command must not reach the control sockets and approve itself.
+        probe = ("python3 -c \"import glob,socket;p=glob.glob('/tmp/velocity-*/*.sock');"
+                 "s=socket.socket(socket.AF_UNIX);s.connect(p[0]) if p else exit('HIDDEN');"
+                 "print('REACHED',p)\"")
+        session(["List the files here"], [shell(probe), done])
+        outputs = [i for i in provider.requests[-1]["input"] if i.get("type") == "custom_tool_call_output"]
+        seen = json.dumps(outputs)
+        assert outputs and "REACHED [" not in seen, seen[-1500:]
+        assert any(mark in seen for mark in ("HIDDEN", "PermissionError", "Permission denied",
+                                             "Operation not permitted")), seen[-1500:]
+        report["sandbox_cannot_reach_relay"] = "pass"
 
         history = json.loads(run("route", "history").stdout)
         assert any(r["completed"] is False and r["model"] == "gpt-6.2-sol" for r in history)
