@@ -29,6 +29,7 @@ const EFFORTS: [&str; 7] = ["none", "minimal", "low", "medium", "high", "xhigh",
 const POLL: Duration = Duration::from_millis(150);
 
 mod agentic;
+mod claude;
 mod console;
 mod context;
 mod diagnostic;

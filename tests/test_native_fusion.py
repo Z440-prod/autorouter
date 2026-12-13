@@ -8,6 +8,7 @@ import re
 import signal
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -506,6 +507,36 @@ assert [name for _, name in socket.if_nameindex()] == ["lo"], socket.if_nameinde
             self.assertGreater(turn["tool_result_bytes"], 0)
         self.assertEqual(0, measured[0]["cacheable_prefix_bytes"])
         self.assertGreater(measured[1]["cacheable_prefix_bytes"], 0)
+
+    @staticmethod
+    def as_claude(role, blockers=()):
+        """The operator's own Claude Code session claims the role and submits, through fusion-mcp."""
+        result = {"summary": f"{role} done", "findings": ["looked at a.py"], "blockers": list(blockers),
+                  "edits": []}
+
+        def step(command, repo, env, task):
+            code = ("from autorouter.fusion_mcp import Server;s=Server();"
+                    f"t={{'task':'{task}','node':'claude-{role}'}};token=s.t_claim(t)['claim_token'];"
+                    f"s.t_submit({{**t,'claim_token':token,'result':{result!r}}})")
+            done = subprocess.run([sys.executable, "-c", code], cwd=repo, capture_output=True, text=True,
+                                  env={**env, "PYTHONPATH": str(ROOT / "src")})
+            return done.stderr[-400:] or "submitted"
+        return step
+
+    def test_claude_roles_pause_for_the_session_and_use_what_it_submits(self):
+        mock = {"investigate": turn([], PLAN), "implement": turn([WRITE_A, WRITE_B], REPORT)}
+        record = self.agentic(mock, "--claude", "architecture", "--claude", "code-review",
+                              then=(self.as_claude("architecture"), self.RESUME,
+                                    self.as_claude("code-review"), self.RESUME))
+        first, *_, last = [s["output"] for s in record["steps"] if isinstance(s, dict)]
+        self.assertIn("claude-architecture", first["error"])
+        self.assertEqual("verified", last["status"], record["steps"])
+
+    def test_claude_review_blockers_stop_publication_from_being_called_verified(self):
+        mock = {"investigate": turn([], PLAN), "implement": turn([WRITE_A, WRITE_B], REPORT)}
+        record = self.agentic(mock, "--claude", "code-review",
+                              then=(self.as_claude("code-review", ["b.py is unsafe"]), self.RESUME))
+        self.assertIn("b.py is unsafe", record["steps"][-1]["output"]["error"])
 
     @staticmethod
     def remock(**mock):

@@ -2,6 +2,7 @@
 //! one persistent provider thread with mediated tools. Ported from `fusion.py` and
 //! `fusion_preflight.py`.
 
+use super::claude::When;
 use super::{AttemptStatus, Fail, Project, Run, Staging, git, protocol, string, text_list};
 use crate::fusion::{
     atomic, sha256, toolchain,
@@ -514,7 +515,7 @@ impl Run {
         if self
             .native_reserved()?
             .iter()
-            .any(|k| self.task.nodes.contains_key(k))
+            .any(|k| self.task.nodes.contains_key(k) && !self.is_claude_node(k))
         {
             return Err(Fail::Provider(
                 "A subtask of this task is assigned to a native session; finish or release it first"
@@ -608,6 +609,8 @@ impl Run {
                 json!({"node": "implement", "changed": changed}),
             )?;
         }
+        self.offer_claude_review();
+        self.await_claude(When::After)?;
         self.agent_integrate()?;
         let accounted = self.task.accounted_tokens();
         if accounted as f64 > self.limit("tokens") {
@@ -616,6 +619,7 @@ impl Run {
         }
         let changed = !self.bench()?.changed().is_empty();
         let mut blockers = text_list(&self.node("implement")["handoff"]["blockers"]);
+        blockers.extend(self.claude_blockers());
         if plan["needs_changes"] == true && investigate && !changed && blockers.is_empty() {
             blockers = vec!["The plan called for changes but none were made".into()];
         }
@@ -778,6 +782,7 @@ impl Run {
             self.report_only(&plan)?;
             return Ok(None);
         }
+        let advice = self.await_claude(When::Before)?;
         self.bench()?.read_only = false;
         let unchanged = self.bench()?.changed().is_empty();
         if implement
@@ -786,6 +791,7 @@ impl Run {
             && plan["needs_changes"] != true
             && text_list(&plan["blockers"]).is_empty()
             && unchanged
+            && !self.wants_claude()
         {
             // A question answered by investigation does not pay for an implementation turn.
             let done = self.node("investigate")["handoff"].clone();
@@ -807,6 +813,9 @@ impl Run {
         let mut report = None;
         if implement && self.node("implement")["status"] != "done" {
             let mut fields = extra(&[("scope", scope.clone()), ("plan", plan.clone())]);
+            if !advice.is_empty() {
+                fields.insert("independent_advice".into(), advice.into());
+            }
             if thread.is_none() {
                 fields.extend(self.workspace_view()?);
             }
@@ -925,8 +934,11 @@ impl Run {
 
     /// A read-only task ends after investigation: no implementation phase, no candidate.
     fn report_only(&mut self, plan: &Value) -> Result<(), Fail> {
+        self.await_claude(When::Before)?;
+        self.await_claude(When::After)?;
         self.agent_integrate()?; // no changes: only the operator's commands on the base revision
-        let blockers = text_list(&plan["blockers"]);
+        let mut blockers = text_list(&plan["blockers"]);
+        blockers.extend(self.claude_blockers());
         if !blockers.is_empty() {
             let short: String = blockers.join("; ").chars().take(1200).collect();
             return Err(Fail::Provider(format!("Open blockers: {short}")));

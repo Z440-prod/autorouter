@@ -293,7 +293,7 @@ fn open_store(root: &Path) -> Result<Store> {
     Store::open(&directory.join("tasks.sqlite"))
 }
 
-fn claude_installed() -> bool {
+pub(crate) fn claude_installed() -> bool {
     env::var_os("PATH").is_some_and(|path| {
         env::split_paths(&path).any(|directory| {
             use std::os::unix::fs::PermissionsExt;

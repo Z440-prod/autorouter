@@ -441,6 +441,33 @@ impl Store {
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
+    /// Reserves a subtask for a session that claims it itself, through `fusion-mcp`.
+    pub fn assign(&self, task: &str, node: &str, provider: &str, now: f64) -> Result<()> {
+        self.0.execute_batch(
+            "CREATE TABLE IF NOT EXISTS fusion_assignments(
+                task TEXT, node TEXT, provider TEXT, status TEXT, token_hash TEXT, session TEXT,
+                created REAL, updated REAL, note TEXT, PRIMARY KEY(task, node));
+            CREATE TABLE IF NOT EXISTS fusion_findings(
+                id INTEGER PRIMARY KEY, task TEXT, node TEXT, provider TEXT, kind TEXT, body TEXT,
+                created REAL);
+            CREATE TABLE IF NOT EXISTS fusion_handoff_bytes(
+                task TEXT, node TEXT, kind TEXT, bytes INTEGER, created REAL);",
+        )?;
+        let claimed: bool = self.0.query_row(
+            "SELECT count(*) > 0 FROM fusion_assignments WHERE task=? AND node=? AND status='claimed'",
+            [task, node],
+            |r| r.get(0),
+        )?;
+        if claimed {
+            return Err("Already claimed by a native session".into());
+        }
+        self.0.execute(
+            "INSERT OR REPLACE INTO fusion_assignments VALUES(?1,?2,?3,'awaiting-user',NULL,NULL,?4,?4,NULL)",
+            (task, node, provider, now),
+        )?;
+        Ok(())
+    }
+
     /// Recorded attempts for one kind of work in the last 90 days, newest first.
     pub fn route_history(&self, task: &Task, provider: &str, role: &str) -> Result<Vec<Value>> {
         let profile = task.rest.get("task_profile").cloned().unwrap_or_default();

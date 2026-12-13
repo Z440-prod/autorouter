@@ -320,7 +320,7 @@ class NativeAdmission(unittest.TestCase):
         ]
         for args in cases:
             with self.subTest(args=args):
-                fallback = "Claude roles" if "--claude" in args else None
+                fallback = None
                 record = self.both(args, fallback=fallback)
                 self.assertEqual(record["state"], [])
                 self.assertNotEqual(record["steps"][0]["exit"], 0)
@@ -348,9 +348,9 @@ class NativeAdmission(unittest.TestCase):
             frames.append(re.sub(r"Fusion [0-9a-f]{24}  \d+\.\ds", "Fusion <task>", frame))
         self.assertEqual(*frames)
 
-    def test_claude_requests_still_run_in_the_compatibility_backend(self):
+    def test_claude_wording_no_longer_leaves_the_native_path(self):
         self.both(self.run_args("Fix the value without asking anyone but claude", "--file", "a.py", "--verify",
-                                CHECK, "--agent", "off"), fallback="the objective asks for Claude")
+                                CHECK, "--agent", "off"))
 
 
 if __name__ == "__main__":

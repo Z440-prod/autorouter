@@ -9,6 +9,8 @@ mod policy;
 mod repos;
 mod state;
 
+pub(super) use policy::asks_for_claude;
+
 pub(super) use repos::uncommitted;
 
 use super::{Fail, protocol, run::now, task_id, workspace_dir};
@@ -355,17 +357,6 @@ enum Admission {
     Run(Box<Admitted>, Vec<fs::File>),
 }
 
-/// Paths this binary does not yet run itself. Decided before anything is written.
-fn unported(options: &Options, objective: &str) -> Option<&'static str> {
-    if !options.claude.is_empty() {
-        return Some("Claude roles");
-    }
-    if policy::asks_for_claude(objective) {
-        return Some("the objective asks for Claude");
-    }
-    None
-}
-
 /// Why an admitted task must run in the compatibility backend, if it must.
 fn unsupported(task: &Task) -> Option<&'static str> {
     let truthy = |key: &str| {
@@ -381,20 +372,9 @@ fn unsupported(task: &Task) -> Option<&'static str> {
         .get("strategy")
         .and_then(Value::as_str)
         .unwrap_or("");
-    let objective = task
-        .rest
-        .get("objective")
-        .and_then(Value::as_str)
-        .unwrap_or("");
-    if truthy("claude") {
-        return Some("Claude roles");
-    }
     let inspects = strategy == "agentic" || strategy == "diagnostic";
     if !inspects && (truthy("verify_repos") || truthy("repos")) {
         return Some("repository commands outside an agentic task");
-    }
-    if policy::asks_for_claude(objective) {
-        return Some("the objective asks for Claude");
     }
     let providers = protocol::text_list(task.rest.get("providers").unwrap_or(&Value::Null));
     if !providers
@@ -542,9 +522,6 @@ fn admit(
             repos::apply(root, &mut options)?;
         }
         state::apply_budget(&mut options, &objective)?;
-        if let Some(reason) = unported(&options, &objective) {
-            return Err(Stop::Fallback(reason));
-        }
         let frontier = !objective.is_empty() && !state::task_intent(&objective, &options).1;
         let (eligible, names) = if frontier {
             (

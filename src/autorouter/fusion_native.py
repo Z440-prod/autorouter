@@ -1,12 +1,12 @@
 """Hands an admitted task to the Rust orchestrator when it covers everything the task needs.
 
 `autorouter run` is admitted by the Rust binary itself; this bridge serves the tasks Python admits.
-Claude roles and the structured frontend are still served by Python."""
+The structured frontend is still served by Python."""
 import json
 import os
 import subprocess
 
-from . import __version__, fusion_preflight
+from . import __version__
 from .providers import native_binary
 
 STRATEGIES = {"single", "parallel", "delegated", "consensus", "diagnostic", "agentic"}
@@ -18,10 +18,8 @@ def unsupported(state, options, adapters, knowledge):
         (os.environ.get("AUTOROUTER_NATIVE_FUSION") != "1", "not enabled"),
         (not os.environ.get("AUTOROUTER_ROUTE_BINARY"), "no native runtime"),
         (state["strategy"] not in STRATEGIES, f"{state['strategy']} strategy"),
-        (bool(state.get("claude")), "Claude roles"),
         (state["strategy"] not in {"agentic", "diagnostic"} and any(state.get(k) for k in ("verify_repos", "repos")),
          "repository commands outside an agentic task"),
-        (fusion_preflight.asks_for_claude(state["objective"]), "the objective asks for Claude"),
         (getattr(options, "emit", None) is not None, "interactive console"),
         (not set(adapters) <= {"openai", "anthropic", "local", "mock"}, "unknown provider"),
     ]
