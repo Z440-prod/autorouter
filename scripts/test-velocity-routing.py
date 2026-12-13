@@ -400,12 +400,29 @@ def main():
             return [base.out_item({"type": "custom_tool_call", "name": "exec",
                                    "call_id": f"code{len(source)}", "input": source})]
 
+        def stable_prefix():
+            """A provider can only reuse its cache while earlier context is resent unchanged."""
+            sent = provider.requests
+            added = []
+            for before, after in zip(sent, sent[1:]):
+                assert after["input"][:len(before["input"])] == before["input"], "history rewritten"
+                assert after.get("prompt_cache_key") == sent[0].get("prompt_cache_key")
+                if after["model"] == before["model"]:
+                    for part in ("instructions", "tools"):
+                        assert after.get(part) == before.get(part), part
+                else:
+                    extra = after["input"][len(before["input"]):]
+                    messages = [i for i in extra if i.get("type") == "message"]
+                    added.append(sum(len(json.dumps(i)) for i in messages))
+            return added
+
         done = [base.assistant("done")]
         report = {}
 
         shown = json.loads(run("model").stdout)
         assert (shown["mode"], shown["model"]) == ("AUTO", "auto"), shown
         report["auto_default"] = "pass"
+
 
         used, _ = session(["List the files here"], [done])
         assert used == [("gpt-6-luna", "low")], used
@@ -415,6 +432,7 @@ def main():
                            "Rename that file"], [done, done, done])
         assert [m for m, _ in used] == ["gpt-6.3-astra", "gpt-6.3-astra", "gpt-6-luna"], used
         report["escalate_hold_de_escalate"] = used
+        report["prefix_stable_across_turns"] = stable_prefix()
 
         _, events = session(["List the files here", "Show the files again"], [done, done])
         states = [e["params"]["message"] for e in events if e.get("method") == "warning"
@@ -434,6 +452,7 @@ def main():
         assert len(notices) == 1, notices
         assert not any(str(e.get("id", "")).startswith("autorouter-") for e in events)
         report["mid_turn_switch"] = used
+        report["prefix_stable_chars_added_by_switch"] = stable_prefix()
         report["switch_notice"] = notices[0]
 
         used, events = session(["Add a flag to the parser"],

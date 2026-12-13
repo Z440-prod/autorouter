@@ -26,6 +26,8 @@ AUTO chose Sol medium for three tasks and Astra high for the concurrency bug, wi
 
 The first relay-arm run was invalid: a fixture bug denied the sandbox the engine binary, so every command failed. The arm was rerun; the invalid rows are in commit `d953ee2`. For a larger evaluation use `--repeats N --stop-at PERCENT`.
 
+The extra uncached input in the AUTO arms is provider cache misses on Sol, not harness additions: see [context-overhead.md](context-overhead.md).
+
 ## Background jobs
 
 ```sh
