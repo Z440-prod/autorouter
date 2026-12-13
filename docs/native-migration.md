@@ -68,3 +68,16 @@ No provider blocks this work. It is unported.
    for one release.
 
 Cross-provider phase changes must keep explicit provider authorization and never enable API billing.
+
+## The parity oracle
+
+`scripts/fusion-oracle.py` drives `run` and `handoff` as commands with the offline mock provider: ten
+scenarios, sixteen commands. It records exit codes, JSON output, receipts, branches, published content
+and the working tree in `tests/oracle/fusion.json`. A candidate passes with
+`scripts/fusion-oracle.py compare --impl <command>`. The installed `autorouter` matches it, and it
+catches an always-passing verifier and miscounted usage.
+
+It normalizes identifiers, object names and timing fields. It does **not** yet cover: the OpenAI,
+Anthropic or local adapters; `fusion-mcp` and the TUI backend; agentic (`investigate`) fixtures;
+multi-repository workspaces; cancellation and crash recovery; publication journals. Add a scenario for
+each before porting it.
