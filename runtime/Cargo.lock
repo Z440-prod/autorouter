@@ -13,7 +13,7 @@ dependencies = [
 
 [[package]]
 name = "autorouter-runtime"
-version = "6.2.0-rc.3"
+version = "6.2.0-rc.4"
 dependencies = [
  "futures-util",
  "md-5",

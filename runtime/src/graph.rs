@@ -268,6 +268,47 @@ pub(crate) fn status(root: &Path, directory: &Path) -> Value {
     health(root, directory)
 }
 
+fn mark(path: &Path, when: SystemTime) -> Result<()> {
+    File::create(path)?.set_modified(when)?;
+    Ok(())
+}
+
+/// True when no source file or directory is newer than the marker. Directory times catch deletions.
+fn unchanged_since(root: &Path, marker: &Path) -> bool {
+    let Ok(since) = fs::metadata(marker).and_then(|m| m.modified()) else {
+        return false;
+    };
+    let mut pending = vec![root.to_owned()];
+    while let Some(directory) = pending.pop() {
+        let newer = |path: &Path| {
+            fs::symlink_metadata(path)
+                .and_then(|m| m.modified())
+                .map_or(true, |time| time >= since)
+        };
+        let Ok(entries) = fs::read_dir(&directory) else {
+            return false;
+        };
+        if newer(&directory) {
+            return false;
+        }
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with('.') || matches!(&*name, "target" | "node_modules" | "__pycache__")
+            {
+                continue;
+            }
+            match entry.file_type() {
+                Ok(kind) if kind.is_dir() => pending.push(entry.path()),
+                Ok(kind) if kind.is_file() && newer(&entry.path()) => return false,
+                Ok(_) => (),
+                Err(_) => return false,
+            }
+        }
+    }
+    true
+}
+
 fn graphify(root: &Path, output: &Path, force: bool) -> Result<()> {
     let mut command = Command::new("graphify");
     command
@@ -319,8 +360,16 @@ pub(crate) fn refresh(root: &Path, directory: &Path, force: bool) -> Result<()> 
         .append(true)
         .open(parent.join(format!("{name}.lock")))?;
     lock.lock()?;
-    if health(root, directory)["status"] == "available" || !directory.join("graph.json").exists() {
-        return graphify(root, directory, force);
+    let available = health(root, directory)["status"] == "available";
+    let checked = directory.join(".autorouter_checked");
+    // graphify rehashes every source to find nothing changed; a stat walk settles that cheaply.
+    if available && !force && unchanged_since(root, &checked) {
+        return Ok(());
+    }
+    let started = SystemTime::now();
+    if available || !directory.join("graph.json").exists() {
+        graphify(root, directory, force)?;
+        return mark(&checked, started);
     }
     // graphify reads an old graph.json even with --force, so rebuild in an empty directory.
     let stage = tempfile::Builder::new()
@@ -341,6 +390,7 @@ pub(crate) fn refresh(root: &Path, directory: &Path, force: bool) -> Result<()> 
         fs::rename(&previous, directory)?;
         return Err(error.into());
     }
+    mark(&checked, started)?;
     if kind == "previous" {
         // A superseded release snapshot is rebuildable; keep only the newest one.
         let prefix = format!("{name}.previous-");
@@ -352,4 +402,69 @@ pub(crate) fn refresh(root: &Path, directory: &Path, force: bool) -> Result<()> 
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn refresh_is_skipped_only_while_sources_are_unchanged() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("src");
+        fs::create_dir_all(root.join("a/target")).unwrap();
+        fs::write(root.join("a/one.rs"), "1").unwrap();
+        let marker = dir.path().join("marker");
+        assert!(!unchanged_since(&root, &marker), "never checked");
+        let later = || SystemTime::now() + Duration::from_secs(1);
+        mark(&marker, later()).unwrap();
+        assert!(unchanged_since(&root, &marker));
+        let touch = |path: &Path| {
+            File::options()
+                .write(true)
+                .open(path)
+                .unwrap()
+                .set_modified(later() + Duration::from_secs(5))
+                .unwrap()
+        };
+        fs::write(root.join("a/target/ignored"), "build output").unwrap();
+        touch(&root.join("a/target/ignored"));
+        assert!(unchanged_since(&root, &marker));
+        touch(&root.join("a/one.rs"));
+        assert!(!unchanged_since(&root, &marker));
+    }
+
+    #[test]
+    fn graph_roots_never_depend_on_a_sibling_of_the_release() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().canonicalize().unwrap();
+        let release = home.join(RELEASES).join("fusion-new");
+        let old = home.join(RELEASES).join("fusion-old");
+        let checkout = home.join("checkout");
+        for path in [&release, &old, &checkout] {
+            fs::create_dir_all(path).unwrap();
+        }
+        let state = home.join("state");
+        let roots = |config: Value| {
+            projects(&state, &config, &release, &home)
+                .into_iter()
+                .map(|(name, root, _)| (name, root))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(roots(json!({})), [("autorouter", release.clone())]);
+        for (name, recorded) in [("autorouter", &old), ("native", &checkout)] {
+            let graph = state.join("graphs").join(name);
+            fs::create_dir_all(&graph).unwrap();
+            fs::write(graph.join(".graphify_root"), recorded.to_str().unwrap()).unwrap();
+        }
+        assert_eq!(
+            roots(json!({})),
+            [
+                ("autorouter", release.clone()),
+                ("native", checkout.clone())
+            ]
+        );
+        let configured = json!({"graphs": {"autorouter": checkout, "native": home.join("gone")}});
+        assert_eq!(roots(configured), [("autorouter", checkout.clone())]);
+    }
 }

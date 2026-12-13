@@ -26,11 +26,14 @@ if [[ "$operation" != switch ]]; then
   build="$stage/build"
   mkdir "$build"
   if git -C "$project" cat-file -e "$commit:runtime/Cargo.toml" 2>/dev/null; then
-    git -C "$project" archive "$commit" runtime config/systemd/autorouter-velocity.service scripts/stage-velocity-codex.sh | tar -x -C "$build"
+    git -C "$project" archive "$commit" runtime config/systemd scripts/stage-velocity-codex.sh | tar -x -C "$build"
     "$build/scripts/stage-velocity-codex.sh" ${AUTOROUTER_VELOCITY_CODEX_ARCHIVE:+"$AUTOROUTER_VELOCITY_CODEX_ARCHIVE"} >&2
     CARGO_TARGET_DIR="$project/runtime/target" cargo build --release --locked --jobs "${AUTOROUTER_BUILD_JOBS:-3}" --manifest-path "$build/runtime/Cargo.toml" >&2
     install -m 755 "$project/runtime/target/release/autorouter-runtime" "$stage/bin/autorouter-runtime"
     install -m 644 "$build/config/systemd/autorouter-velocity.service" "$stage/"
+    for unit_file in "$build"/config/systemd/autorouter-jobs.{service,timer}; do
+      if [[ -f "$unit_file" ]]; then install -m 644 "$unit_file" "$stage/"; fi
+    done
   fi
   # Terminal frontend: built from the committed tui/ sources (reusing the project's dependency cache).
   if git -C "$project" cat-file -e "$rev:tui/Cargo.toml" 2>/dev/null && command -v cargo >/dev/null; then
@@ -48,6 +51,10 @@ if [[ "$operation" != switch ]]; then
     elif [[ $i == 2 && -x "$stage/bin/autorouter-runtime" ]]; then
       printf 'exec "$AUTOROUTER_RELEASE/bin/autorouter-runtime" memory-mcp\n' >> "$launcher"
     else
+      # The existing watcher unit starts through the admin launcher; route that one command natively.
+      if [[ $i == 1 && -x "$stage/bin/autorouter-runtime" ]]; then
+        printf 'if [[ $# == 2 && $1 == memory && $2 == watch ]]; then exec "$AUTOROUTER_RELEASE/bin/autorouter-runtime" memory watch; fi\n' >> "$launcher"
+      fi
       printf 'export PYTHONPATH="$AUTOROUTER_RELEASE/src${PYTHONPATH:+:$PYTHONPATH}"\nexec python3 -m autorouter.%s "$@"\n' "${modules[$i]}" >> "$launcher"
     fi
     chmod 755 "$launcher"
@@ -87,6 +94,19 @@ if [[ -f "$release/autorouter-velocity.service" ]]; then
     systemctl --user daemon-reload
   fi
 fi
+# Background jobs: install the timer. The worker starts nothing unless the user has queued a job.
+jobs_timer=
+if [[ -f "$release/autorouter-jobs.timer" ]]; then
+  unit_root="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+  install -d "$unit_root"
+  for unit_file in autorouter-jobs.service autorouter-jobs.timer; do
+    if [[ -e "$unit_root/$unit_file" ]] && ! cmp -s -- "$unit_root/$unit_file" "$release/$unit_file"; then
+      cp -a -- "$unit_root/$unit_file" "$release/rollback/$unit_file"
+    fi
+    install -m 644 "$release/$unit_file" "$unit_root/$unit_file"
+  done
+  jobs_timer=1
+fi
 {
   echo '#!/usr/bin/env bash'; echo 'set -euo pipefail'
   echo 'here=$(cd -- "$(dirname -- "$0")" && pwd)'
@@ -95,6 +115,14 @@ fi
   echo 'if [[ -f "$here/autorouter-velocity.service" && -n ${XDG_RUNTIME_DIR:-} && -S "$XDG_RUNTIME_DIR/bus" ]]; then'
   echo '  systemctl --user disable --now autorouter-velocity.service'
   echo 'fi'
+  if [[ -n $jobs_timer ]]; then
+    # An older launcher would read "job work" as a prompt, so the timer must not outlive this release.
+    echo 'if [[ -n ${XDG_RUNTIME_DIR:-} && -S "$XDG_RUNTIME_DIR/bus" ]]; then'
+    echo '  systemctl --user disable --now autorouter-jobs.timer'
+    echo '  systemctl --user stop autorouter-jobs.service'
+    echo 'fi'
+    echo 'rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/"autorouter-jobs.{service,timer}'
+  fi
   echo "for a in ${apps[*]}; do"
   echo '  if [[ ! -e "$here/rollback/$a" && ! -L "$here/rollback/$a" ]]; then rm -f "$HOME/.local/bin/$a"; continue; fi'
   echo '  tmp=$(mktemp -d "$HOME/.local/bin/.ar-restore.XXXXXX"); cp -a "$here/rollback/$a" "$tmp/l"; mv -Tf "$tmp/l" "$HOME/.local/bin/$a"; rmdir "$tmp"'
@@ -111,4 +139,8 @@ for a in autorouter-admin autorouter-memory-mcp autorouter; do
 done
 rmdir "$tmp"
 trap - EXIT
+if [[ -n $jobs_timer && -n ${XDG_RUNTIME_DIR:-} && -S "$XDG_RUNTIME_DIR/bus" ]]; then
+  systemctl --user daemon-reload
+  systemctl --user enable --now autorouter-jobs.timer
+fi
 echo "Activated $release (rollback: $release/rollback.sh)"

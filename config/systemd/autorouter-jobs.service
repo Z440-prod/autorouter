@@ -1,0 +1,13 @@
+[Unit]
+Description=AutoRouter background job worker
+ConditionDirectoryNotEmpty=%h/.local/state/autorouter/velocity/jobs
+
+[Service]
+Type=oneshot
+Environment=AUTOROUTER_VELOCITY_CODEX=%h/.local/lib/autorouter/runtime-codex-0.177.4/bin/codex
+ExecStart=%h/.local/bin/autorouter job work
+# Each job carries its own time budget.
+TimeoutStartSec=infinity
+KillMode=control-group
+UMask=0077
+Nice=5
