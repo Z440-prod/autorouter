@@ -1,6 +1,6 @@
 # Native migration inventory and continuation record
 
-State at 6.2.0-rc.4, installed build `d241e0c` (2026-12-13). Line counts are Python source. "Tests" is the number of test files
+State on `velocity/rc3` (2026-12-13); the installed build is still `d241e0c`. Line counts are Python source. "Tests" is the number of test files
 that reference the module.
 
 ## Migrated: production entry point is Rust
@@ -25,8 +25,8 @@ When embeddings are enabled, the MCP server, watcher and `knowledge search` fall
 
 | Module | Lines | Tests | Responsibility | Reached by |
 | --- | --- | --- | --- | --- |
-| `fusion` | 1635 | 12 | orchestration, budgets, receipts, scheduling | `run`, `fusion` |
-| `fusion_cli` | 1023 | 10 | operator CLI and controls | `run`, `status`, `doctor` |
+| `fusion` | 1635 | 12 | orchestration, budgets, receipts, scheduling | `fusion`, `handoff`, `run` fallback |
+| `fusion_cli` | 1023 | 10 | operator CLI and controls | `status`, `doctor`, `run` fallback |
 | `fusion_agent` | 563 | 5 | mediated repository access | Fusion |
 | `fusion_mcp` | 536 | 5 | Fusion MCP server | `fusion-mcp` (registered in host agents) |
 | `engine` | 511 | 2 | portable routing engine | hooks, CLI |
@@ -75,15 +75,17 @@ No provider blocks this work. The rest is unported.
    sequences on both workbenches), agentic scenarios in `tests/test_native_fusion.py` through the real
    entry point, including the official-client tool protocol, SIGKILL and SIGINT during a command, and
    one live `gpt-6-luna` task (verified and published, 25k tokens).
-5. **Next: admission.** Argument parsing, intent, classification, strategy selection, repository index
-   and memory retrieval, initial state (`fusion_cli`, `fusion.new_state`, `fusion_intent`,
-   `fusion_policy`, `fusion_plan`, `universal.source_context`, `fusion_memory`). `autorouter run` still
-   starts as `python3 -m autorouter.native run`, which starts `autorouter-runtime fusion-execute`.
-   Make native the default, and drop Python from the process tree, only when this is done.
-6. Still executed by Python and listed in `fusion_native.unsupported`: read-only `diagnostic`, Claude
-   roles (they need the assignment store in `fusion_mcp`), local-first, memory and skills in one-shot
-   workers, the split-screen console.
-7. `fusion-mcp`, the TUI backend and the administrative commands.
+5. ~~Admission~~: done, and native is the default. `autorouter run` is parsed, classified, admitted and
+   executed by the Rust binary (`fusion/admit/`) without starting Python.
+   `tests/test_native_admission.py` compares task records, journals, output and errors with Python
+   admission. `AUTOROUTER_NATIVE_FUSION=0` restores Python; `AUTOROUTER_TRACE_ADMISSION=1` names the
+   backend used and why.
+6. ~~Read-only diagnostics, memory and skills in one-shot workers, local-first, the split view~~: done.
+7. **Next:** Claude roles (they need the assignment store in `fusion_mcp`), then `fusion-mcp`, the TUI
+   backend and the administrative commands.
+
+Still served by Python through the fallback: `run` with `--claude`, an objective that asks for Claude,
+`--help`, `AUTOROUTER_NATIVE_PROVIDERS=0`, and unknown providers or strategies.
 
 Intentional differences from Python in the native loop:
 
@@ -91,8 +93,10 @@ Intentional differences from Python in the native loop:
 - A signal kills a running tool command at once. Python waits for it to finish and logs its receipt.
 - `find_symbol` indexes in memory and does not write the per-commit index cache.
 
-Found while porting, present in both and not yet fixed: a task that publishes a branch and then pauses
-on open blockers cannot be resumed, because the resumed commit differs from the branch already there.
+Fixed in both implementations: a task that published a branch and then paused could not be resumed.
+A later publication now adds a commit on top of what this task published. A branch at any other commit,
+or checked out in a worktree, is refused and left alone. The published commit can therefore differ
+from `integration.commit` while holding the same tree.
 
 Cross-provider phase changes must keep explicit provider authorization and never enable API billing.
 

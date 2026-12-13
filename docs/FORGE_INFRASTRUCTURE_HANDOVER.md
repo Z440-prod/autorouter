@@ -85,27 +85,28 @@ let spent = task.accounted_tokens();                 // unreported usage counts 
 let usage = totals(task.attempts.iter());            // unreported values stay null
 ```
 
-The execution loop (`runtime/src/fusion/`) is not yet a library: it routes through the runtime's
-`routing` and `registry` modules, which move to the core together with the agentic path. Its sandbox
-(`fusion/git.rs`: `verification_argv`, `verify`, `Project`, `Staging`) is the next candidate.
+## Reuse now: the `autorouter-runtime` library (`runtime/src/lib.rs`)
 
-## Still inside the application
+The executable is one consumer of this library. [`examples/forge-consumer`](../examples/forge-consumer)
+is a second: a separate workspace that depends on the library by path, creates a repository, runs one
+agentic task against the offline fixture provider through admission, the sandbox and publication, and
+checks the published branch and the untouched working tree (`cargo run --release` there).
 
-| Component | Where | What would have to change to share it |
-| --- | --- | --- |
-| Mediated tool workbench | `fusion/workbench.rs`, `fusion/toolchain.rs` | depends on `fusion/git.rs` and the secret patterns in `fusion/protocol.rs`; move those three together |
-| Sandbox, staging, publication | `fusion/git.rs` | returns the application's `Fail`; give it its own error |
-| Job scheduler | `jobs.rs` | takes two injected functions: "is allowance available" and "run this task" |
-| Demand assessment, receipts | `routing.rs` | move `Demand` and `Receipt`; `select` reads OpenAI ID suffixes |
-| IPC client | `rpc.rs` | `initialize` payload and messages are Codex's |
-| Relay, daemon | `relay.rs`, `main.rs` | Codex protocol throughout |
-| Benchmark and fixtures | `scripts/` | arm commands and Responses events |
+| Need | Interface |
+| --- | --- |
+| Admission | `fusion::admit::command(&argv, &Environment { codex })` returns `Outcome::Done(exit)` or `Outcome::Fallback(reason)` before anything is written |
+| Agent execution | `fusion::orchestrate(Orchestration { root, directory, task, statuses, specs, knowledge, harness, quiet, split, plan_only })` |
+| Provider threads, cancellation | `fusion::provider::{Worker, Signals, Message}` |
+| Tool brokerage | `fusion::workbench::{Workbench, Options, specs}` |
+| Sandbox, staging, publication | `fusion::git::{Project, Staging, verify, verification_argv, publish_all}` |
+| Toolchain mounts | `fusion::toolchain::{discover, resolve}` |
+| Task replies, task graphs | `fusion::protocol` |
+| Scheduling | `scheduler::{Queue, Job, Status}` |
+| Demand assessment, receipts | `routing`, `registry` |
+| Engine IPC | `rpc::Rpc` |
+| Code Mode | not a Rust component: it belongs to the pinned Codex package |
 
-Orchestration, accounting, verification and agentic execution now run in Rust inside the application.
-Admission, context assembly and the persistent repository index do not; see
-[native-migration.md](native-migration.md).
-
-### The workbench interface
+### The workbench
 
 ```rust
 let mut bench = Workbench::new(vec![("main".into(), Project::new(&root, &base)?)],
@@ -117,13 +118,38 @@ let ran = bench.run(&argv, seconds, &log, "main", true)?;        // sandboxed ch
 
 One thread owns the workbench. Providers run elsewhere and send `Message::Tool(params, reply)` to
 it (`fusion/provider.rs`), so budget checks and overlay persistence need no locks. The overlay is on
-disk before the model hears that an edit happened. `autorouter-runtime fusion-tools` drives the
-workbench from a JSON request and is what the contract tests use.
+disk before the model hears that an edit happened.
 
-The job scheduler is the next extraction, when Forge needs it: the trait should be shaped by that caller.
+### The queue
 
-Out of process: `autorouter memory-mcp` (MCP over stdio), `autorouter route-phase` (JSON in, routing
-receipt out; `adaptive_phase` in `fusion.py` is the working example) and `autorouter job`.
+```rust
+let queue = Queue::open(&state)?;
+let job = queue.add(prompt, directory, auto_resume, attempts, timeout_seconds)?;
+queue.change("pause", id)?;              // cancel, pause, resume; cancel of a running job leaves a marker
+let _lock = queue.worker_lock()?;        // one pass at a time; None if another holds it
+queue.set(&mut job, Status::Completed, "done")?;
+```
+
+Running a job stays with the caller, because it depends on what "run" means. `runtime/src/jobs.rs`
+is the Codex one, including the allowance gate.
+
+Out of process: `autorouter memory-mcp` (MCP over stdio), `autorouter route-phase`, `autorouter job`,
+`autorouter-runtime provider` and `autorouter-runtime fusion-tools`.
+
+## What still depends on a vendor
+
+| Component | Dependency |
+| --- | --- |
+| `fusion::provider` | builds `OpenAi`, `Anthropic`, `Local` or the fixture from a JSON spec; a new backend is a new arm |
+| `fusion::admit` | discovers Codex, a logged-in `claude` and a local endpoint; reads AutoRouter's own configuration paths |
+| `fusion::git::verification_argv` | Linux Bubblewrap |
+| `routing` | reads OpenAI model ID suffixes |
+| `rpc` | `initialize` payload and messages are Codex's |
+| Relay, daemon (`relay.rs`, `main.rs`, in the executable) | Codex protocol throughout |
+
+The library's errors are not uniform (`fusion::Fail`, `rpc::Result`, `autorouter_core::Result`), and
+its names still say Fusion and AutoRouter. Neither blocks reuse; change them when Forge shows what it
+needs.
 
 ## Security assumptions to carry over
 
