@@ -1,5 +1,8 @@
 //! Provider adapters behind one interface. Credentials stay with the official client or the
 //! environment; no adapter follows redirects, uses a proxy or enables paid usage by itself.
+// A provider error carries its reported usage and is built once per failed turn.
+#![allow(clippy::result_large_err)]
+
 mod anthropic;
 mod local;
 mod openai;

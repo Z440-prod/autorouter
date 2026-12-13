@@ -3,6 +3,7 @@ pub mod graph;
 pub mod mcp;
 pub mod memory;
 mod state;
+pub mod task;
 pub mod watch;
 
 pub use state::State;

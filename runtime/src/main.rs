@@ -1,3 +1,4 @@
+mod fusion;
 mod jobs;
 mod registry;
 mod relay;
@@ -1074,6 +1075,15 @@ async fn run() -> Result<()> {
         }
         "attach" | "resume" | "exec" | "agents" | "native" => {
             launch(action, tail, &state()?).await?
+        }
+        "status" | "fusion-history" if fusion::handles(action, tail) => {
+            match fusion::run(action, tail) {
+                Ok(value) => print_json(&value)?,
+                Err(error) => {
+                    eprintln!("AutoRouter Fusion: {error}");
+                    std::process::exit(1);
+                }
+            }
         }
         "run" | "classic" | "fusion" | "tui" | "fusion-mcp" | "claude" | "local" | "providers"
         | "connect" | "disconnect" | "status" | "doctor" | "handoff" | "control"
