@@ -984,6 +984,45 @@ pub(super) fn memory(query: &str, folder: &str) -> Result<Value, Fail> {
     Ok(json!({"matches": matches}))
 }
 
+/// Excerpts of the operator's notes for one provider, as the workspace grants them.
+pub(super) fn notes(root: &Path, provider: &str, query: &str) -> Result<Vec<Value>, Fail> {
+    let workspace = workspace_dir(root).map_err(runtime)?;
+    let providers = [provider.to_owned()];
+    let revision = repos::revision(root)?;
+    let data = index::source_context(&index::Grant {
+        root,
+        workspace: &workspace,
+        providers: &providers,
+        terms: query,
+        skills: &[],
+        limit: 24_000,
+        include_memory: true,
+        revision: &revision,
+    })?;
+    Ok(data
+        .into_iter()
+        .filter(|d| d["kind"] == "unverified-obsidian-excerpt")
+        .map(
+            |d| json!({"path": d["path"], "git_revision": d["git_revision"], "excerpt": d["text"]}),
+        )
+        .collect())
+}
+
+/// Tracked files that a query is likely about.
+pub(super) fn relevant(
+    root: &Path,
+    project: &super::git::Project,
+    query: &str,
+) -> Result<Vec<String>, Fail> {
+    let workspace = workspace_dir(root).map_err(runtime)?;
+    index::relevant_context(&workspace, project, query)
+}
+
+/// Excludes other processes from a task while the lock is held.
+pub(super) fn task_lock(directory: &Path) -> Result<fs::File, Fail> {
+    flock(&directory.join("task.lock"))
+}
+
 fn execute(
     root: &Path,
     admitted: Admitted,

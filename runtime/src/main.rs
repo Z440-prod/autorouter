@@ -1148,6 +1148,23 @@ async fn run() -> Result<()> {
             }
         }
         "fusion" | "tui" => interface(tail)?,
+        "fusion-mcp"
+            if tail.is_empty()
+                && env::var_os("AUTOROUTER_NATIVE_FUSION").is_none_or(|v| v != "0") =>
+        {
+            fusion::run::mcp::serve(&env!("CARGO_PKG_VERSION").replace("-rc.", "rc"))
+        }
+        "handoff" if env::var_os("AUTOROUTER_NATIVE_FUSION").is_none_or(|v| v != "0") => {
+            match fusion::run::mcp::handoff(tail, &env!("CARGO_PKG_VERSION").replace("-rc.", "rc"))
+            {
+                Ok((value, None)) => print_json(&value)?,
+                Ok((_, Some(task))) => admission(&["--resume".into(), task, "--quiet".into()])?,
+                Err(error) => {
+                    eprintln!("AutoRouter Fusion: {error}");
+                    std::process::exit(1);
+                }
+            }
+        }
         "fusion-service" if tail.is_empty() => fusion::service::serve(client()),
         "local-watch" if tail.len() == 1 => fusion::local::watch(tail[0].parse()?)?,
         "run" => admission(tail)?,

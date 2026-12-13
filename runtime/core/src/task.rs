@@ -391,6 +391,16 @@ CREATE INDEX IF NOT EXISTS fusion_route_outcomes
 ON fusion_outcomes(policy,harness,category,difficulty,strategy,transport,provider,role,recorded);
 ";
 
+/// How many assignments of a provider wait unclaimed in another workspace's store, read only.
+pub fn waiting(database: &Path, provider: &str) -> Result<i64> {
+    let db = Connection::open_with_flags(database, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    Ok(db.query_row(
+        "SELECT count(*) FROM fusion_assignments WHERE provider=?1 AND status='awaiting-user'",
+        [provider],
+        |r| r.get(0),
+    )?)
+}
+
 /// One workspace's `tasks.sqlite`.
 pub struct Store(Connection);
 
@@ -475,6 +485,97 @@ impl Store {
             )
         })?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Creates the tables that claiming sessions use, as the Python server does.
+    pub fn ensure_assignments(&self) -> Result<()> {
+        self.0.execute_batch(
+            "CREATE TABLE IF NOT EXISTS fusion_assignments(
+                task TEXT, node TEXT, provider TEXT, status TEXT, token_hash TEXT, session TEXT,
+                created REAL, updated REAL, note TEXT, PRIMARY KEY(task, node));
+            CREATE TABLE IF NOT EXISTS fusion_findings(
+                id INTEGER PRIMARY KEY, task TEXT, node TEXT, provider TEXT, kind TEXT, body TEXT,
+                created REAL);
+            CREATE TABLE IF NOT EXISTS fusion_handoff_bytes(
+                task TEXT, node TEXT, kind TEXT, bytes INTEGER, created REAL);",
+        )?;
+        Ok(())
+    }
+
+    /// Claims an assignment that is still waiting; the token is kept only as its hash.
+    pub fn claim(
+        &self,
+        task: &str,
+        node: &str,
+        provider: &str,
+        session: &str,
+        hash: &str,
+        now: f64,
+    ) -> Result<bool> {
+        let changed = self.0.execute(
+            "UPDATE fusion_assignments SET status='claimed', token_hash=?1, session=?2, updated=?3 \
+             WHERE task=?4 AND node=?5 AND provider=?6 AND status='awaiting-user'",
+            (hash, session, now, task, node, provider),
+        )?;
+        Ok(changed == 1)
+    }
+
+    /// Whether this token hash holds the claim.
+    pub fn claimed(&self, task: &str, node: &str, provider: &str, hash: &str) -> Result<bool> {
+        Ok(self.0.query_row(
+            "SELECT count(*) > 0 FROM fusion_assignments WHERE task=?1 AND node=?2 AND provider=?3 \
+             AND status='claimed' AND token_hash=?4",
+            (task, node, provider, hash),
+            |r| r.get(0),
+        )?)
+    }
+
+    /// Moves an assignment on; any status but claimed voids its token.
+    pub fn release(
+        &self,
+        task: &str,
+        node: &str,
+        status: &str,
+        note: Option<&str>,
+        now: f64,
+    ) -> Result<()> {
+        self.0.execute(
+            "UPDATE fusion_assignments SET status=?1, note=?2, updated=?3, token_hash=CASE WHEN \
+             ?1='claimed' THEN token_hash ELSE NULL END WHERE task=?4 AND node=?5",
+            (status, note, now, task, node),
+        )?;
+        Ok(())
+    }
+
+    pub fn finding(
+        &self,
+        task: &str,
+        node: &str,
+        provider: &str,
+        kind: &str,
+        body: &str,
+        now: f64,
+    ) -> Result<()> {
+        self.0.execute(
+            "INSERT INTO fusion_findings(task,node,provider,kind,body,created) VALUES(?1,?2,?3,?4,?5,?6)",
+            (task, node, provider, kind, body, now),
+        )?;
+        Ok(())
+    }
+
+    pub fn handoff_bytes(
+        &self,
+        task: &str,
+        node: &str,
+        kind: &str,
+        bytes: usize,
+        now: f64,
+    ) -> Result<()> {
+        self.0.execute(
+            "INSERT INTO fusion_handoff_bytes(task,node,kind,bytes,created) VALUES(?1,?2,?3,?4,?5)",
+            (task, node, kind, bytes as i64, now),
+        )?;
+        Ok(())
     }
 
     /// Reserves a subtask for a session that claims it itself, through `fusion-mcp`.

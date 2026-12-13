@@ -139,7 +139,7 @@ fn keep(directory: &Path, text: &str) -> Result<String, Fail> {
     Ok(name)
 }
 
-fn load(directory: &Path, artifact: &str) -> Result<String, Fail> {
+pub(super) fn load_artifact_text(directory: &Path, artifact: &str) -> Result<String, Fail> {
     let unknown = || Fail::Invalid("Unknown artifact ID".into());
     static ID: LazyLock<Regex> =
         LazyLock::new(|| Regex::new("^[0-9a-f]{64}$").expect("valid pattern"));
@@ -1221,7 +1221,7 @@ impl Workbench {
     }
 
     fn read_output(&self, id: &str, offset: i64) -> Result<String, Fail> {
-        let text = load(&self.directory, id)?;
+        let text = load_artifact_text(&self.directory, id)?;
         let offset = offset.max(0) as usize;
         let size = self.output_limit.saturating_sub(300).max(500);
         let total = count(&text);
@@ -1347,7 +1347,7 @@ impl Workbench {
     }
 
     /// The permission broker for every change to the candidate.
-    fn authorize_write(&self, repo: &str, path: &str) -> Result<(), Fail> {
+    pub(super) fn authorize_write(&self, repo: &str, path: &str) -> Result<(), Fail> {
         let project = self.project(repo)?;
         let refuse = |why: String| Err(Fail::Invalid(why));
         if self.read_only {

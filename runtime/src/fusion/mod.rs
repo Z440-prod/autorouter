@@ -5,7 +5,7 @@ pub mod git;
 pub mod local;
 pub mod protocol;
 pub mod provider;
-mod run;
+pub mod run;
 pub mod service;
 mod stdlib;
 pub mod toolchain;

@@ -34,6 +34,7 @@ mod console;
 mod context;
 mod diagnostic;
 mod local;
+pub mod mcp;
 
 pub fn now() -> f64 {
     SystemTime::now()
@@ -1271,8 +1272,52 @@ impl Run {
         text: &str,
         source: &Map<String, Value>,
     ) -> Result<(), Fail> {
+        let attempt = &self.task.attempts[index];
+        let provider = attempt.provider.clone();
+        let model = attempt.rest.get("model").cloned().unwrap_or_default();
         let node = self.node(id);
-        let mut data = protocol::handoff(text, &node, source)?;
+        let (rejected, asked) = self.record_handoff(&node, &provider, model, text, source)?;
+        self.task.attempts[index].status = if rejected {
+            AttemptStatus::Blocked
+        } else {
+            AttemptStatus::Accepted
+        };
+        if rejected {
+            let failure = if asked {
+                "missing_context"
+            } else {
+                "insufficient_progress"
+            };
+            self.set_attempt(index, "failure", failure);
+        }
+        let changed = self.node(id)["handoff"]["changed"].clone();
+        self.save("handoff-received", json!({"node": id, "changed": changed}))
+    }
+
+    /// A result submitted by a claiming session: recorded like a worker's, with no attempt of ours.
+    fn accept_native(
+        &mut self,
+        node: &str,
+        provider: &str,
+        text: &str,
+        source: &Map<String, Value>,
+    ) -> Result<(), Fail> {
+        let node = self.node(node);
+        self.record_handoff(&node, provider, Value::Null, text, source)?;
+        Ok(())
+    }
+
+    /// Stores a worker reply on its node; returns (rejected, asked for help).
+    fn record_handoff(
+        &mut self,
+        node: &Value,
+        provider: &str,
+        model: Value,
+        text: &str,
+        source: &Map<String, Value>,
+    ) -> Result<(bool, bool), Fail> {
+        let id = string(&node["id"]);
+        let mut data = protocol::handoff(text, node, source)?;
         let edits = data["edits"].as_array().cloned().unwrap_or_default();
         if let Some(data) = data.as_object_mut() {
             data.shift_remove("edits");
@@ -1281,7 +1326,6 @@ impl Run {
             &format!("{id}.edits.json"),
             encode(&edits.clone().into()).as_bytes(),
         )?;
-        let attempt = self.task.attempts[index].clone();
         let blockers = data["blockers"].as_array().is_some_and(|b| !b.is_empty());
         let asked = !string(&data["help_request"]["objective"]).is_empty();
         data["task"] = id.into();
@@ -1295,8 +1339,8 @@ impl Run {
             .collect::<Vec<_>>()
             .into();
         data["edits"] = receipt;
-        data["provider"] = attempt.provider.clone().into();
-        data["model"] = attempt.rest.get("model").cloned().unwrap_or_default();
+        data["provider"] = provider.into();
+        data["model"] = model;
         self.set_node(id, "handoff", data);
         let owns = !text_list(&node["files"]).is_empty();
         let noop = owns && edits.is_empty() && !blockers && id != "repair";
@@ -1319,21 +1363,7 @@ impl Run {
         } else if let Some(Value::Object(node)) = self.task.nodes.get_mut(id) {
             node.shift_remove("error");
         }
-        self.task.attempts[index].status = if blockers || noop {
-            AttemptStatus::Blocked
-        } else {
-            AttemptStatus::Accepted
-        };
-        if blockers || noop {
-            let failure = if asked {
-                "missing_context"
-            } else {
-                "insufficient_progress"
-            };
-            self.set_attempt(index, "failure", failure);
-        }
-        let changed = self.node(id)["handoff"]["changed"].clone();
-        self.save("handoff-received", json!({"node": id, "changed": changed}))
+        Ok((blockers || noop, asked))
     }
 
     fn stage_worker(&mut self, id: &str) -> Result<(), Fail> {
