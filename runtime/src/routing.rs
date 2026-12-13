@@ -74,7 +74,11 @@ impl Demand {
                     "hello",
                     "exactly",
                 ])
-                && !has(&["implement", "design", "debug", "refactor"]))
+                // A short request that asks for a repair or a guarded change is not a lookup.
+                && !has(&[
+                    "implement", "design", "debug", "refactor", "fix", "bug", "broken", "fail",
+                    "fails", "failing", "error", "must", "everywhere",
+                ]))
         {
             (Level::Routine, "bounded request or new session")
         } else {
@@ -304,6 +308,16 @@ pub(crate) mod tests {
             Level::Difficult
         );
         assert_eq!(Demand::assess("Continue", "", 2).level, Level::Difficult);
+        for repair in [
+            "The test fails. Find the bug and fix it",
+            "Rename the key everywhere, old files must keep working",
+        ] {
+            assert_eq!(
+                Demand::assess(repair, "", 0).level,
+                Level::Standard,
+                "{repair}"
+            );
+        }
         assert_eq!(
             Demand::assess("Summarize the architecture", "summary", 0).level,
             Level::Routine

@@ -167,6 +167,9 @@ async def terminal(socket, prompts):
             while True:
                 message = json.loads(await ws.recv())
                 events.append(message)
+                if "id" in message and "method" in message:
+                    # An approval request: a scripted terminal never grants one.
+                    await ws.send(json.dumps({"id": message["id"], "result": {"decision": "decline"}}))
                 if (message.get("method") == "turn/completed"
                         and message["params"]["turn"]["id"] == turn["turn"]["id"]):
                     break
