@@ -69,7 +69,8 @@ def codex_env():
 
 
 def native_binary(name):
-    binary = shutil.which(name)
+    pinned = os.environ.get("AUTOROUTER_OFFICIAL_CODEX") if name == "codex" else None
+    binary = pinned or shutil.which(name)
     return str(Path(binary).resolve()) if binary else None
 
 

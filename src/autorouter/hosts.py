@@ -96,8 +96,9 @@ def install(host, remove, root):
             raise ValueError("Existing plugin differs or is symlinked")
         if dest.exists():
             existing = dest.read_bytes()
-            previous = "35720bf9a0a50a919c8facd050cab2f44e82bdc12dfd2f5f34a78cd2e66a6a41"
-            if existing != source and hashlib.sha256(existing).hexdigest() != previous:
+            previous = {"35720bf9a0a50a919c8facd050cab2f44e82bdc12dfd2f5f34a78cd2e66a6a41",
+                        "2e28d350fd6c9ee08b242bb1a4c72333bd3268e01f35850b4caa57db91c42453"}
+            if existing != source and hashlib.sha256(existing).hexdigest() not in previous:
                 raise ValueError("Existing plugin differs or is symlinked")
         if remove:
             dest.unlink(missing_ok=True)

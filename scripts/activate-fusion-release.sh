@@ -1,46 +1,112 @@
 #!/usr/bin/env bash
 # Install an immutable snapshot of a committed revision and switch the user launchers to it.
-# Usage: scripts/activate-fusion-release.sh [REV]   (default HEAD)   Rollback: <release>/rollback.sh
+# Usage: scripts/activate-fusion-release.sh [--stage|--switch] [REV]   Rollback: <release>/rollback.sh
 set -euo pipefail
+operation=install
+case "${1:-}" in
+  --stage|--switch) operation=${1#--}; shift ;;
+esac
+[[ $# -le 1 ]] || { echo 'Expected at most one revision' >&2; exit 2; }
 project=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-rev=$(git -C "$project" rev-parse --short=7 "${1:-HEAD}")
+commit=$(git -C "$project" rev-parse --verify "${1:-HEAD}^{commit}")
+rev=$(git -C "$project" rev-parse --short=7 "$commit")
 runtime="$HOME/.local/lib/autorouter"
 release="$runtime/releases/fusion-$rev"
-[[ -e "$release" ]] && { echo "Release $release already exists" >&2; exit 1; }
+install -d "$runtime/releases" "$HOME/.local/bin"
+exec 9>"$runtime/.fusion-release.lock"
+flock 9
 apps=(autorouter autorouter-admin autorouter-memory-mcp)
 modules=(native cli mcp)
-mkdir -p "$release/src" "$release/launchers" "$release/rollback" "$release/bin" "$HOME/.local/bin"
-git -C "$project" archive "$rev" src | tar -x -C "$release"
-# Terminal frontend: built from the committed tui/ sources (reusing the project's dependency cache).
-if git -C "$project" cat-file -e "$rev:tui/Cargo.toml" 2>/dev/null && command -v cargo >/dev/null; then
-  build=$(mktemp -d); trap 'rm -rf "$build"' EXIT
-  git -C "$project" archive "$rev" tui | tar -x -C "$build"
-  CARGO_TARGET_DIR="$project/tui/target" cargo build --release --locked --manifest-path "$build/tui/Cargo.toml" >&2
-  install -m 755 "$project/tui/target/release/autorouter-tui" "$release/bin/autorouter-tui"
-else
-  echo "Note: no terminal frontend built; autorouter will use the plain interface" >&2
+if [[ "$operation" != switch ]]; then
+  [[ ! -e "$release" && ! -L "$release" ]] || { echo "Release $release already exists" >&2; exit 1; }
+  stage=$(mktemp -d "$runtime/releases/.fusion-$rev.XXXXXXXX")
+  trap 'rm -rf -- "$stage"' EXIT
+  mkdir "$stage/launchers" "$stage/bin" "$stage/rollback"
+  git -C "$project" archive "$commit" src | tar -x -C "$stage"
+  build="$stage/build"
+  mkdir "$build"
+  if git -C "$project" cat-file -e "$commit:runtime/Cargo.toml" 2>/dev/null; then
+    git -C "$project" archive "$commit" runtime config/systemd/autorouter-velocity.service scripts/stage-velocity-codex.sh | tar -x -C "$build"
+    "$build/scripts/stage-velocity-codex.sh" ${AUTOROUTER_VELOCITY_CODEX_ARCHIVE:+"$AUTOROUTER_VELOCITY_CODEX_ARCHIVE"} >&2
+    CARGO_TARGET_DIR="$project/runtime/target" cargo build --release --locked --jobs "${AUTOROUTER_BUILD_JOBS:-3}" --manifest-path "$build/runtime/Cargo.toml" >&2
+    install -m 755 "$project/runtime/target/release/autorouter-runtime" "$stage/bin/autorouter-runtime"
+    install -m 644 "$build/config/systemd/autorouter-velocity.service" "$stage/"
+  fi
+  # Terminal frontend: built from the committed tui/ sources (reusing the project's dependency cache).
+  if git -C "$project" cat-file -e "$rev:tui/Cargo.toml" 2>/dev/null && command -v cargo >/dev/null; then
+    git -C "$project" archive "$rev" tui | tar -x -C "$build"
+    CARGO_TARGET_DIR="$project/tui/target" cargo build --release --locked --jobs "${AUTOROUTER_BUILD_JOBS:-3}" --manifest-path "$build/tui/Cargo.toml" >&2
+    install -m 755 "$project/tui/target/release/autorouter-tui" "$stage/bin/autorouter-tui"
+  else
+    echo "Note: no terminal frontend built; autorouter will use the plain interface" >&2
+  fi
+  for i in 0 1 2; do
+    launcher="$stage/launchers/${apps[$i]}"
+    printf '#!/usr/bin/env bash\nexport AUTOROUTER_RELEASE=%q\n' "$release" > "$launcher"
+    if [[ $i == 0 && -x "$stage/bin/autorouter-runtime" ]]; then
+      printf 'exec "$AUTOROUTER_RELEASE/bin/autorouter-runtime" "$@"\n' >> "$launcher"
+    else
+      printf 'export PYTHONPATH="$AUTOROUTER_RELEASE/src${PYTHONPATH:+:$PYTHONPATH}"\nexec python3 -m autorouter.%s "$@"\n' "${modules[$i]}" >> "$launcher"
+    fi
+    chmod 755 "$launcher"
+  done
+  printf '%s\n' "$commit" > "$stage/source-commit"
+  rm -r -- "$build"
+  mv -T -- "$stage" "$release"
+  trap - EXIT
+  if [[ "$operation" == stage ]]; then
+    echo "Staged $release"
+    exit
+  fi
 fi
-for i in 0 1 2; do
-  printf '#!/bin/sh\nexport PYTHONPATH="%s/src${PYTHONPATH:+:$PYTHONPATH}"\nexport AUTOROUTER_RELEASE="%s"\nexec python3 -m autorouter.%s "$@"\n' \
-    "$release" "$release" "${modules[$i]}" > "$release/launchers/${apps[$i]}"
-  chmod 755 "$release/launchers/${apps[$i]}"
-  # A first install has nothing to back up; rollback then removes the launcher.
-  [[ -e "$HOME/.local/bin/${apps[$i]}" || -L "$HOME/.local/bin/${apps[$i]}" ]] &&
-    cp -a "$HOME/.local/bin/${apps[$i]}" "$release/rollback/${apps[$i]}" || true
+[[ -d "$release" && ! -L "$release" && $(cat "$release/source-commit") == "$commit" ]] || {
+  echo "No staged release matches $commit" >&2
+  exit 1
+}
+[[ ! -e "$release/rollback.sh" ]] || { echo 'This release was already activated' >&2; exit 1; }
+for a in "${apps[@]}"; do
+  if [[ -e "$HOME/.local/bin/$a" || -L "$HOME/.local/bin/$a" ]]; then
+    cp -a -- "$HOME/.local/bin/$a" "$release/rollback/$a"
+  fi
 done
-printf '%s\n' "$(git -C "$project" rev-parse "$rev")" > "$release/source-commit"
+if [[ -f "$release/autorouter-velocity.service" ]]; then
+  unit_root="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+  unit="$unit_root/autorouter-velocity.service"
+  if [[ -e "$unit" || -L "$unit" ]]; then
+    cmp -s -- "$unit" "$release/autorouter-velocity.service" || {
+      echo "Another file occupies $unit" >&2
+      exit 1
+    }
+  else
+    install -d "$unit_root"
+    install -m 644 "$release/autorouter-velocity.service" "$unit"
+  fi
+  if [[ -n ${XDG_RUNTIME_DIR:-} && -S "$XDG_RUNTIME_DIR/bus" ]]; then
+    systemctl --user daemon-reload
+  fi
+fi
 {
   echo '#!/usr/bin/env bash'; echo 'set -euo pipefail'
   echo 'here=$(cd -- "$(dirname -- "$0")" && pwd)'
+  echo 'exec 9>"$here/../../.fusion-release.lock"; flock 9'
+  echo '[[ $(readlink "$HOME/.local/bin/autorouter") == "$here/launchers/autorouter" ]] || { echo "This release is no longer active" >&2; exit 1; }'
+  echo 'if [[ -f "$here/autorouter-velocity.service" && -n ${XDG_RUNTIME_DIR:-} && -S "$XDG_RUNTIME_DIR/bus" ]]; then'
+  echo '  systemctl --user disable --now autorouter-velocity.service'
+  echo 'fi'
   echo "for a in ${apps[*]}; do"
   echo '  if [[ ! -e "$here/rollback/$a" && ! -L "$here/rollback/$a" ]]; then rm -f "$HOME/.local/bin/$a"; continue; fi'
   echo '  tmp=$(mktemp -d "$HOME/.local/bin/.ar-restore.XXXXXX"); cp -a "$here/rollback/$a" "$tmp/l"; mv -Tf "$tmp/l" "$HOME/.local/bin/$a"; rmdir "$tmp"'
   echo 'done'; echo 'echo "Restored previous launchers"'
 } > "$release/rollback.sh"
 chmod 755 "$release/rollback.sh"
+tmp=$(mktemp -d "$HOME/.local/bin/.ar-switch.XXXXXX")
+trap 'rm -rf -- "$tmp"' EXIT
 for a in "${apps[@]}"; do
-  tmp=$(mktemp -d "$HOME/.local/bin/.ar-switch.XXXXXX")
-  ln -s "$release/launchers/$a" "$tmp/l"
-  mv -Tf "$tmp/l" "$HOME/.local/bin/$a"; rmdir "$tmp"
+  ln -s "$release/launchers/$a" "$tmp/$a"
 done
+for a in autorouter-admin autorouter-memory-mcp autorouter; do
+  mv -Tf "$tmp/$a" "$HOME/.local/bin/$a"
+done
+rmdir "$tmp"
+trap - EXIT
 echo "Activated $release (rollback: $release/rollback.sh)"

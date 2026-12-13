@@ -42,10 +42,10 @@ def control(args, binary):
             sys.exit(f"AutoRouter usage: {error}")
     elif args == ["capabilities"]:
         from .cli import capabilities, paths
-        from . import graph
+        from . import __version__, graph
         state, _, _ = paths()
         print(json.dumps({
-            "release": "3.2",
+            "release": __version__,
             "integrations": capabilities(),
             "graphify": {name: graph.status(*location) for name, location in graph.projects(state).items()},
             "models": "autorouter models status",
@@ -263,6 +263,11 @@ def main():
             if fusion(["start"]) is not None:
                 return
         elif code == 10:
+            release = os.environ.get("AUTOROUTER_RELEASE")
+            if release:
+                runtime = Path(release) / "bin/autorouter-runtime"
+                if runtime.is_file():
+                    os.execv(runtime, [str(runtime), "native"])
             args = []
         else:
             sys.exit(0 if code == 11 and fusion_classic() is None else code)

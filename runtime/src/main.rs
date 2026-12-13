@@ -1,0 +1,740 @@
+mod registry;
+mod rpc;
+
+use registry::{Catalog, Preferences, State, included_only, usage_view};
+use rpc::{Result, Rpc};
+use serde_json::{Value, json};
+use std::env;
+use std::os::unix::process::CommandExt;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::time::Duration;
+use tokio::io::AsyncReadExt;
+
+const UNIT: &str = "autorouter-velocity.service";
+const BASE_URL: &str = "https://chatgpt.com/backend-api/";
+const PREFS: &str = "preferences.json";
+const CATALOG: &str = "openai-models.json";
+const WORKSPACE_PROFILE: &str = r#"permissions.autorouter-workspace={extends=":workspace",filesystem={":root"="deny",":minimal"="read",":tmpdir"="deny",":slash_tmp"="deny"},network={enabled=false}}"#;
+const HELP: &str = "\
+AutoRouter Velocity
+  autorouter [native] [PROMPT]          Open the native Codex terminal
+  autorouter resume [SESSION]          Resume a saved Codex session
+  autorouter models [refresh]          Show the authenticated provider catalog
+  autorouter model [ID|auto]           Show or choose the launch model
+  autorouter effort [EFFORT|auto]       Show or choose the reasoning effort
+  autorouter speed [standard|TIER]     Show or choose the advertised service tier
+  autorouter usage                      Read ChatGPT rate-limit windows
+  autorouter login [status]|logout      Manage native ChatGPT authentication
+  autorouter code [on|off|inspect ID]   Manage native Code Mode
+  autorouter persist [on|off]           Manage the private local App Server
+  autorouter daemon [enable|disable]    Configure service startup
+  autorouter jobs                       List sessions loaded in the local App Server
+  autorouter attach SESSION             Open a session on the local App Server
+  autorouter detach                     Show how to disconnect the terminal
+  autorouter pause|stop SESSION        Pause a goal and interrupt its active turn
+  autorouter fusion                     Open the Fusion multi-provider terminal
+  autorouter run ...                    Run a managed Fusion task
+";
+
+fn home() -> Result<PathBuf> {
+    env::var_os("HOME")
+        .map(PathBuf::from)
+        .ok_or("HOME is unset".into())
+}
+
+fn state() -> Result<State> {
+    let path = env::var_os("XDG_STATE_HOME")
+        .filter(|value| !value.is_empty())
+        .map_or_else(
+            || Ok::<_, Box<dyn std::error::Error>>(home()?.join(".local/state")),
+            |p| Ok(PathBuf::from(p)),
+        )?;
+    if !path.is_absolute() {
+        return Err("XDG_STATE_HOME must be absolute".into());
+    }
+    State::open(path.join("autorouter/velocity"))
+}
+
+fn socket() -> Option<PathBuf> {
+    env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .map(|path| path.join("autorouter-velocity/app-server.sock"))
+}
+
+fn engine() -> Result<PathBuf> {
+    let path = match env::var_os("AUTOROUTER_VELOCITY_CODEX") {
+        Some(path) => PathBuf::from(path),
+        None => home()?.join(".local/lib/autorouter/runtime-codex-0.177.4/bin/codex"),
+    };
+    if !path.is_absolute() || !path.is_file() {
+        return Err(
+            "The verified Codex package is missing from this AutoRouter installation".into(),
+        );
+    }
+    Ok(path)
+}
+
+fn apply_engine_env(command: &mut Command) {
+    for name in [
+        "OPENAI_API_KEY",
+        "CODEX_API_KEY",
+        "OPENAI_BASE_URL",
+        "CODEX_ACCESS_TOKEN",
+        "AUTOROUTER_ENABLED",
+        "AUTOROUTER_PIN_MODEL",
+        "AUTOROUTER_PIN_EFFORT",
+    ] {
+        command.env_remove(name);
+    }
+}
+
+fn subscription_config(config: &Value) -> Result<()> {
+    if config["model_provider"]
+        .as_str()
+        .is_some_and(|id| id != "openai")
+        || !config["openai_base_url"].is_null()
+        || !config["model_providers"]["openai"].is_null()
+        || config["chatgpt_base_url"].as_str().is_some_and(|url| {
+            url != BASE_URL && url.trim_end_matches('/') != BASE_URL.trim_end_matches('/')
+        })
+    {
+        return Err("This workspace selects a different provider or endpoint. Use Fusion for explicit provider selection.".into());
+    }
+    if !config["sandbox_mode"].is_null() || !config["sandbox_workspace_write"].is_null() {
+        return Err("Legacy sandbox settings would override AutoRouter's workspace permissions. Use Fusion or select a workspace without those settings.".into());
+    }
+    Ok(())
+}
+
+fn engine_command() -> Result<Command> {
+    let mut command = Command::new(engine()?);
+    apply_engine_env(&mut command);
+    Ok(command)
+}
+
+fn controlled_config(command: &mut Command, prefs: &Preferences, code_host: bool) {
+    for setting in [
+        "model_provider=\"openai\"",
+        "chatgpt_base_url=\"https://chatgpt.com/backend-api/\"",
+        "forced_login_method=\"chatgpt\"",
+        "default_permissions=\"autorouter-workspace\"",
+        WORKSPACE_PROFILE,
+        "approval_policy=\"on-request\"",
+        "approvals_reviewer=\"user\"",
+        "shell_environment_policy.inherit=\"core\"",
+        "tui.status_line=[\"model-with-reasoning\",\"run-state\"]",
+    ] {
+        command.args(["-c", setting]);
+    }
+    // The Linux sandbox re-execs this exact binary after entering Bubblewrap.
+    let sandbox_binary = format!(
+        "permissions.autorouter-workspace.filesystem.{}=\"read\"",
+        json!(command.get_program().to_string_lossy())
+    );
+    command.args(["-c", &sandbox_binary]);
+    let code = if code_host && prefs.code != Some(false) {
+        "--enable"
+    } else {
+        "--disable"
+    };
+    command.args([code, "code_mode"]);
+}
+
+fn has_code_host() -> Result<bool> {
+    Ok(engine()?.with_file_name("codex-code-mode-host").is_file())
+}
+
+async fn connect(state: &State, fresh_process: bool) -> Result<Rpc> {
+    if !fresh_process && let Some(path) = socket().filter(|path| path.exists()) {
+        return Rpc::connect(&path).await;
+    }
+    let mut command = engine_command()?;
+    command
+        .current_dir(state.path())
+        .args(["app-server", "--stdio"]);
+    Rpc::spawn(command.into()).await
+}
+
+async fn catalog_details(state: &State) -> Result<Value> {
+    let mut command = engine_command()?;
+    command.current_dir(state.path()).args([
+        "debug",
+        "models",
+        "-c",
+        "forced_login_method=\"chatgpt\"",
+    ]);
+    let mut child = tokio::process::Command::from(command)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .spawn()?;
+    const LIMIT: u64 = 8 * 1024 * 1024;
+    let mut output = Vec::new();
+    tokio::time::timeout(Duration::from_secs(8), async {
+        child
+            .stdout
+            .take()
+            .ok_or("Missing Codex catalog output")?
+            .take(LIMIT + 1)
+            .read_to_end(&mut output)
+            .await?;
+        if output.len() as u64 > LIMIT || !child.wait().await?.success() {
+            return Err("Codex catalog details were unavailable".into());
+        }
+        serde_json::from_slice(&output).map_err(|_| "Malformed Codex catalog details".into())
+    })
+    .await
+    .map_err(|_| "Codex catalog details timed out")?
+}
+
+async fn live(state: &State, rpc: &mut Rpc, refresh: bool) -> Result<(Value, Catalog)> {
+    let config = rpc
+        .call("config/read", json!({"cwd": env::current_dir()?}))
+        .await?;
+    let config = config
+        .get("config")
+        .cloned()
+        .ok_or("App Server did not return configuration")?;
+    subscription_config(&config)?;
+    let mut catalog = Catalog::discover(rpc, &config).await?;
+    let cached = state.load::<Catalog>(CATALOG).ok().flatten();
+    if let Some(cache) = cached.filter(|entry| {
+        !refresh
+            && entry.fresh()
+            && entry.catalog_override == catalog.catalog_override
+            && cache_matches_config(entry)
+    }) {
+        for model in &mut catalog.models {
+            model.details = cache
+                .models
+                .iter()
+                .find(|cached| cached.model == model.model)
+                .and_then(|cached| cached.details.clone());
+        }
+    } else {
+        if !catalog.catalog_override
+            && let Ok(raw) = catalog_details(state).await
+        {
+            catalog.add_details(&raw)?;
+        }
+        state.save(CATALOG, &catalog)?;
+    }
+    Ok((config, catalog))
+}
+
+async fn require_included(rpc: &mut Rpc) -> Result<Value> {
+    let limits = rpc.call("account/rateLimits/read", json!({})).await?;
+    if !included_only(&limits) {
+        return Err(
+            "Included ChatGPT usage is exhausted, unverified, or can spill over into credits"
+                .into(),
+        );
+    }
+    Ok(limits)
+}
+
+fn print_json(data: &Value) -> Result<()> {
+    println!("{}", serde_json::to_string_pretty(data)?);
+    Ok(())
+}
+
+fn show_catalog(catalog: &Catalog, cached: bool) -> Result<()> {
+    print_json(&json!({
+        "source": if cached { "cached" } else if catalog.catalog_override {
+            "configured"
+        } else { "app-server" },
+        "interface": "Codex App Server model/list",
+        "upstreamCachePossible": true,
+        "provider": catalog.provider,
+        "authenticationAtFetch": catalog.authentication,
+        "fetchedAtUnixSeconds": catalog.fetched_at,
+        "fresh": catalog.fresh(),
+        "models": catalog.models
+    }))
+}
+
+fn cache_matches_config(catalog: &Catalog) -> bool {
+    use std::time::UNIX_EPOCH;
+
+    let codex = env::var_os("CODEX_HOME")
+        .map(PathBuf::from)
+        .or_else(|| home().ok().map(|path| path.join(".codex")));
+    codex.is_some_and(|codex| {
+        ["auth.json", "config.toml"].into_iter().all(|name| {
+            std::fs::metadata(codex.join(name))
+                .and_then(|meta| meta.modified())
+                .ok()
+                .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+                .is_none_or(|modified| modified.as_secs() <= catalog.fetched_at)
+        })
+    })
+}
+
+async fn models(args: &[String], state: &State) -> Result<()> {
+    let force = match args {
+        [] => false,
+        [arg] if arg == "refresh" => true,
+        _ => return Err("Usage: autorouter models [refresh]".into()),
+    };
+    let cached = state.load::<Catalog>(CATALOG).ok().flatten();
+    if let Some(catalog) = cached
+        .as_ref()
+        .filter(|entry| !force && entry.fresh() && cache_matches_config(entry))
+    {
+        return show_catalog(catalog, true);
+    }
+    match async {
+        let mut rpc = connect(state, force).await?;
+        let (_, catalog) = live(state, &mut rpc, true).await?;
+        show_catalog(&catalog, false)
+    }
+    .await
+    {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            if let Some(catalog) = cached {
+                show_catalog(&catalog, true)?;
+            }
+            Err(error)
+        }
+    }
+}
+
+async fn preferences(key: &str, args: &[String], state: &State) -> Result<()> {
+    if args.len() > 1 {
+        return Err("Expected one preference value".into());
+    }
+    let mut rpc = connect(state, false).await?;
+    let (config, catalog) = live(state, &mut rpc, false).await?;
+    let _lock = if args.is_empty() {
+        None
+    } else {
+        Some(state.lock_preferences()?)
+    };
+    let mut prefs: Preferences = state.load(PREFS)?.unwrap_or_default();
+    if let [value] = args {
+        match key {
+            "model" => prefs.model = Some(value.clone()),
+            "effort" => prefs.effort = (value != "auto").then(|| value.clone()),
+            "speed" => prefs.speed = Some(value.clone()),
+            _ => unreachable!(),
+        }
+    }
+    let chosen = catalog.select(&prefs, &config)?;
+    if !args.is_empty() {
+        state.save(PREFS, &prefs)?;
+    }
+    print_json(&json!({
+        "model": chosen.model.model,
+        "source": chosen.source,
+        "effort": chosen.effort,
+        "supportedEfforts": chosen.model.supported_reasoning_efforts,
+        "speed": chosen.speed,
+        "serviceTiers": chosen.model.service_tiers,
+        "details": chosen.model.details,
+        "codeModeRequested": has_code_host()? && prefs.code != Some(false)
+    }))
+}
+
+async fn launch(action: &str, args: &[String], state: &State) -> Result<()> {
+    let mut prefs: Preferences = state.load(PREFS)?.unwrap_or_default();
+    // Native startup overrides use validated preferences. Advanced Codex CLI flags
+    // are available directly from its separately installed command.
+    let mut passthrough = Vec::new();
+    let mut options = Vec::new();
+    let mut rest = args.iter();
+    while let Some(arg) = rest.next() {
+        match arg.as_str() {
+            "--" => {
+                passthrough.extend(rest.cloned());
+                break;
+            }
+            "-m" | "--model" => {
+                prefs.model = Some(rest.next().ok_or("Missing model identifier")?.clone())
+            }
+            "--no-alt-screen" if action != "exec" => options.push(arg.clone()),
+            "--json" | "--ephemeral" if action == "exec" => options.push(arg.clone()),
+            "--last" | "--all" if action == "resume" => options.push(arg.clone()),
+            _ if arg.starts_with("--model=") => prefs.model = Some(arg[8..].to_owned()),
+            _ if arg.starts_with('-') => {
+                return Err(
+                    "Use AutoRouter preferences for model settings. Start literal prompts with --."
+                        .into(),
+                );
+            }
+            _ => passthrough.push(arg.clone()),
+        }
+    }
+    if action == "attach" && (passthrough.len() != 1 || !session_id(&passthrough[0])) {
+        return Err("Usage: autorouter attach SESSION".into());
+    }
+    let endpoint = socket().filter(|path| path.exists());
+    if action == "attach" && endpoint.is_none() {
+        return Err("Start the local App Server with autorouter persist on".into());
+    }
+
+    let mut rpc = connect(state, false).await?;
+    let (config, catalog) = live(state, &mut rpc, false).await?;
+    require_included(&mut rpc).await?;
+    let chosen = catalog.select(&prefs, &config)?;
+    let mut command = engine_command()?;
+    let code_host = has_code_host()?;
+    require_model_tool_mode(chosen.model, &prefs, code_host)?;
+    controlled_config(&mut command, &prefs, code_host);
+    if action != "exec" {
+        if let Some(endpoint) = endpoint {
+            command.args(["--remote", &format!("unix://{}", endpoint.display())]);
+        } else {
+            command.arg("--no-daemon");
+        }
+    } else {
+        command.arg("--no-daemon");
+    }
+    // A resumed session keeps its model and effort unless the operator pins an override.
+    if !matches!(action, "attach" | "resume") || prefs.model.as_deref().is_some_and(|m| m != "auto")
+    {
+        command.args(["--model", &chosen.model.model]);
+        if let Some(effort) = chosen.effort {
+            command.args(["-c", &format!("model_reasoning_effort={}", json!(effort))]);
+        }
+    }
+    let tier = if chosen.speed == "standard" {
+        "default"
+    } else {
+        chosen.speed
+    };
+    command.args(["-c", &format!("service_tier={}", json!(tier))]);
+    match action {
+        "attach" | "resume" => {
+            command.arg("resume");
+        }
+        "exec" | "agents" => {
+            command.arg(action);
+        }
+        _ => {}
+    }
+    command.args(options);
+    if !passthrough.is_empty() {
+        command.arg("--").args(passthrough);
+    }
+    rpc.close().await;
+    Err(command.exec().into())
+}
+
+fn systemctl(args: &[&str]) -> Result<()> {
+    let exit = Command::new("systemctl")
+        .arg("--user")
+        .args(args)
+        .status()?;
+    if !exit.success() {
+        return Err(format!("systemctl {} failed ({exit})", args[0]).into());
+    }
+    Ok(())
+}
+
+async fn daemon(args: &[String]) -> Result<()> {
+    match args {
+        [] => systemctl(&["status", UNIT, "--no-pager", "--lines=0"]),
+        [action] if action == "on" => {
+            let path = socket().ok_or("XDG_RUNTIME_DIR is unavailable")?;
+            systemctl(&["start", UNIT])?;
+            tokio::time::timeout(std::time::Duration::from_secs(18), async {
+                while !path.exists() {
+                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                }
+                Rpc::connect(&path).await?;
+                Ok::<(), Box<dyn std::error::Error>>(())
+            })
+            .await
+            .map_err(
+                |_| "The user service did not open a private socket. Check autorouter persist.",
+            )??;
+            println!("AutoRouter App Server is ready.");
+            Ok(())
+        }
+        [action] if action == "off" => systemctl(&["stop", UNIT]),
+        [action] if action == "enable" => systemctl(&["enable", UNIT]),
+        [action] if action == "disable" => systemctl(&["disable", UNIT]),
+        _ => Err("Usage: autorouter persist [on|off] or autorouter daemon [enable|disable]".into()),
+    }
+}
+
+fn auth(action: &str, args: &[String]) -> Result<()> {
+    if !args.is_empty() && (action != "login" || args != ["status"]) {
+        return Err("Use autorouter login [status] or autorouter logout".into());
+    }
+    if args.is_empty() && socket().is_some_and(|path| path.exists()) {
+        return Err("Stop the local App Server before changing authentication".into());
+    }
+    let status = engine_command()?.arg(action).args(args).status()?;
+    if !status.success() {
+        return Err(format!("Codex {action} exited with {status}").into());
+    }
+    if args.is_empty() {
+        state()?.clear_catalog()?;
+    }
+    Ok(())
+}
+
+async fn server() -> Result<()> {
+    let state = state()?;
+    let endpoint = socket().ok_or("XDG_RUNTIME_DIR is unavailable")?;
+    let prefs: Preferences = state.load(PREFS)?.unwrap_or_default();
+    let mut probe = connect(&state, true).await?;
+    let (config, catalog) = live(&state, &mut probe, false).await?;
+    require_included(&mut probe).await?;
+    let chosen = catalog.select(&prefs, &config)?;
+    probe.close().await;
+
+    let mut command = engine_command()?;
+    command.current_dir(state.path());
+    let code_host = has_code_host()?;
+    require_model_tool_mode(chosen.model, &prefs, code_host)?;
+    controlled_config(&mut command, &prefs, code_host);
+    command.args(["-c", &format!("model={}", json!(chosen.model.model))]);
+    if let Some(effort) = chosen.effort {
+        command.args(["-c", &format!("model_reasoning_effort={}", json!(effort))]);
+    }
+    command.args([
+        "app-server",
+        "--listen",
+        &format!("unix://{}", endpoint.display()),
+    ]);
+    Err(command.exec().into())
+}
+
+fn require_model_tool_mode(
+    model: &registry::Model,
+    prefs: &Preferences,
+    code_host: bool,
+) -> Result<()> {
+    if (!code_host || prefs.code == Some(false))
+        && model.details.as_ref().and_then(|d| d.tool_mode.as_deref()) == Some("code_mode_only")
+    {
+        return Err(
+            "This model requires Code Mode. Enable it or explicitly choose a compatible model."
+                .into(),
+        );
+    }
+    Ok(())
+}
+
+async fn service_rpc() -> Result<Rpc> {
+    let endpoint = socket()
+        .filter(|path| path.exists())
+        .ok_or("Start the local App Server with autorouter persist on")?;
+    Rpc::connect(&endpoint).await
+}
+
+fn session_id(id: &str) -> bool {
+    id.len() <= 80
+        && !id.is_empty()
+        && id
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
+}
+
+async fn recent_turn(rpc: &mut Rpc, id: &str) -> Result<Value> {
+    let response = rpc
+        .call("thread/turns/list", json!({"threadId": id, "limit": 1}))
+        .await?;
+    Ok(response["data"][0].clone())
+}
+
+async fn jobs(args: &[String]) -> Result<()> {
+    if !args.is_empty() {
+        return Err("Usage: autorouter jobs".into());
+    }
+    let mut rpc = service_rpc().await?;
+    let list = rpc.call("thread/loaded/list", json!({})).await?;
+    let sessions: Vec<String> =
+        serde_json::from_value(list["data"].clone()).map_err(|_| "Invalid loaded session list")?;
+    print_json(&json!({"loadedSessions": sessions, "more": list["nextCursor"].is_string()}))
+}
+
+async fn pause_or_stop(action: &str, args: &[String]) -> Result<()> {
+    let [id] = args else {
+        return Err("A session identifier is required".into());
+    };
+    if !session_id(id) {
+        return Err("Invalid session identifier".into());
+    }
+    let mut rpc = service_rpc().await?;
+    let goal = rpc.call("thread/goal/get", json!({"threadId": id})).await?;
+    if goal["goal"]["status"] == "active" {
+        rpc.call(
+            "thread/goal/set",
+            json!({"threadId": id, "status": "paused", "origin": "user"}),
+        )
+        .await?;
+    }
+    let turn = recent_turn(&mut rpc, id).await?;
+    let mut requested = false;
+    if let Some(turn_id) = turn["id"]
+        .as_str()
+        .filter(|_| turn["status"] == "inProgress")
+    {
+        rpc.call("turn/interrupt", json!({"threadId": id, "turnId": turn_id}))
+            .await?;
+        requested = true;
+    }
+    if action == "stop" {
+        rpc.call("thread/backgroundTerminals/clean", json!({"threadId": id}))
+            .await?;
+        tokio::time::timeout(std::time::Duration::from_secs(8), async {
+            loop {
+                let active = recent_turn(&mut rpc, id).await?["status"] == "inProgress";
+                let jobs = rpc
+                    .call(
+                        "thread/backgroundTerminals/list",
+                        json!({"threadId": id, "limit": 1}),
+                    )
+                    .await?;
+                let jobs = jobs["data"]
+                    .as_array()
+                    .ok_or("Malformed background terminal list")?;
+                if !active && jobs.is_empty() {
+                    return Ok::<(), Box<dyn std::error::Error>>(());
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+            }
+        })
+        .await
+        .map_err(|_| "Could not verify session interruption and background terminal cleanup")??;
+    }
+    print_json(
+        &json!({"session": id, "action": action, "interruptRequested": requested,
+                       "backgroundTerminalsCleared": action == "stop"}),
+    )
+}
+
+async fn code(args: &[String], state: &State) -> Result<()> {
+    let mut prefs: Preferences = state.load(PREFS)?.unwrap_or_default();
+    match args {
+        [] => (),
+        [mode] if matches!(mode.as_str(), "on" | "off") => {
+            if socket().is_some_and(|path| path.exists()) {
+                return Err(
+                    "Stop the local App Server before changing its Code Mode setting".into(),
+                );
+            }
+            let _lock = state.lock_preferences()?;
+            prefs = state.load(PREFS)?.unwrap_or_default();
+            prefs.code = Some(mode == "on");
+            state.save(PREFS, &prefs)?;
+        }
+        [mode, id] if mode == "inspect" && session_id(id) => {
+            let mut rpc = service_rpc().await?;
+            let data = rpc
+                .call(
+                    "thread/turns/list",
+                    json!({"threadId": id, "limit": 1, "itemsView": "full"}),
+                )
+                .await?;
+            let turn = &data["data"][0];
+            let items: Vec<_> = turn["items"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|item| {
+                    json!({"type":item["type"], "id":item["id"], "status":item["status"],
+                    "exitCode":item["exitCode"]})
+                })
+                .collect();
+            return print_json(&json!({"session":id, "lastTurn": turn["id"], "items": items}));
+        }
+        _ => return Err("Usage: autorouter code [on|off|inspect SESSION]".into()),
+    }
+    print_json(
+        &json!({"requested": prefs.code != Some(false), "hostInstalled": has_code_host()?,
+        "execution": "Codex tool broker", "fallback": "only for models that allow conventional tools"}),
+    )
+}
+
+fn legacy(action: &str, args: &[String]) -> Result<()> {
+    let release = env::var_os("AUTOROUTER_RELEASE")
+        .map(PathBuf::from)
+        .ok_or("Fusion requires an installed AutoRouter release")?;
+    let mut command = Command::new("python3");
+    let path = release.join("src");
+    let paths = env::var_os("PYTHONPATH")
+        .map(|value| env::split_paths(&value).collect::<Vec<_>>())
+        .unwrap_or_default();
+    command
+        .env(
+            "PYTHONPATH",
+            env::join_paths(std::iter::once(path).chain(paths))?,
+        )
+        .args(["-m", "autorouter.native"]);
+    if action != "fusion" {
+        command.arg(action).args(args);
+    } else {
+        command.arg("tui");
+    }
+    if let Ok(engine) = engine() {
+        command.env("AUTOROUTER_OFFICIAL_CODEX", engine);
+    }
+    Err(command.exec().into())
+}
+
+async fn run() -> Result<()> {
+    let args: Vec<_> = env::args().skip(1).collect();
+    let raw = args.first().map_or("", String::as_str);
+    let action = raw
+        .strip_prefix('/')
+        .filter(|_| !raw[1..].contains('/'))
+        .unwrap_or(raw);
+    let tail = args.get(1..).unwrap_or_default();
+    match action {
+        "version" | "--version" | "-V" => println!("AutoRouter {}", env!("CARGO_PKG_VERSION")),
+        "help" | "--help" | "-h" => print!("{HELP}"),
+        "runtime-server" => server().await?,
+        "persist" | "daemon" => daemon(tail).await?,
+        "login" | "logout" => auth(action, tail)?,
+        "detach" => println!("Close the attached terminal. The local App Server stays up."),
+        "jobs" => jobs(tail).await?,
+        "pause" | "stop" => pause_or_stop(action, tail).await?,
+        "models" if tail.is_empty() || tail == ["refresh"] => models(tail, &state()?).await?,
+        "models" if tail == ["status"] => models(&[], &state()?).await?,
+        "model" | "effort" | "speed" if !tail.iter().any(|arg| arg.starts_with("--")) => {
+            preferences(action, tail, &state()?).await?
+        }
+        "code" => code(tail, &state()?).await?,
+        "usage" if tail.is_empty() => {
+            let state = state()?;
+            let mut rpc = connect(&state, false).await?;
+            let account = rpc
+                .call("account/read", json!({"refreshToken": false}))
+                .await?;
+            if account["account"]["type"] != "chatgpt" {
+                return Err("ChatGPT login is required".into());
+            }
+            print_json(&usage_view(
+                &rpc.call("account/rateLimits/read", json!({})).await?,
+            ))?;
+        }
+        "attach" | "resume" | "exec" | "agents" | "native" => {
+            launch(action, tail, &state()?).await?
+        }
+        "run" | "classic" | "fusion" | "tui" | "fusion-mcp" | "claude" | "local" | "providers"
+        | "connect" | "disconnect" | "status" | "doctor" | "handoff" | "control"
+        | "fusion-history" | "remember" | "--mode" | "--provider" | "toolchain"
+        | "fusion-workspace" | "publication" | "--collaborate" | "--resume" | "--plan-only"
+        | "install" | "uninstall" | "hosts" | "workspace" | "serve" | "session-context"
+        | "models" | "speed" | "routing" | "learning" | "security" | "graph" | "knowledge"
+        | "memory" | "artifacts" | "capabilities" | "code-mode" | "update" => legacy(action, tail)?,
+        _ => launch("native", &args, &state()?).await?,
+    }
+    Ok(())
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() {
+    if let Err(error) = run().await {
+        eprintln!("AutoRouter: {error}");
+        std::process::exit(1);
+    }
+}
