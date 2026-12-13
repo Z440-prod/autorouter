@@ -94,8 +94,8 @@ def main():
         log = [json.loads(line) for line in (codex_home / "log.jsonl").read_text().splitlines()]
         parents = {tuple(entry["parent"])[1] for entry in log if "parent" in entry}
         turns = [entry for entry in log if entry.get("method") == "turn/start"]
-        assert turns and parents == {"provider"}, (parents, done.stdout[-600:], done.stderr[-600:])
-        report["openai_run"] = {"engine_started_by": "autorouter-runtime provider", "turns": len(turns),
+        assert turns and parents == {"run"}, (parents, done.stdout[-600:], done.stderr[-600:])
+        report["openai_run"] = {"engine_started_by": "autorouter-runtime run", "turns": len(turns),
                                 "status": json.loads(done.stdout)["status"]}
     server.shutdown()
     print(json.dumps(report, indent=2))
