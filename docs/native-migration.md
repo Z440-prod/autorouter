@@ -1,6 +1,6 @@
 # Native migration inventory and continuation record
 
-State on `velocity/rc3` (2026-12-13); the installed build is still `d241e0c`. Line counts are Python source. "Tests" is the number of test files
+State on `velocity/rc3` (2026-12-13); the installed build is `115c309`. Line counts are Python source. "Tests" is the number of test files
 that reference the module.
 
 ## Migrated: production entry point is Rust
@@ -99,6 +99,29 @@ or checked out in a worktree, is refused and left alone. The published commit ca
 from `integration.commit` while holding the same tree.
 
 Cross-provider phase changes must keep explicit provider authorization and never enable API billing.
+
+## Installed state and continuation point
+
+`115c309` is installed; roll back with
+`~/.local/lib/autorouter/releases/fusion-115c309/rollback.sh`, which restores `d241e0c`. It has not
+been promoted to Stable and nothing was pushed.
+
+Checked before the switch: Python and ledger suites, Rust and TUI tests, strict Clippy, formatting,
+`cargo audit` on both lockfiles, the oracle on both implementations, the provider, routing and job
+scripts, an install and rollback rehearsal in an isolated HOME, one live OpenAI task, and `execve`
+traces of a fixture run and the live run (no AutoRouter Python module executed).
+
+Python still runs in production for: `run` with Claude roles (or an objective asking for Claude),
+`fusion` and its TUI backend, `fusion-mcp`, `handoff`, the administrative commands, and the
+`autorouter-evaluation` and `autorouter-update` timers.
+
+Next: Claude roles. Port the assignment store from `fusion_mcp.py`, then remove `Claude roles` from
+`admit::unported`, `admit::unsupported` and `fusion_native.unsupported`, with a differential test in
+`tests/test_native_admission.py`. After that, `fusion_mcp`, `fusion_service`, then `cli` and the
+reading commands of `fusion_cli`.
+
+The native loop records context measurements on each attempt under `context`. No context optimization
+has been switched on.
 
 ## The parity oracle
 
