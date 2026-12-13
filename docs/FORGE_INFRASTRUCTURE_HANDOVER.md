@@ -72,6 +72,23 @@ Out of process, the same adapters speak JSON lines through `autorouter-runtime p
 object per line; `event`, `usage` and `tool` lines come back, `steer`, `cancel` and tool answers go
 in; `ok` or `error` ends the request. `src/autorouter/providers_native.py` is a working client.
 
+## Reuse now: `autorouter_core::task`
+
+Durable task state, its SQLite store and provider usage accounting.
+
+```rust
+let mut store = Store::open(&directory.join("tasks.sqlite"))?;
+let mut task = store.get(id)?;                       // unknown keys survive the round trip
+task.status = TaskStatus::Paused;
+store.save(&task, "finished", &json!({}))?;          // snapshot + journal in one transaction
+let spent = task.accounted_tokens();                 // unreported usage counts its reservation
+let usage = totals(task.attempts.iter());            // unreported values stay null
+```
+
+The execution loop (`runtime/src/fusion/`) is not yet a library: it routes through the runtime's
+`routing` and `registry` modules, which move to the core together with the agentic path. Its sandbox
+(`fusion/git.rs`: `verification_argv`, `verify`, `Project`, `Staging`) is the next candidate.
+
 ## Still inside the application
 
 | Component | Where | What would have to change to share it |

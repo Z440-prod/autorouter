@@ -2,6 +2,13 @@
 
 RC4 is installed on the Z440 from `34c192a`. It is **not Stable**: Fusion, the provider adapters and most administration commands are still Python. The [migration inventory](native-migration.md) lists each one.
 
+## Native orchestration, in the repository (not installed)
+
+`status TASK` and `fusion-history` run in Rust. `AUTOROUTER_NATIVE_FUSION=1` also executes
+`single`, `parallel`, `delegated` and `consensus` tasks in Rust. Open-ended (`agentic`) runs,
+toolchains, extra repositories, memory, skills, local-first and `--split` stay in Python. A blocked
+one-shot worker that escalates continues in Python. The installed build is still `d241e0c`.
+
 ## Installed build `d241e0c` (2026-12-13)
 
 - **Escalation** now needs a test, build or lint that keeps failing after two further rounds of file

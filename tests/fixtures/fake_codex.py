@@ -70,7 +70,12 @@ def main():
                   "thread/start": {"thread": {"id": "thread-1"}}, "thread/resume": {},
                   "turn/start": {"turn": {"id": "turn-1"}}, "turn/steer": {}, "turn/interrupt": {}}.get(method, {})
         send({"id": ident, "result": result})
-        if method == "turn/start":
+        if method == "turn/start" and "answers" in SCRIPT:
+            task = json.loads(params["input"][0]["text"])["task"]
+            note("item/completed", turnId="turn-1",
+                 item={"type": "agentMessage", "text": json.dumps(SCRIPT["answers"][task])})
+            note("turn/completed", turn={"id": "turn-1", "status": "completed"})
+        elif method == "turn/start":
             turn_events(SCRIPT.get("turn", []))
 
 

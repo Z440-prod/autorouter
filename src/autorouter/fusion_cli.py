@@ -19,7 +19,7 @@ from .fusion_git import repository, ref, verification_argv
 from .hosts import atomic
 from .memory import SECRET
 from .providers import STREAM_KINDS
-from . import providers_native
+from . import fusion_native, providers_native
 from .providers import Codex, Mock, ProviderError, codex_env, native_binary
 from .fusion_policy import FusionStore, classify, load_policy
 from .universal import state_root, workspace_dir
@@ -755,6 +755,11 @@ def run_task(root, store, cfg, options):
             knowledge = source_context(root, adapters, state["objective"][:240], state["skills"],
                                        state["limits"]["context_bytes"] // 3, include_memory=state["memory"],
                                        revision=state["base"])
+        if not fusion_native.unsupported(state, options, adapters, knowledge):
+            outcome = fusion_native.execute(root, store, state, options, adapters, statuses)
+            state = store.get(state["id"])
+            if outcome != "escalated":
+                return report(state)
         Run(root, directory, store, state, adapters, statuses, console(options), knowledge).execute(options.plan_only)
         return report(state)
 

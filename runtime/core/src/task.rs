@@ -423,6 +423,57 @@ impl Store {
             .collect()
     }
 
+    /// Nodes handed to a user-run native session: no automatic provider may also execute them.
+    pub fn native_reserved(&self, task: &str) -> Result<Vec<String>> {
+        let known: bool = self.0.query_row(
+            "SELECT count(*) > 0 FROM sqlite_master WHERE name='fusion_assignments'",
+            [],
+            |r| r.get(0),
+        )?;
+        if !known {
+            return Ok(Vec::new());
+        }
+        let mut statement = self.0.prepare(
+            "SELECT node FROM fusion_assignments WHERE task=? AND status IN \
+             ('awaiting-user','claimed')",
+        )?;
+        let rows = statement.query_map([task], |r| r.get::<_, String>(0))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Recorded attempts for one kind of work in the last 90 days, newest first.
+    pub fn route_history(&self, task: &Task, provider: &str, role: &str) -> Result<Vec<Value>> {
+        let profile = task.rest.get("task_profile").cloned().unwrap_or_default();
+        let labels: Vec<&str> = profile["labels"]
+            .as_array()
+            .map(|l| l.iter().filter_map(Value::as_str).collect())
+            .unwrap_or_default();
+        let transport = match provider {
+            "openai" => task.text("transport"),
+            "mock" => "fixture",
+            _ => "http",
+        };
+        let mut statement = self.0.prepare(
+            "SELECT data FROM fusion_outcomes WHERE policy=? AND harness=? AND category=? \
+             AND difficulty=? AND strategy=? AND transport=? AND provider=? AND role=? \
+             AND recorded >= strftime('%s','now','-90 days') + 0 ORDER BY recorded DESC LIMIT 40",
+        )?;
+        let rows = statement.query_map(
+            params![
+                POLICY_VERSION,
+                task.text("harness"),
+                labels.join(","),
+                profile["difficulty"].as_str(),
+                task.text("strategy"),
+                transport,
+                provider,
+                role
+            ],
+            |r| r.get::<_, String>(0),
+        )?;
+        rows.map(|row| Ok(serde_json::from_str(&row?)?)).collect()
+    }
+
     /// Snapshot, journal entry and, for a finished task, route outcomes in one transaction.
     pub fn save(&mut self, task: &Task, kind: &str, data: &Value) -> Result<()> {
         let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs_f64();

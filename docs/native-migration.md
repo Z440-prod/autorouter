@@ -60,16 +60,27 @@ No provider blocks this work. The rest is unported.
 
 ## Continuation order for Fusion
 
-1. ~~Black-box harness~~ and ~~provider adapters~~: done.
-2. **Extend the oracle before the next port:** agentic (`investigate`) fixtures with tool calls,
-   multi-repository workspaces, cancellation and crash recovery, publication journals, `fusion-mcp`.
-3. **Task state first among the ports.** The state JSON is what every other command reads. Define it
-   in Rust, then prove it round-trips each state file the oracle produces byte for byte.
-4. Orchestration is one switch, not leaves: `integrity`, `fusion_protocol`, `fusion_plan`,
-   `fusion_policy` (resource accounting), `fusion_git`, `fusion_workspace` and `fusion` call each
-   other in process, so a Rust leaf alone would never run. Port them behind `run` for the oracle's
-   scenarios, fall back to Python for anything outside them, and widen scenario by scenario.
-5. Then `fusion_agent`, `fusion_mcp`, `fusion_service`, `fusion_cli`, and the administrative commands.
+1. ~~Black-box harness~~, ~~provider adapters~~: done.
+2. ~~Task state, store and accounting~~: done. `status TASK` and `fusion-history` are native by
+   default (`AUTOROUTER_NATIVE_FUSION=0` restores Python).
+3. ~~Execution loop for `single`, `parallel`, `delegated` and `consensus`~~: done behind
+   `AUTOROUTER_NATIVE_FUSION=1`. Python admits the task, then `autorouter-runtime fusion-execute`
+   plans, calls providers, stages, verifies, publishes, reviews and summarizes.
+   `tests/test_native_fusion.py` runs both loops from identical repositories and compares reports,
+   provider request bodies, the event journal and published diffs.
+4. **Next: the `agentic` strategy.** It is what an open-ended `run` uses, so the native loop cannot
+   become the default without it. In order:
+   a. `Workbench` mediated tools (`fusion_agent.py`): overlay, path and secret rules, redaction,
+      `run_command` through `git::verify`, plugged into `Host::tool` in `fusion/provider.rs`.
+   b. Toolchain mounts (`fusion_toolchain.py`) in `git::verification_argv`.
+   c. Dependency preflight and `diagnostic` (`fusion_preflight.py`).
+   d. `agentic`, `agent_integrate` and multi-repository publication (`fusion_workspace.publish`),
+      then replace the `escalated` handback with an in-process call.
+   Add each tool to `tests/test_native_fusion.py` before porting it.
+5. Admission: argument parsing, intent, classification, strategy selection, repository index and
+   memory retrieval (`fusion_cli`, `fusion_intent`, `fusion_policy`, `repo_index`, `fusion_memory`).
+   Make native the default only when 4 is done, and drop Python from the process tree only after 5.
+6. `fusion-mcp`, the TUI backend and the administrative commands.
 
 Cross-provider phase changes must keep explicit provider authorization and never enable API billing.
 

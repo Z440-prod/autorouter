@@ -1103,6 +1103,16 @@ fn main() {
         autorouter_providers::serve::serve();
         return;
     }
+    if std::env::args().nth(1).as_deref() == Some("fusion-execute") {
+        match fusion::execute() {
+            Ok(outcome) => println!("{outcome}"),
+            Err(error) => {
+                eprintln!("AutoRouter Fusion: {error}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
     let outcome = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
