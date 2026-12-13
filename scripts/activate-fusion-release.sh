@@ -96,6 +96,9 @@ if [[ -f "$release/autorouter-velocity.service" ]]; then
 fi
 # Background jobs: install the timer. The worker starts nothing unless the user has queued a job.
 jobs_timer=
+# What the release being replaced also shipped, so rollback keeps it running.
+previous=$(readlink "$HOME/.local/bin/autorouter" 2>/dev/null || true)
+previous=${previous%/launchers/autorouter}
 if [[ -f "$release/autorouter-jobs.timer" ]]; then
   unit_root="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
   install -d "$unit_root"
@@ -112,10 +115,15 @@ fi
   echo 'here=$(cd -- "$(dirname -- "$0")" && pwd)'
   echo 'exec 9>"$here/../../.fusion-release.lock"; flock 9'
   echo '[[ $(readlink "$HOME/.local/bin/autorouter") == "$here/launchers/autorouter" ]] || { echo "This release is no longer active" >&2; exit 1; }'
-  echo 'if [[ -f "$here/autorouter-velocity.service" && -n ${XDG_RUNTIME_DIR:-} && -S "$XDG_RUNTIME_DIR/bus" ]]; then'
-  echo '  systemctl --user disable --now autorouter-velocity.service'
-  echo 'fi'
-  if [[ -n $jobs_timer ]]; then
+  if [[ -n $previous && -f "$previous/autorouter-velocity.service" ]]; then
+    echo 'restart_service=1'
+  else
+    echo 'restart_service='
+    echo 'if [[ -f "$here/autorouter-velocity.service" && -n ${XDG_RUNTIME_DIR:-} && -S "$XDG_RUNTIME_DIR/bus" ]]; then'
+    echo '  systemctl --user disable --now autorouter-velocity.service'
+    echo 'fi'
+  fi
+  if [[ -n $jobs_timer && ! ( -n $previous && -f "$previous/autorouter-jobs.timer" ) ]]; then
     # An older launcher would read "job work" as a prompt, so the timer must not outlive this release.
     echo 'if [[ -n ${XDG_RUNTIME_DIR:-} && -S "$XDG_RUNTIME_DIR/bus" ]]; then'
     echo '  systemctl --user disable --now autorouter-jobs.timer'
@@ -126,7 +134,10 @@ fi
   echo "for a in ${apps[*]}; do"
   echo '  if [[ ! -e "$here/rollback/$a" && ! -L "$here/rollback/$a" ]]; then rm -f "$HOME/.local/bin/$a"; continue; fi'
   echo '  tmp=$(mktemp -d "$HOME/.local/bin/.ar-restore.XXXXXX"); cp -a "$here/rollback/$a" "$tmp/l"; mv -Tf "$tmp/l" "$HOME/.local/bin/$a"; rmdir "$tmp"'
-  echo 'done'; echo 'echo "Restored previous launchers"'
+  echo 'done'; echo 'if [[ -n $restart_service && -n ${XDG_RUNTIME_DIR:-} && -S "$XDG_RUNTIME_DIR/bus" ]]; then'
+  echo '  systemctl --user try-restart autorouter-velocity.service autorouter-memory.service'
+  echo 'fi'
+  echo 'echo "Restored previous launchers"'
 } > "$release/rollback.sh"
 chmod 755 "$release/rollback.sh"
 tmp=$(mktemp -d "$HOME/.local/bin/.ar-switch.XXXXXX")
