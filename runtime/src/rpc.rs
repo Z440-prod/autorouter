@@ -14,6 +14,8 @@ use tokio_tungstenite::{WebSocketStream, client_async_with_config};
 use tokio_util::codec::{FramedRead, LinesCodec};
 
 pub(crate) const FRAME: usize = 2 * 1024 * 1024;
+/// The relay carries whole saved sessions, which outgrow the metadata frame limit.
+pub(crate) const RELAY_FRAME: usize = 64 * 1024 * 1024;
 const DEADLINE: Duration = Duration::from_secs(12);
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -21,6 +23,7 @@ pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 pub struct Rpc {
     transport: Transport,
     next: u64,
+    limit: usize,
 }
 
 enum Transport {
@@ -34,10 +37,10 @@ enum Transport {
 
 impl Rpc {
     pub async fn spawn(command: Command) -> Result<Self> {
-        Self::spawn_raw(command).await?.initialize().await
+        Self::spawn_raw(command, FRAME).await?.initialize().await
     }
 
-    pub(crate) async fn spawn_raw(mut command: Command) -> Result<Self> {
+    async fn spawn_raw(mut command: Command, limit: usize) -> Result<Self> {
         let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -46,9 +49,10 @@ impl Rpc {
             .spawn()?;
         let input = child.stdin.take().ok_or("App Server stdin unavailable")?;
         let stdout = child.stdout.take().ok_or("App Server stdout unavailable")?;
-        let output = FramedRead::new(stdout, LinesCodec::new_with_max_length(FRAME));
+        let output = FramedRead::new(stdout, LinesCodec::new_with_max_length(limit));
         Ok(Self {
             next: 1,
+            limit,
             transport: Transport::Child {
                 child: Box::new(child),
                 input,
@@ -58,10 +62,10 @@ impl Rpc {
     }
 
     pub async fn connect(path: &Path) -> Result<Self> {
-        Self::connect_raw(path).await?.initialize().await
+        Self::connect_raw(path, FRAME).await?.initialize().await
     }
 
-    pub(crate) async fn connect_raw(path: &Path) -> Result<Self> {
+    pub(crate) async fn connect_raw(path: &Path, limit: usize) -> Result<Self> {
         let uid = rustix::process::geteuid().as_raw();
         // Codex exposes an alias to its private socket on Linux.
         let parent = path.parent().ok_or("Missing App Server socket directory")?;
@@ -81,8 +85,8 @@ impl Rpc {
             return Err("App Server belongs to a different user".into());
         }
         let config = WebSocketConfig::default()
-            .max_message_size(Some(FRAME))
-            .max_frame_size(Some(FRAME));
+            .max_message_size(Some(limit))
+            .max_frame_size(Some(limit));
         let (socket, _) = timeout(
             DEADLINE,
             client_async_with_config("ws://localhost/rpc", stream, Some(config)),
@@ -90,6 +94,7 @@ impl Rpc {
         .await??;
         Ok(Self {
             next: 1,
+            limit,
             transport: Transport::Socket(Box::new(socket)),
         })
     }
@@ -122,7 +127,7 @@ impl Rpc {
 
     pub(crate) async fn send(&mut self, value: Value) -> Result<()> {
         let mut payload = serde_json::to_string(&value)?;
-        if payload.len() > FRAME {
+        if payload.len() > self.limit {
             return Err("App Server request exceeds the frame limit".into());
         }
         match &mut self.transport {

@@ -1,0 +1,395 @@
+#!/usr/bin/env python3
+"""Drive the built AutoRouter binary and the pinned engine against a scripted provider.
+
+The binary under test runs unmodified. This file also serves as its "engine": it
+forwards to the real Codex package and answers only the account, catalog and
+config reads, so no ChatGPT allowance is used.
+"""
+import argparse
+import asyncio
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+MODELS = ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"]
+EFFORTS = ["low", "medium", "high", "xhigh", "max", "ultra"]
+
+
+def answer(method):
+    if method == "account/read":
+        return {"account": {"type": "chatgpt", "email": "fixture@invalid", "planType": "plus"},
+                "requiresOpenaiAuth": True}
+    if method == "account/rateLimits/read":
+        used = float(os.environ.get("FIXTURE_USED", "10"))
+        return {"ordinaryUsageAllowed": used < 100, "rateLimits": {
+            "credits": {"hasCredits": False, "unlimited": False},
+            "primary": {"usedPercent": used, "resetsAt": int(time.time()) + 4000}}}
+    if method == "model/list":
+        efforts = [{"reasoningEffort": e, "description": e} for e in EFFORTS]
+        return {"data": [{"id": m, "model": m, "displayName": m, "description": m,
+                          "hidden": False, "isDefault": m == MODELS[0], "inputModalities": ["text"],
+                          "defaultReasoningEffort": "medium", "supportedReasoningEfforts": efforts}
+                         for m in MODELS], "nextCursor": None}
+    if method == "config/read":
+        return {"config": {}}
+    return None
+
+
+def rewrite(args):
+    real = os.environ["FIXTURE_ENGINE"]
+    drop = ('model_provider=', 'chatgpt_base_url=', 'forced_login_method=')
+    forwarded = []
+    for arg in args:
+        if arg.startswith(drop):
+            forwarded.pop()  # the preceding -c
+            continue
+        # The sandbox re-execs the engine, so the real binary needs the read grant.
+        forwarded.append(arg.replace(json.dumps(str(Path(__file__).resolve())), json.dumps(real)))
+    return [real, "-c", 'model_provider="fixture"', *forwarded]
+
+
+def record(message):
+    with open(os.environ["FIXTURE_LOG"], "a") as log:
+        log.write(json.dumps(message) + "\n")
+
+
+async def listen(args):
+    """The same substitutions for an engine that serves a socket, as the relay runs it."""
+    import websockets
+    index = args.index("--listen") + 1
+    public = args[index].removeprefix("unix://")
+    private = public + ".real"
+    command = rewrite([*args[:index], f"unix://{private}", *args[index + 1:]])
+    engine = subprocess.Popen(command)
+
+    async def handle(client):
+        async with websockets.unix_connect(path=private, uri="ws://localhost/rpc",
+                                           max_size=None) as upstream:
+            async def inbound():
+                async for raw in client:
+                    message = json.loads(raw)
+                    record(message)
+                    result = answer(message.get("method"))
+                    if result is None:
+                        await upstream.send(raw)
+                    else:
+                        await client.send(json.dumps({"id": message["id"], "result": result}))
+
+            async def outbound():
+                async for raw in upstream:
+                    await client.send(raw)
+
+            tasks = [asyncio.ensure_future(t()) for t in (inbound, outbound)]
+            await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            for task in tasks:
+                task.cancel()
+
+    try:
+        while not os.path.exists(private):
+            assert engine.poll() is None, "engine exited"
+            await asyncio.sleep(.02)
+        stop = asyncio.get_running_loop().create_future()
+        import signal
+        asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, stop.set_result, None)
+        async with websockets.unix_serve(handle, path=public, max_size=None):
+            os.chmod(public, 0o600)
+            await stop
+    finally:
+        engine.terminate()
+        engine.wait(timeout=5)
+
+
+def server(args):
+    engine = subprocess.Popen(rewrite(args),
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    lock = threading.Lock()
+
+    def emit(line):
+        with lock:
+            sys.stdout.write(line)
+            sys.stdout.flush()
+
+    def pump():
+        for line in engine.stdout:
+            emit(line)
+
+    reader = threading.Thread(target=pump)
+    reader.start()
+    for line in sys.stdin:
+        message = json.loads(line)
+        record(message)
+        result = answer(message.get("method"))
+        if result is None:
+            engine.stdin.write(line)
+            engine.stdin.flush()
+        else:
+            emit(json.dumps({"id": message["id"], "result": result}) + "\n")
+    engine.stdin.close()
+    engine.wait(timeout=10)
+    reader.join()
+
+
+async def terminal(socket, prompts):
+    """A scripted stand-in for the native terminal on the far side of the relay."""
+    import websockets
+    events = []
+    async with websockets.unix_connect(path=socket, uri="ws://localhost/rpc", max_size=None) as ws:
+        ident = 0
+
+        async def call(method, params):
+            nonlocal ident
+            ident += 1
+            await ws.send(json.dumps({"id": ident, "method": method, "params": params}))
+            while True:
+                message = json.loads(await ws.recv())
+                if message.get("id") == ident and "method" not in message:
+                    assert "error" not in message, (method, message)
+                    return message["result"]
+                events.append(message)
+
+        await call("initialize", {"clientInfo": {"name": "fixture", "version": "1"},
+                                  "capabilities": {"experimentalApi": True}})
+        await ws.send('{"method":"initialized"}')
+        thread = (await call("thread/start", {"cwd": os.getcwd()}))["thread"]["id"]
+        for prompt in prompts:
+            turn = await call("turn/start", {"threadId": thread,
+                                             "input": [{"type": "text", "text": prompt}]})
+            while True:
+                message = json.loads(await ws.recv())
+                events.append(message)
+                if (message.get("method") == "turn/completed"
+                        and message["params"]["turn"]["id"] == turn["turn"]["id"]):
+                    break
+    Path(os.environ["FIXTURE_EVENTS"]).write_text(json.dumps(events))
+
+
+def engine_role(args):
+    if "--remote" in args and os.environ.get("FIXTURE_TUI"):
+        os.execv(os.environ["FIXTURE_ENGINE"], rewrite(args))
+    elif "--remote" in args:
+        socket = args[args.index("--remote") + 1].removeprefix("unix://")
+        asyncio.run(asyncio.wait_for(terminal(socket, json.loads(os.environ["FIXTURE_PROMPTS"])), 60))
+    elif "--listen" in args:
+        asyncio.run(listen(args))
+    elif "exec" in args:
+        os.execv(os.environ["FIXTURE_ENGINE"], rewrite(args))
+    elif "app-server" in args:
+        server(args)
+    else:
+        sys.exit(1)  # "debug models": optional catalog details are unavailable.
+
+
+def native_terminal(runtime, cwd, env, provider, done):
+    """Type into the real Codex terminal to prove routing survives its own settings traffic."""
+    import fcntl
+    import pty
+    import re
+    import select
+    import struct
+    import termios
+
+    path = Path(env["CODEX_HOME"]) / "config.toml"
+    trust = f"[projects.{json.dumps(str(cwd))}]"
+    if trust not in path.read_text():
+        with open(path, "a") as config:
+            config.write(f'\n{trust}\ntrust_level = "trusted"\n')
+    provider.requests.clear()
+    provider.responses.clear()
+    provider.responses.extend([done, done])
+    leader, follower = pty.openpty()
+    fcntl.ioctl(follower, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 140, 0, 0))
+    child = subprocess.Popen([runtime, "native", "--no-alt-screen"], cwd=cwd, stdin=follower,
+                             stdout=follower, stderr=follower, start_new_session=True,
+                             env={**env, "FIXTURE_TUI": "1", "TERM": "xterm-256color"})
+    os.close(follower)
+    screen = bytearray()
+
+    def pump(seconds, until=lambda: False):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end and not until():
+            if select.select([leader], [], [], 0.05)[0]:
+                try:
+                    data = os.read(leader, 65536)
+                except OSError:
+                    return
+                screen.extend(data)
+                # Answer the cursor-position and device queries a real terminal would.
+                for query, reply in ((b"\x1b[6n", b"\x1b[1;1R"), (b"\x1b[c", b"\x1b[?1;2c")):
+                    if query in data:
+                        os.write(leader, reply)
+
+    def text():
+        return re.sub(r"\x1b\[[0-9;?<>]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)", " ",
+                      screen.decode(errors="replace"))
+
+    try:
+        pump(6)
+        for count, prompt in enumerate(["List the files here", "Design the crash recovery architecture"], 1):
+            os.write(leader, prompt.encode())
+            pump(1)
+            os.write(leader, b"\r")
+            pump(20, lambda: len(provider.requests) >= count)
+            assert len(provider.requests) >= count, text()[-3000:]
+            pump(3)
+        used = [(r["model"], r["reasoning"]["effort"]) for r in provider.requests]
+        assert [m for m, _ in used] == ["gpt-6-luna", "gpt-6.3-astra"], (used, text()[-3000:])
+        shown = sorted(set(re.findall(r"gpt-[\w.]+-\w+ (?:low|medium|high|max)", text())))
+        return {"models": used, "status_line_showed": shown}
+    finally:
+        child.terminate()
+        try:
+            child.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            child.kill()
+        os.close(leader)
+
+
+def main():
+    spec = importlib.util.spec_from_file_location(
+        "acceptance", Path(__file__).with_name("test-velocity-runtime.py"))
+    base = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(base)
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("codex", type=Path)
+    parser.add_argument("runtime", type=Path)
+    options = parser.parse_args()
+    engine, runtime = options.codex.resolve(), options.runtime.resolve()
+
+    with tempfile.TemporaryDirectory(prefix=".velocity-routing-", dir=Path.home()) as work, \
+            base.local_provider() as provider:
+        root = Path(work)
+        cwd, env = base.fixture(root, provider, engine)
+        shim = root / "engine"
+        shim.mkdir()
+        (shim / "codex").symlink_to(Path(__file__).resolve())
+        (shim / "codex-code-mode-host").symlink_to(engine.with_name("codex-code-mode-host"))
+        env.update(AUTOROUTER_VELOCITY_CODEX=str(shim / "codex"), FIXTURE_ENGINE=str(engine),
+                   FIXTURE_LOG=str(root / "log"), FIXTURE_EVENTS=str(root / "events"),
+                   PYTHONPATH=os.pathsep.join(p for p in sys.path if p))
+        del env["XDG_RUNTIME_DIR"]  # no user service: the binary starts its own engine
+
+        def run(*args, **extra):
+            return subprocess.run([runtime, *args], cwd=cwd, env={**env, **extra}, stdin=subprocess.DEVNULL,
+                                  text=True, capture_output=True, timeout=90)
+
+        def session(prompts, responses):
+            provider.requests.clear()
+            provider.responses.clear()
+            provider.responses.extend(responses)
+            done = run("native", FIXTURE_PROMPTS=json.dumps(prompts))
+            assert done.returncode == 0, done.stderr[-2000:]
+            assert not provider.responses, (len(provider.requests), done.stderr[-2000:])
+            return ([(r["model"], r["reasoning"]["effort"]) for r in provider.requests],
+                    json.loads((root / "events").read_text()))
+
+        def shell(*commands):
+            source = "".join(f"text(JSON.stringify(await tools.exec_command({{cmd: {json.dumps(c)}}})));\n"
+                             for c in commands)
+            return [base.out_item({"type": "custom_tool_call", "name": "exec",
+                                   "call_id": f"code{len(source)}", "input": source})]
+
+        done = [base.assistant("done")]
+        report = {}
+
+        shown = json.loads(run("model").stdout)
+        assert (shown["mode"], shown["model"]) == ("AUTO", "auto"), shown
+        report["auto_default"] = "pass"
+
+        used, _ = session(["List the files here"], [done])
+        assert used == [("gpt-6-luna", "low")], used
+        report["routine_avoids_astra"] = used[0]
+
+        used, _ = session(["Design the crash recovery architecture", "go ahead",
+                           "Rename that file"], [done, done, done])
+        assert [m for m, _ in used] == ["gpt-6.3-astra", "gpt-6.3-astra", "gpt-6-luna"], used
+        report["escalate_hold_de_escalate"] = used
+
+        task = "Add a flag to the parser and keep the public API unchanged"
+        used, events = session([task], [shell("false", "test -f missing", "sleep 1"),
+                                        shell("true"), done])
+        assert used[0][0] == "gpt-6.2-sol", used
+        assert [m for m, _ in used[1:]] == ["gpt-6.3-astra", "gpt-6.3-astra"], used
+        carried = json.dumps(provider.requests[-1]["input"])
+        assert task in carried and "exit_code" in carried, "context lost across the switch"
+        notices = [e["params"]["message"] for e in events if e.get("method") == "warning"
+                   and e["params"]["message"].startswith("AUTO switched")]
+        assert len(notices) == 1, notices
+        assert not any(str(e.get("id", "")).startswith("autorouter-") for e in events)
+        report["mid_turn_switch"] = used
+        report["switch_notice"] = notices[0]
+
+        used, events = session(["Add a flag to the parser"],
+                               [shell("grep -q absent sample.txt", "rg absent sample.txt", "sleep 1"),
+                                done])
+        assert len({m for m, _ in used}) == 1, used
+        report["searches_are_not_failures"] = used
+
+        # No pause after the failures: the update races the engine's next sampling step.
+        immediate = []
+        for _ in range(5):
+            used, _ = session([task], [shell("false", "test -f missing"), shell("true"), done])
+            immediate.append([m for m, _ in used].index("gpt-6.3-astra")
+                             if any(m == "gpt-6.3-astra" for m, _ in used) else None)
+        report["first_astra_request_without_pause"] = immediate
+
+        history = json.loads(run("route", "history").stdout)
+        assert any(r["completed"] is False and r["model"] == "gpt-6.2-sol" for r in history)
+        report["history_receipts"] = len(history)
+
+        provider.requests.clear()
+        refused = run("native", "hello", FIXTURE_USED="100", FIXTURE_PROMPTS="[]")
+        assert refused.returncode and "resets in 1h" in refused.stderr, refused.stderr
+        assert not provider.requests
+        planned = run("route", "explain", "Fix the deadlock", FIXTURE_USED="100")
+        assert planned.returncode == 0, planned.stderr
+        report["exhaustion"] = refused.stderr.strip()
+
+        provider.requests.clear()
+        provider.responses.clear()
+        provider.responses.append(done)
+        ran = run("exec", "Design the crash recovery architecture")
+        assert ran.returncode == 0, ran.stderr[-2000:]
+        assert provider.requests[0]["model"] == "gpt-6.3-astra"
+        report["exec"] = "pass"
+
+        runtime_dir = root / "run"
+        service_env = {"XDG_RUNTIME_DIR": str(runtime_dir)}
+        (runtime_dir / "autorouter-velocity").mkdir(mode=0o700)
+        endpoint = runtime_dir / "autorouter-velocity" / "app-server.sock"
+        service = subprocess.Popen([runtime, "runtime-server"], cwd=cwd, env={**env, **service_env},
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            for _ in range(500):
+                if endpoint.exists() or service.poll() is not None:
+                    break
+                time.sleep(.02)
+            assert endpoint.exists(), "service did not start"
+            provider.requests.clear()
+            provider.responses.clear()
+            provider.responses.extend([done])
+            attached = run("native", FIXTURE_PROMPTS=json.dumps(["List the files here"]), **service_env)
+            assert attached.returncode == 0, attached.stderr[-2000:]
+            assert provider.requests[0]["model"] == "gpt-6-luna"
+            loaded = json.loads(run("jobs", **service_env).stdout)["loadedSessions"]
+            assert loaded and service.poll() is None, "the session did not outlive its terminal"
+            report["service_routing_and_detach"] = "pass"
+        finally:
+            service.terminate()
+            service.wait(timeout=10)
+
+        report["native_terminal"] = native_terminal(runtime, cwd, env, provider, done)
+        print(json.dumps(report, indent=2))
+
+
+if __name__ == "__main__":
+    if Path(sys.argv[0]).name == "codex":
+        engine_role(sys.argv[1:])
+    else:
+        main()

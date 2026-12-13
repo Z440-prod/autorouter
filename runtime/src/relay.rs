@@ -1,15 +1,16 @@
 //! Route at App Server turn boundaries while keeping approvals and tool events on the native connection.
 use crate::registry::{Catalog, Preferences, State, identifier};
 use crate::routing::{self, Demand, Receipt};
-use crate::rpc::{FRAME, Result, Rpc};
-use futures_util::{SinkExt, StreamExt};
+use crate::rpc::{RELAY_FRAME, Result, Rpc};
+use futures_util::{SinkExt, StreamExt, stream::FuturesUnordered};
 use serde_json::{Value, json};
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
-use tokio::net::UnixListener;
+use tokio::net::{UnixListener, UnixStream};
 use tokio::time::timeout;
 use tokio_tungstenite::{
     accept_async_with_config,
@@ -20,16 +21,71 @@ use tokio_tungstenite::{
 struct Thread {
     previous: Option<Receipt>,
     pending: Option<Pending>,
+    switches: u64,
     failures: u8,
     manual: bool,
 }
 
 struct Pending {
+    conn: u64,
     request: Value,
     turn_id: Option<String>,
     receipt: Receipt,
     started: Instant,
-    tool_failures: u8,
+    objective: String,
+    /// Failure counts by command. A later success of the same command clears it.
+    failing: HashMap<String, u8>,
+    switch: Option<(String, Receipt)>,
+}
+
+impl Pending {
+    fn failures(&self) -> u8 {
+        self.failing
+            .values()
+            .fold(0, |sum, n| sum.saturating_add(*n))
+    }
+}
+
+struct Shared<'a> {
+    threads: HashMap<String, Thread>,
+    routes: Routing<'a>,
+}
+
+impl Shared<'_> {
+    fn route(&mut self, message: &mut Value, conn: u64) -> Result<()> {
+        route_turn(message, &self.routes, &mut self.threads, conn)
+    }
+
+    fn observe(&mut self, message: &Value, conn: u64) -> Outbound {
+        observe(message, &mut self.threads, &mut self.routes, conn).unwrap_or_default()
+    }
+}
+
+struct Routing<'a> {
+    catalog: &'a Catalog,
+    prefs: &'a Preferences,
+    state: &'a State,
+    allowance: Option<f64>,
+    history: Vec<Receipt>,
+}
+
+impl Routing<'_> {
+    fn record(&mut self, receipt: Receipt) {
+        // History only tunes later choices; a failed write must not end the session.
+        let _ = routing::record(self.state, receipt.clone());
+        self.history.push(receipt);
+        if self.history.len() > 128 {
+            self.history.remove(0);
+        }
+    }
+}
+
+/// Messages the relay originates while watching a running turn.
+#[derive(Default)]
+struct Outbound {
+    server: Option<Value>,
+    client: Option<Value>,
+    swallow: bool,
 }
 
 pub(crate) async fn launch(
@@ -41,18 +97,43 @@ pub(crate) async fn launch(
     socket: Option<&Path>,
     args: &[String],
 ) -> Result<()> {
-    let mut upstream = if let Some(path) = socket {
-        Rpc::connect_raw(path).await?
-    } else {
-        let mut server = crate::engine_command()?;
-        crate::controlled_config(&mut server, prefs, crate::has_code_host()?);
-        server.args(["app-server", "--stdio"]);
-        Rpc::spawn_raw(server.into()).await?
-    };
+    // Sandboxed tools are denied /tmp, so they cannot reach either socket.
     let dir = tempfile::Builder::new()
         .prefix("velocity-")
         .tempdir_in("/tmp")?;
     std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700))?;
+    let (upstream, mut engine) = match socket {
+        Some(path) => (path.to_owned(), None),
+        None => {
+            let path = dir.path().join("engine.sock");
+            let mut server = crate::engine_command()?;
+            crate::controlled_config(&mut server, prefs, crate::has_code_host()?);
+            server.args([
+                "app-server",
+                "--listen",
+                &format!("unix://{}", path.display()),
+            ]);
+            let mut child = tokio::process::Command::from(server)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .kill_on_drop(true)
+                .spawn()?;
+            timeout(Duration::from_secs(12), async {
+                while !path.exists() {
+                    if child.try_wait()?.is_some() {
+                        return Err(std::io::Error::other(
+                            "The App Server exited during startup",
+                        ));
+                    }
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+                Ok(())
+            })
+            .await??;
+            (path, Some(child))
+        }
+    };
     let path = dir.path().join("app.sock");
     let listener = UnixListener::bind(&path)?;
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
@@ -62,51 +143,108 @@ pub(crate) async fn launch(
     let mut client = tokio::process::Command::from(command)
         .kill_on_drop(true)
         .spawn()?;
-    let stream = tokio::select! {
-        result = timeout(Duration::from_secs(12), listener.accept()) => result??.0,
-        status = client.wait() => return client_result(status?),
+    let shared = RefCell::new(Shared {
+        threads: HashMap::new(),
+        routes: Routing {
+            catalog,
+            prefs,
+            state,
+            allowance,
+            history: state.load(routing::HISTORY)?.unwrap_or_default(),
+        },
+    });
+    // The terminal reconnects during startup and may hold several connections.
+    let mut connections = FuturesUnordered::new();
+    let mut opened = 0u64;
+    let status = loop {
+        tokio::select! {
+            status = client.wait() => break status?,
+            accepted = listener.accept() => {
+                let stream = accepted?.0;
+                if stream.peer_cred()?.uid() != rustix::process::geteuid().as_raw() {
+                    continue;
+                }
+                if connections.len() < 16 {
+                    opened += 1;
+                    connections.push(serve(stream, &upstream, &shared, opened));
+                }
+            }
+            Some(()) = connections.next() => (),
+        }
     };
-    if stream.peer_cred()?.uid() != rustix::process::geteuid().as_raw() {
-        return Err("The terminal relay accepts only this user's client".into());
+    drop(connections);
+    if let Some(child) = &mut engine {
+        if let Some(pid) = child
+            .id()
+            .and_then(|id| rustix::process::Pid::from_raw(id as i32))
+        {
+            let _ = rustix::process::kill_process(pid, rustix::process::Signal::TERM);
+        }
+        let _ = timeout(Duration::from_secs(5), child.wait()).await;
     }
+    client_result(status)
+}
+
+/// One terminal connection paired with its own App Server connection.
+async fn serve(stream: UnixStream, upstream: &Path, shared: &RefCell<Shared<'_>>, conn: u64) {
+    // A failed connection is closed. The terminal reports it and restores the screen itself.
+    let _ = pipe(stream, upstream, shared, conn).await;
+    for thread in shared.borrow_mut().threads.values_mut() {
+        if thread.pending.as_ref().is_some_and(|p| p.conn == conn) {
+            thread.pending = None;
+        }
+    }
+}
+
+async fn pipe(
+    stream: UnixStream,
+    upstream: &Path,
+    shared: &RefCell<Shared<'_>>,
+    conn: u64,
+) -> Result<()> {
     let config = WebSocketConfig::default()
-        .max_message_size(Some(FRAME))
-        .max_frame_size(Some(FRAME));
+        .max_message_size(Some(RELAY_FRAME))
+        .max_frame_size(Some(RELAY_FRAME));
     let mut downstream = timeout(
         Duration::from_secs(12),
         accept_async_with_config(stream, Some(config)),
     )
     .await??;
-    let mut threads: HashMap<String, Thread> = HashMap::new();
-    let mut decisions: Vec<Receipt> = state.load(routing::HISTORY)?.unwrap_or_default();
-    let mut allowance = allowance;
+    let mut upstream = Rpc::connect_raw(upstream, RELAY_FRAME).await?;
     loop {
         tokio::select! {
-            status = client.wait() => return client_result(status?),
             inbound = downstream.next() => {
                 match inbound.transpose()? {
                     Some(Message::Text(text)) => {
                         let mut message: Value = serde_json::from_str(&text)?;
-                        if let Err(error) = route_turn(&mut message, catalog, prefs, allowance, &decisions, &mut threads) {
+                        let routed = shared.borrow_mut().route(&mut message, conn);
+                        if let Err(error) = routed {
                             downstream.send(Message::Text(json!({"id":message["id"],"error":{"code":-32602,"message":error.to_string()}}).to_string().into())).await?;
                             continue;
                         }
                         upstream.send(message).await?;
                     }
                     Some(Message::Ping(_)) => downstream.flush().await?,
-                    Some(Message::Close(_)) | None => break,
+                    Some(Message::Close(_)) | None => return Ok(()),
                     Some(Message::Pong(_)) => (),
                     _ => return Err("Unexpected terminal relay frame".into()),
                 }
             }
             outgoing = upstream.receive() => {
                 let message = outgoing?;
-                observe(&message, &mut threads, &mut allowance, state, &mut decisions)?;
-                downstream.send(Message::Text(message.to_string().into())).await?;
+                let outbound = shared.borrow_mut().observe(&message, conn);
+                if !outbound.swallow {
+                    downstream.send(Message::Text(message.to_string().into())).await?;
+                }
+                if let Some(request) = outbound.server {
+                    upstream.send(request).await?;
+                }
+                if let Some(notice) = outbound.client {
+                    downstream.send(Message::Text(notice.to_string().into())).await?;
+                }
             }
         }
     }
-    client_result(client.wait().await?)
 }
 
 fn client_result(status: std::process::ExitStatus) -> Result<()> {
@@ -119,11 +257,9 @@ fn client_result(status: std::process::ExitStatus) -> Result<()> {
 
 fn route_turn(
     message: &mut Value,
-    catalog: &Catalog,
-    prefs: &Preferences,
-    allowance: Option<f64>,
-    history: &[Receipt],
+    routes: &Routing,
     threads: &mut HashMap<String, Thread>,
+    conn: u64,
 ) -> Result<()> {
     let method = message["method"].as_str().unwrap_or_default();
     if !matches!(method, "turn/start" | "thread/settings/update") {
@@ -167,12 +303,13 @@ fn route_turn(
     demand.image = input
         .iter()
         .any(|item| matches!(item["type"].as_str(), Some("image" | "localImage")));
+    demand.follow_up(&objective, thread.previous.as_ref());
     let receipt = routing::select(
-        catalog,
-        prefs,
+        routes.catalog,
+        routes.prefs,
         &demand,
-        allowance,
-        history,
+        routes.allowance,
+        &routes.history,
         thread.previous.as_ref(),
     )?;
     params["model"] = json!(&receipt.model);
@@ -186,11 +323,14 @@ fn route_turn(
         settings.insert("reasoning_effort".into(), json!(&receipt.effort));
     }
     thread.pending = Some(Pending {
+        conn,
         request: message["id"].clone(),
         turn_id: None,
         receipt,
         started: Instant::now(),
-        tool_failures: 0,
+        objective,
+        failing: HashMap::new(),
+        switch: None,
     });
     Ok(())
 }
@@ -198,51 +338,96 @@ fn route_turn(
 fn observe(
     message: &Value,
     threads: &mut HashMap<String, Thread>,
-    allowance: &mut Option<f64>,
-    state: &State,
-    history: &mut Vec<Receipt>,
-) -> Result<()> {
+    routes: &mut Routing,
+    conn: u64,
+) -> Result<Outbound> {
+    let mut outbound = Outbound::default();
     let params = &message["params"];
     if message["method"] == "account/rateLimits/updated" {
         if let Some(limit) = routing::remaining(params) {
-            *allowance = Some(limit);
+            routes.allowance = Some(limit);
         }
-        return Ok(());
+        return Ok(outbound);
     }
     if message["method"].is_null() {
-        if let Some(thread) = threads.values_mut().find(|t| {
-            t.pending
+        for (id, thread) in threads.iter_mut() {
+            let Some(pending) = thread.pending.as_mut().filter(|p| p.conn == conn) else {
+                continue;
+            };
+            if pending
+                .switch
                 .as_ref()
-                .is_some_and(|p| p.request == message["id"])
-        }) {
-            if message["error"].is_object() {
-                thread.pending = None;
-            } else if let Some(pending) = &mut thread.pending {
-                pending.turn_id = message["result"]["turn"]["id"].as_str().map(str::to_owned);
+                .is_some_and(|(sent, _)| message["id"] == sent.as_str())
+            {
+                outbound.swallow = true;
+                let (_, next) = pending.switch.take().ok_or("Missing model switch")?;
+                // Only an acknowledged update is recorded or announced as a switch.
+                if message["result"]["status"] == "applied" {
+                    let mut missed = pending.receipt.clone();
+                    missed.completed = Some(false);
+                    routes.record(missed);
+                    outbound.client = Some(json!({"method": "warning", "params": {
+                        "threadId": id,
+                        "message": format!("AUTO switched to {} {} for the next step: {}",
+                            next.model, next.effort.as_deref().unwrap_or(""), next.reason)}}));
+                    pending.receipt = next;
+                }
+                break;
+            }
+            if pending.request == message["id"] {
+                if message["error"].is_object() {
+                    thread.pending = None;
+                } else {
+                    pending.turn_id = message["result"]["turn"]["id"].as_str().map(str::to_owned);
+                }
+                break;
             }
         }
-        return Ok(());
+        return Ok(outbound);
     }
-    let Some(thread) = params["threadId"]
-        .as_str()
-        .and_then(|id| threads.get_mut(id))
-    else {
-        return Ok(());
+    let Some(id) = params["threadId"].as_str() else {
+        return Ok(outbound);
     };
-    let Some(pending) = &mut thread.pending else {
-        return Ok(());
+    let Some(thread) = threads.get_mut(id) else {
+        return Ok(outbound);
     };
+    let Some(pending) = thread.pending.as_mut().filter(|p| p.conn == conn) else {
+        return Ok(outbound);
+    };
+    let current_turn = pending.turn_id.as_deref() == params["turnId"].as_str();
     match message["method"].as_str() {
         Some("turn/started") => pending.turn_id = params["turn"]["id"].as_str().map(str::to_owned),
-        Some("item/completed") if pending.turn_id.as_deref() == params["turnId"].as_str() => {
-            let item = &params["item"];
-            if item["type"] == "commandExecution"
-                && item["exitCode"].as_i64().is_some_and(|code| code != 0)
+        Some("item/completed") if current_turn => {
+            if !note_command(&params["item"], &mut pending.failing)
+                || pending.failures() < 2
+                || pending.switch.is_some()
+                || thread.manual
             {
-                pending.tool_failures = pending.tool_failures.saturating_add(1);
+                return Ok(outbound);
             }
+            let demand = Demand::assess(&pending.objective, "repair", pending.failures());
+            if demand.level <= pending.receipt.level {
+                return Ok(outbound);
+            }
+            let next = routing::select(
+                routes.catalog,
+                routes.prefs,
+                &demand,
+                routes.allowance,
+                &routes.history,
+                None,
+            )?;
+            if next.model == pending.receipt.model && next.effort == pending.receipt.effort {
+                return Ok(outbound);
+            }
+            thread.switches += 1;
+            let request = format!("autorouter-switch-{}", thread.switches);
+            outbound.server = Some(json!({"id": request, "method": "turn/settings/update",
+                "params": {"threadId": id, "turnId": pending.turn_id,
+                           "model": next.model, "effort": next.effort}}));
+            pending.switch = Some((request, next));
         }
-        Some("model/rerouted") if pending.turn_id.as_deref() == params["turnId"].as_str() => {
+        Some("model/rerouted") if current_turn => {
             if let Some(model) = params["toModel"].as_str().filter(|model| identifier(model)) {
                 pending.receipt.model = model.to_owned();
             }
@@ -250,26 +435,123 @@ fn observe(
         Some("turn/completed") if pending.turn_id.as_deref() == params["turn"]["id"].as_str() => {
             let status = &params["turn"]["status"];
             let mut receipt = pending.receipt.clone();
+            let failures = pending.failures();
             thread.failures = match status.as_str() {
-                Some("completed") => pending.tool_failures,
-                Some("failed") => thread.failures.saturating_add(1).max(pending.tool_failures),
+                Some("completed") => failures,
+                Some("failed") => thread.failures.saturating_add(1).max(failures),
                 _ => thread.failures,
             };
             receipt.completed = match status.as_str() {
-                Some("completed") => Some(pending.tool_failures == 0),
+                Some("completed") => Some(failures == 0),
                 Some("failed") => Some(false),
                 _ => None,
             };
             receipt.elapsed_ms = Some(pending.started.elapsed().as_millis() as u64);
-            routing::record(state, receipt.clone())?;
-            history.push(receipt.clone());
-            if history.len() > 128 {
-                history.remove(0);
-            }
+            routes.record(receipt.clone());
             thread.previous = Some(receipt);
             thread.pending = None;
         }
         _ => (),
     }
-    Ok(())
+    Ok(outbound)
+}
+
+/// Returns true when a command newly failed. Searches and reads exit non-zero routinely.
+fn note_command(item: &Value, failing: &mut HashMap<String, u8>) -> bool {
+    let (Some(command), Some(code)) = (item["command"].as_str(), item["exitCode"].as_i64()) else {
+        return false;
+    };
+    if code == 0 {
+        failing.remove(command);
+        return false;
+    }
+    let inspection = item["commandActions"].as_array().is_some_and(|actions| {
+        !actions.is_empty()
+            && actions.iter().all(|action| {
+                matches!(
+                    action["type"].as_str(),
+                    Some("read" | "listFiles" | "search")
+                )
+            })
+    });
+    if inspection || (failing.len() >= 64 && !failing.contains_key(command)) {
+        return false;
+    }
+    let count = failing.entry(command.to_owned()).or_default();
+    *count = count.saturating_add(1);
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::routing::tests::catalog;
+
+    fn command(code: i64, kind: &str) -> Value {
+        json!({"method": "item/completed", "params": {"threadId": "t", "turnId": "u", "item": {
+            "type": "commandExecution", "command": "cargo test", "exitCode": code,
+            "commandActions": [{"type": kind}]}}})
+    }
+
+    #[test]
+    fn repeated_failures_switch_within_the_turn_and_only_once_applied() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+        let state = State::open(dir.path().into()).unwrap();
+        let (catalog, prefs) = (catalog(), Preferences::default());
+        let mut routes = Routing {
+            catalog: &catalog,
+            prefs: &prefs,
+            state: &state,
+            allowance: None,
+            history: Vec::new(),
+        };
+        let mut threads = HashMap::new();
+        let mut start = json!({"id": 7, "method": "turn/start", "params": {"threadId": "t",
+            "input": [{"type": "text", "text": "Add a flag to the parser"}]}});
+        route_turn(&mut start, &routes, &mut threads, 1).unwrap();
+        assert_eq!(start["params"]["model"], "gpt-6.2-sol");
+        let see =
+            |m: Value, threads: &mut _, routes: &mut _| observe(&m, threads, routes, 1).unwrap();
+        see(
+            json!({"id": 7, "result": {"turn": {"id": "u"}}}),
+            &mut threads,
+            &mut routes,
+        );
+        for quiet in [command(1, "search"), command(1, "unknown")] {
+            assert!(see(quiet, &mut threads, &mut routes).server.is_none());
+        }
+        let other = observe(&command(1, "unknown"), &mut threads, &mut routes, 2).unwrap();
+        assert!(
+            other.server.is_none(),
+            "another connection's copy is ignored"
+        );
+        let switch = see(command(1, "unknown"), &mut threads, &mut routes);
+        let request = switch.server.unwrap();
+        assert_eq!(request["method"], "turn/settings/update");
+        assert_eq!(request["params"]["model"], "gpt-6.3-astra");
+        assert!(
+            switch.client.is_none(),
+            "not announced before the engine applies it"
+        );
+        let applied = see(
+            json!({"id": request["id"], "result": {"status": "applied"}}),
+            &mut threads,
+            &mut routes,
+        );
+        assert!(applied.swallow && applied.client.is_some());
+        see(command(0, "unknown"), &mut threads, &mut routes);
+        see(
+            json!({"method": "turn/completed", "params": {"threadId": "t",
+                "turn": {"id": "u", "status": "completed"}}}),
+            &mut threads,
+            &mut routes,
+        );
+        let last = routes.history.last().unwrap();
+        assert_eq!(
+            (last.model.as_str(), last.completed),
+            ("gpt-6.3-astra", Some(true))
+        );
+        assert_eq!(routes.history[0].completed, Some(false));
+    }
 }

@@ -142,6 +142,8 @@ fn controlled_config(command: &mut Command, prefs: &Preferences, code_host: bool
         "--disable"
     };
     command.args([code, "code_mode"]);
+    // Lets the relay change model or effort between the sampling steps of one turn.
+    command.args(["--enable", "step_model_switching"]);
 }
 
 fn has_code_host() -> Result<bool> {
@@ -230,10 +232,16 @@ async fn live(state: &State, rpc: &mut Rpc, refresh: bool) -> Result<(Value, Cat
 async fn require_included(rpc: &mut Rpc) -> Result<Value> {
     let limits = rpc.call("account/rateLimits/read", json!({})).await?;
     if !included_only(&limits) {
-        return Err(
-            "Included ChatGPT usage is exhausted, unverified, or can spill over into credits"
+        return Err(match registry::exhausted_for(&limits) {
+            Some(wait) => format!(
+                "Included ChatGPT usage is exhausted. It resets in {}h {:02}m. Saved sessions are unchanged; resume then.",
+                wait / 3600,
+                wait % 3600 / 60
+            ),
+            None => "Included ChatGPT usage is exhausted, unverified, or can spill over into credits"
                 .into(),
-        );
+        }
+        .into());
     }
     Ok(limits)
 }
@@ -343,10 +351,12 @@ async fn preferences(key: &str, args: &[String], state: &State) -> Result<()> {
     if !args.is_empty() {
         state.save(PREFS, &prefs)?;
     }
+    // Before a task exists, AUTO has not chosen a model or an effort.
     print_json(&json!({
-        "model": chosen.model.model,
+        "mode": if automatic { "AUTO" } else { "MANUAL" },
+        "model": if automatic { "auto" } else { &chosen.model.model },
         "source": if automatic { "automatic" } else { chosen.source },
-        "effort": chosen.effort,
+        "effort": if automatic { prefs.effort.as_deref().or(Some("auto")) } else { chosen.effort },
         "supportedEfforts": chosen.model.supported_reasoning_efforts,
         "speed": chosen.speed,
         "serviceTiers": chosen.model.service_tiers,
@@ -486,7 +496,9 @@ async fn route_command(args: &[String], state: &State) -> Result<()> {
         [command, rest @ ..] if command == "explain" => {
             let mut rpc = connect(state, false).await?;
             let (_, catalog) = live(state, &mut rpc, false).await?;
-            let allowance = routing::remaining(&require_included(&mut rpc).await?);
+            // Explaining a route costs no inference, so it also works at an exhausted window.
+            let limits = rpc.call("account/rateLimits/read", json!({})).await?;
+            let allowance = routing::remaining(&limits);
             let demand = routing::Demand::assess(&rest.join(" "), "", 0);
             print_json(&json!(routing::select(
                 &catalog, &prefs, &demand, allowance, &history, None

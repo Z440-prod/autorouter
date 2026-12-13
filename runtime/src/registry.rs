@@ -309,6 +309,21 @@ fn limited_windows(entry: &Value) -> Vec<Value> {
     }).collect()
 }
 
+/// Seconds until every spent window has reset, when the provider says when that is.
+pub fn exhausted_for(value: &Value) -> Option<u64> {
+    let entries: Vec<&Value> = match value["rateLimitsByLimitId"].as_object() {
+        Some(limits) if !limits.is_empty() => limits.values().collect(),
+        _ => vec![&value["rateLimits"]],
+    };
+    entries
+        .into_iter()
+        .flat_map(|entry| [&entry["primary"], &entry["secondary"]])
+        .filter(|window| window["usedPercent"].as_f64().is_some_and(|u| u >= 100.0))
+        .filter_map(|window| window["resetsAt"].as_u64())
+        .max()
+        .and_then(|reset| reset.checked_sub(now()))
+}
+
 pub fn included_only(value: &Value) -> bool {
     fn safe(entry: &Value) -> bool {
         entry["credits"]["hasCredits"].as_bool() == Some(false)
