@@ -202,6 +202,104 @@ class ContinuousMemory(unittest.TestCase):
         self.write("legacy.md", [f"git_revision: {self.git('rev-parse', 'HEAD')}"])
         self.assertNotIn("legacy.md", self.search(repo=other))
 
+    def knowledge(self, *args, **options):
+        return json.loads(self.run_("knowledge", *args, **options))
+
+    def test_search_shows_task_and_architecture_knowledge_with_provenance(self):
+        note = self.learn()
+        architecture = self.home / "Documents/AutoRouter-Brain/Architecture"
+        architecture.mkdir(parents=True)
+        (architecture / "values.md").write_text("# Why the migration value is global\n")
+        time.sleep(2.1)
+        found = self.knowledge("search", "migration value")
+        record, = found["records"]
+        self.assertEqual((record["path"], record["state"]), (note.name, "revalidation-required"))
+        self.assertEqual(record["depends"], ["a.py", "pyproject.toml"])
+        self.assertEqual(record["tools"], ["python3"])
+        for key in ("project", "git_revision", "created", "reason"):
+            self.assertTrue(record[key], key)
+        self.assertEqual([n["state"] for n in found["obsidian"]], ["historical"])
+        only = self.knowledge("search", "migration value", "--state", "historical")
+        self.assertEqual((only["records"], len(only["obsidian"])), ([], 1))
+        self.run_("knowledge", "search", "x", "--state", "certain", code=1)
+
+        other = self.home / "other"
+        other.mkdir()
+        self.git("init", "-q", repo=other)
+        self.commit("another history", repo=other)
+        self.grant(other)
+        here, self.repo = self.repo, other
+        self.assertEqual(self.knowledge("search", "migration value")["records"], [])
+        self.repo = here
+
+    def test_a_record_is_verified_only_when_its_check_passes(self):
+        save = ("record", "--class", "finding", "--depends", "a.py")
+        self.run_("knowledge", *save, "The migration value is one", "--", "false", code=1)
+        self.assertEqual(list(self.vault.glob("*.md")), [])
+        unchecked = self.knowledge(*save, "The migration value might be cached")
+        checked = self.knowledge(*save, "The migration value is one", "--", "grep", "-q", "1", "a.py")
+        outside = self.knowledge(*save, "--interface", "billing-api 3",
+                                 "The migration value matches billing", "--", "true")
+        self.assertEqual((unchecked["status"], checked["status"]), ("unverified", "verified"))
+        self.assertTrue(self.knowledge(*save, "The migration value is one", "--",
+                                       "grep", "-q", "1", "a.py")["duplicate"])
+        found = self.search()
+        self.assertEqual(found[unchecked["note"]]["reason"], "never verified")
+        self.assertEqual(found[checked["note"]]["state"], "verified")
+        self.assertEqual(found[outside["note"]]["state"], "historical")
+        self.assertIn("billing-api 3", found[outside["note"]]["reason"])
+        self.run_("knowledge", *save, "password: hunter2-not-real", code=1)
+        self.run_("knowledge", "record", "--class", "preference", "Always do this", code=1)
+        self.run_("knowledge", "record", "--class", "finding", "--depends", "../x", "y", code=1)
+
+    def test_changed_tools_and_build_settings_require_revalidation(self):
+        saved = self.knowledge("record", "--class", "finding", "--depends", "a.py",
+                               "The migration value", "--", "true", NODE_ENV="production")
+        text = (self.vault / saved["note"]).read_text()
+        self.assertIn(" python3\n", text)
+        self.assertNotIn("production", text)
+        self.env["NODE_ENV"] = "production"
+        self.assertEqual(self.state(saved["note"])[0], "verified")
+        self.env["NODE_ENV"] = "development"
+        self.assertEqual(self.state(saved["note"]),
+                         ("revalidation-required", "build environment settings differ"))
+        self.env["NODE_ENV"] = "production"
+        fake = self.home / "bin/python3"
+        fake.parent.mkdir()
+        fake.write_text("#!/bin/sh\necho Python 9.9\n")
+        fake.chmod(0o755)
+        self.env["PATH"] = f"{fake.parent}:{self.env['PATH']}"
+        self.assertEqual(self.state(saved["note"]),
+                         ("revalidation-required", "the python3 version changed"))
+
+    def hook(self, event, session="s1", **fields):
+        payload = json.dumps({"session_id": session, "cwd": str(self.repo), **fields})
+        out = self.run_("context", "hook", event, stdin=payload)
+        if event != "user-prompt" or not out:
+            return out
+        reply = json.loads(out)["hookSpecificOutput"]
+        self.assertEqual(reply["hookEventName"], "UserPromptSubmit")
+        return reply["additionalContext"]
+
+    def test_the_claude_prompt_hook_tells_each_change_once_and_needs_its_own_grant(self):
+        saved = self.knowledge("record", "--class", "finding", "--depends", "a.py",
+                               "The migration value is one", "--", "true")["note"]
+        ask = {"prompt": "Explain the migration value and its risks"}
+        time.sleep(2.1)
+        self.assertEqual(self.hook("user-prompt", **ask), "", "codex's grant is not claude's")
+        self.run_("workspace", "--target", "claude-code", "--vault", str(self.vault))
+        first = self.hook("user-prompt", **ask)
+        self.assertIn(f"[verified] {saved}", first)
+        self.assertEqual(self.hook("user-prompt", **ask), "", "repeated")
+        (self.repo / "a.py").write_text("VALUE = 7\n")
+        self.assertIn(f"[revalidation-required] {saved}", self.hook("user-prompt", prompt="go on"))
+        self.hook("pre-compact")
+        self.assertIn(saved, self.hook("user-prompt", **ask), "not restored after compaction")
+        self.assertEqual(self.hook("user-prompt", session="s2", prompt="list files"), "")
+        self.context("off")
+        self.assertEqual(self.hook("user-prompt", session="s3", **ask), "")
+        self.assertEqual(self.run_("context", "hook", "user-prompt", stdin="not json"), "")
+
     @unittest.skipUnless(OLD_RELEASE.is_file(), "the previous release is not installed")
     def test_an_index_and_note_written_by_the_previous_release_still_work(self):
         head = self.git("rev-parse", "HEAD")

@@ -1114,13 +1114,27 @@ fn admin(args: &[String]) -> Result<()> {
 
 /// `graph status|refresh|query [QUERY]` and `knowledge search QUERY`.
 fn knowledge(action: &str, args: &[String]) -> Result<()> {
-    let usage = "Usage: autorouter graph status|refresh|query TOPIC [--project autorouter|native] [--force], or autorouter knowledge search TOPIC";
+    let usage = "Usage: autorouter graph status|refresh|query TOPIC [--project autorouter|native] [--force], or autorouter knowledge search TOPIC [--state STATE], or autorouter knowledge record";
+    if action == "knowledge" && args.first().is_some_and(|a| a == "record") {
+        return print_json(&autorouter_runtime::fusion::knowledge::record(&args[1..])?);
+    }
     let (mut project, mut force, mut words) = (None, false, Vec::new());
+    let mut state = None;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--project" => project = Some(rest.next().ok_or(usage)?.as_str()),
             "--force" => force = true,
+            "--state" if action == "knowledge" => {
+                let wanted = rest.next().ok_or(usage)?.as_str();
+                if !autorouter_runtime::fusion::knowledge::STATES.contains(&wanted) {
+                    return Err(
+                        "--state is verified, historical, revalidation-required or superseded"
+                            .into(),
+                    );
+                }
+                state = Some(wanted);
+            }
             _ if arg.starts_with('-') => return Err(usage.into()),
             _ => words.push(arg.as_str()),
         }
@@ -1156,8 +1170,17 @@ fn knowledge(action: &str, args: &[String]) -> Result<()> {
         ("knowledge", ["search", topic]) if !embeddings(&local) => {
             let mut server =
                 mcp::Server::new(local.state.clone(), local.projects.clone(), &local.vault)?;
-            print_json(&server.knowledge(&json!({
-                "query": topic, "project": project.unwrap_or("autorouter")}))?)
+            let mut found = server.knowledge(&json!({
+                "query": topic, "project": project.unwrap_or("autorouter")}))?;
+            if autorouter_runtime::context::enabled() {
+                autorouter_runtime::fusion::knowledge::search(
+                    topic,
+                    state,
+                    &local.vault,
+                    &mut found,
+                )?;
+            }
+            print_json(&found)
         }
         ("knowledge", _) if embeddings(&local) => {
             let forwarded: Vec<String> = args.to_vec();

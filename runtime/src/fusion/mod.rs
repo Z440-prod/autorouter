@@ -3,6 +3,7 @@
 pub mod admit;
 pub mod git;
 pub mod hosts;
+pub mod knowledge;
 pub mod local;
 pub mod ops;
 pub mod protocol;
@@ -168,6 +169,48 @@ fn learn(root: &Path, id: &str) {
         // A missing grant is the common case, and a note is never worth failing a finished task.
         let _ = ops::save_note(root, id);
     }
+}
+
+/// Whether the operator granted this repository's notes to the provider's host.
+pub(crate) fn memory_granted(root: &Path, provider: &str) -> bool {
+    let host = if provider == "anthropic" {
+        "claude-code"
+    } else {
+        "codex"
+    };
+    profile(root).is_some_and(|p| {
+        p["root"].as_str() == root.to_str()
+            && p["vault"].as_str().is_some_and(|v| !v.is_empty())
+            && protocol::text_list(&p["hosts"]).iter().any(|h| h == host)
+    })
+}
+
+/// Notes matching a query, judged against the checkout.
+pub(crate) fn recall_notes(
+    root: &Path,
+    provider: &str,
+    query: &str,
+) -> Result<Vec<serde_json::Value>> {
+    admit::notes(root, provider, query).map_err(|e| e.to_string().into())
+}
+
+/// Judges notes again; those that are gone, foreign or superseded are dropped.
+pub(crate) fn rejudge(
+    root: &Path,
+    notes: Vec<serde_json::Value>,
+) -> Result<Vec<serde_json::Value>> {
+    if notes.is_empty() {
+        return Ok(notes);
+    }
+    let vault = profile(root)
+        .and_then(|p| p["vault"].as_str().map(PathBuf::from))
+        .ok_or("No vault is granted")?;
+    let identity = format!("{:x}", Sha256::digest(vault.as_os_str().as_bytes()));
+    let database = workspace_dir(root)?.join(format!("{identity}.sqlite"));
+    let mut memory = autorouter_core::memory::Memory::open(&vault, &database)?;
+    memory.ensure_current()?;
+    let judged = autorouter_core::validity::judge(&memory, root, notes)?;
+    Ok(autorouter_core::validity::select(judged))
 }
 
 /// The workspace settings the operator saved for this repository.

@@ -7,6 +7,7 @@
 
 pub mod context;
 pub mod fusion;
+pub mod recall;
 pub mod registry;
 pub mod routing;
 pub mod rpc;

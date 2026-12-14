@@ -17,6 +17,86 @@ pub const MAX_DEPENDS: usize = 64;
 /// The recorded hash of a path that did not exist.
 pub const ABSENT: &str = "absent";
 
+/// Programs whose version can be recorded, with the arguments that print it. A note only ever
+/// selects from this list.
+const TOOLS: [(&str, &[&str]); 5] = [
+    ("rustc", &["-V"]),
+    ("node", &["--version"]),
+    ("python3", &["--version"]),
+    ("go", &["version"]),
+    ("cc", &["--version"]),
+];
+
+/// Build settings that change behaviour and are not secrets. Only a hash of them is stored.
+const SETTINGS: [&str; 11] = [
+    "RUSTFLAGS",
+    "CARGO_BUILD_TARGET",
+    "NODE_ENV",
+    "GOOS",
+    "GOARCH",
+    "GOFLAGS",
+    "CC",
+    "CXX",
+    "CFLAGS",
+    "CXXFLAGS",
+    "LDFLAGS",
+];
+
+/// The programs whose version matters to these files.
+pub fn tools_for<'a>(paths: impl IntoIterator<Item = &'a str>) -> Vec<&'static str> {
+    let mut found = HashSet::new();
+    for path in paths {
+        let name = path.rsplit('/').next().unwrap_or(path);
+        let tool = match (name, name.rsplit_once('.').map_or("", |n| n.1)) {
+            ("Cargo.toml" | "Cargo.lock" | "rust-toolchain" | "rust-toolchain.toml", _)
+            | (_, "rs") => "rustc",
+            ("package.json" | "package-lock.json" | "pnpm-lock.yaml" | "yarn.lock", _)
+            | (_, "js" | "mjs" | "cjs" | "ts" | "tsx") => "node",
+            ("pyproject.toml" | "requirements.txt" | "uv.lock" | "poetry.lock", _) | (_, "py") => {
+                "python3"
+            }
+            ("go.mod" | "go.sum", _) | (_, "go") => "go",
+            ("Makefile" | "CMakeLists.txt", _) | (_, "c" | "cc" | "cpp" | "h" | "hpp") => "cc",
+            _ => continue,
+        };
+        found.insert(tool);
+    }
+    TOOLS
+        .iter()
+        .map(|t| t.0)
+        .filter(|t| found.contains(t))
+        .collect()
+}
+
+/// A hash of what the program reports. It runs from `/`, so that nothing in a repository can
+/// choose which program that is.
+pub fn tool_version(name: &str) -> Option<String> {
+    let (name, args) = TOOLS.iter().find(|t| t.0 == name)?;
+    let output = Command::new("timeout")
+        .arg("5")
+        .arg(name)
+        .args(*args)
+        .current_dir("/")
+        .env("RUSTUP_AUTO_INSTALL", "0")
+        .env("GOTOOLCHAIN", "local")
+        .output()
+        .ok()
+        .filter(|o| o.status.success())?;
+    Some(digest(&output.stdout))
+}
+
+pub fn settings_fingerprint() -> String {
+    let set: Vec<u8> = SETTINGS
+        .iter()
+        .filter_map(|name| {
+            let value = std::env::var_os(name)?;
+            Some([name.as_bytes(), b"=", value.as_encoded_bytes(), b"\0"].concat())
+        })
+        .flatten()
+        .collect();
+    digest(&set)
+}
+
 /// Ordered by how far a reader may rely on it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum State {
@@ -51,6 +131,10 @@ pub struct Record {
     pub partial: bool,
     pub supersedes: Vec<String>,
     pub superseded: bool,
+    pub tools: Vec<(String, String)>,
+    pub settings: Option<String>,
+    /// Dependencies outside this machine's files, which nothing here can check.
+    pub interfaces: Vec<String>,
 }
 
 pub fn parse(frontmatter: &str) -> Record {
@@ -69,6 +153,12 @@ pub fn parse(frontmatter: &str) -> Record {
             "partial" => record.partial = value == "true",
             "supersedes" => record.supersedes.push(value.to_owned()),
             "superseded_by" => record.superseded = true,
+            "tool" => match value.split_once(' ') {
+                Some((hash, name)) => record.tools.push((hash.to_owned(), name.to_owned())),
+                None => record.partial = true,
+            },
+            "env" => record.settings = Some(value.to_owned()),
+            "interface" => record.interfaces.push(value.chars().take(80).collect()),
             "depends" => match value.split_once(' ') {
                 Some((hash, path)) => record.depends.push((hash.to_owned(), path.to_owned())),
                 None => record.partial = true,
@@ -147,6 +237,11 @@ pub fn committed(root: &Path, revision: &str, path: &str) -> Option<String> {
     }
 }
 
+/// The hash of a path as it is in the working tree now.
+pub fn fingerprint(root: &Path, path: &str) -> Option<String> {
+    Checker::new(root).current(path)
+}
+
 /// Judges records against one checkout, hashing each file at most once.
 pub struct Checker {
     root: PathBuf,
@@ -175,6 +270,13 @@ impl Checker {
             .project
             .as_deref()
             .is_some_and(|p| p != "global" && Some(p) != self.project.as_deref())
+    }
+
+    fn version(&mut self, tool: &str) -> Option<String> {
+        self.hashes
+            .entry(format!("\0{tool}"))
+            .or_insert_with(|| tool_version(tool))
+            .clone()
     }
 
     /// The working-tree content of a dependency, committed or not.
@@ -269,16 +371,41 @@ impl Checker {
                 None => return state(State::Revalidation, &format!("{path} cannot be checked")),
             }
         }
+        for (hash, tool) in &record.tools {
+            match self.version(tool) {
+                Some(now) if now == *hash => (),
+                Some(_) => {
+                    return state(State::Revalidation, &format!("the {tool} version changed"));
+                }
+                None => return state(State::Revalidation, &format!("{tool} cannot be checked")),
+            }
+        }
+        if record
+            .settings
+            .as_ref()
+            .is_some_and(|recorded| *recorded != settings_fingerprint())
+        {
+            return state(State::Revalidation, "build environment settings differ");
+        }
         if (record.depends.is_empty() || record.partial) && !self.unmoved(record) {
             return state(State::Revalidation, "its dependencies are not all known");
         }
-        if record.class == "failure" {
+        if !record.interfaces.is_empty() {
+            let names = record.interfaces.join(", ");
+            state(
+                State::Historical,
+                &format!("external dependency not checked: {names}"),
+            )
+        } else if record.class == "failure" {
             state(
                 State::Historical,
                 &format!("an approach that failed at {at}"),
             )
         } else {
-            state(State::Verified, "recorded dependencies are unchanged")
+            state(
+                State::Verified,
+                "recorded files and versions are unchanged; behaviour was not re-run",
+            )
         }
     }
 

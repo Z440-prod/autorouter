@@ -24,7 +24,7 @@ autorouter context on|off            # runtime delivery; installed files still l
 | Canonical text and markers | `runtime/core/src/context_policy.md`, `runtime/core/src/context.rs` |
 | Delivery and the command | `runtime/src/context.rs` |
 | Codex | `$CODEX_HOME/AGENTS.override.md` if it has text, else `$CODEX_HOME/AGENTS.md` (`~/.codex`) |
-| Claude Code | `~/.claude/CLAUDE.md`, skill `~/.claude/skills/context-engineering/`, one `PreCompact` hook |
+| Claude Code | `~/.claude/CLAUDE.md`, skill `~/.claude/skills/context-engineering/`, `PreCompact` and `UserPromptSubmit` hooks |
 | Backups | `~/.local/state/autorouter/context-backups/<milliseconds>/` |
 
 ## One copy per conversation
@@ -108,18 +108,42 @@ needed `status: verified`, `project:`, `git_revision:`, `depends: <sha256> <path
 `supersedes: <file name>`. `preference` and `practice` hold regardless of code; without `project:`
 they apply wherever the vault is granted.
 
-Not covered: symbol-level findings (a change anywhere in the file counts); the global memory server
-used by interactive sessions and `autorouter knowledge search`, which search as before. The latter
-reads only the vault's `Architecture` folder, so it does not list task records. Code is in
-`autorouter_core::validity` and `runtime/src/fusion/record.rs`.
+### Where notes are delivered
+
+| Path | How | Needs a grant for |
+| --- | --- | --- |
+| `run`, `fusion`, jobs, role workers | in the assembled prompt, or the knowledge tool | the provider's host |
+| `autorouter` terminals, resumed included | the relay adds them to a turn as untrusted context; the engine records them only when they change | `codex` |
+| Claude Code | `UserPromptSubmit` hook, printed only when they change; reset by compaction | `claude-code` |
+| `autorouter knowledge search` | `records`, plus states on `Architecture` notes; `--state` filters | any |
+
+A conversation carries at most three notes. Short routine prompts retrieve nothing new, but notes
+already given are judged again. No model is called.
+
+Interactive and Claude Code conversations save nothing by themselves: nothing there proves a claim.
+`autorouter knowledge record --class finding --depends FILE "what you found" -- CHECK COMMAND` saves
+one, verified only if the check passes at that moment. The check is chosen by whoever saves, so
+`verified` means that command passed, not that the sentence was proved.
+
+### Other dependencies
+
+Records also hold the version of the compiler or interpreter their files imply (`rustc`, `node`,
+`python3`, `go`, `cc`), and a hash of build settings such as `RUSTFLAGS` and `NODE_ENV`; values are
+never stored. `--interface "NAME VERSION"` names something that cannot be checked here, and such a
+record is never `verified`. Tool versions are those found on `PATH` from `/`.
+
+Not covered: symbol-level findings (a change anywhere in the file counts); `autorouter exec` and
+plain `codex`, which get the policy but no notes; the `autorouter-memory` server's own search tools,
+which return unjudged text. Code is in `autorouter_core::validity`, `runtime/src/recall.rs` and
+`runtime/src/fusion/record.rs`.
 
 ## Limitations
 
 - Loading a policy is not proof a model follows it.
 - A record's dependencies are the files a task changed, read through its tools, cited or named in a
-  check, plus package manifests above them. A file read by a shell command, an external service, an
-  environment variable or a toolchain version is not seen, so `verified` means those recorded files
-  are unchanged, not that behaviour is.
+  check, plus manifests above them. A file read by a shell command, an external service or an
+  unlisted environment variable is not seen, so `verified` means what was recorded is unchanged, not
+  that behaviour is.
 - One live two-phase Fusion task failed with the policy installed: the worker wrongly concluded its
   writing tools were read-only. It did not recur in 9 further runs with the policy, so the cause is
   not established. The worker instructions now state that the writing tools work.

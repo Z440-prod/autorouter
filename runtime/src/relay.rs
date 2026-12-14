@@ -26,6 +26,9 @@ struct Thread {
     announced: Option<(String, Option<String>)>,
     failures: u8,
     manual: bool,
+    cwd: Option<std::path::PathBuf>,
+    /// The project notes this conversation has been given.
+    notes: Vec<Value>,
 }
 
 struct Pending {
@@ -80,10 +83,19 @@ struct Shared<'a> {
 
 impl Shared<'_> {
     fn route(&mut self, message: &mut Value, conn: u64) -> Result<Option<Value>> {
-        route_turn(message, &self.routes, &mut self.threads, conn)
+        let notice = route_turn(message, &self.routes, &mut self.threads, conn)?;
+        recall(message, &self.cwd, &mut self.threads);
+        Ok(notice)
     }
 
     fn observe(&mut self, message: &Value, conn: u64) -> Outbound {
+        // The folder of a new or resumed thread is in the server's answer.
+        let started = &message["result"]["thread"];
+        if let (Some(id), Some(cwd)) = (started["id"].as_str(), started["cwd"].as_str())
+            && (self.threads.contains_key(id) || self.threads.len() < 128)
+        {
+            self.threads.entry(id.into()).or_default().cwd = Some(cwd.into());
+        }
         observe(message, &mut self.threads, &mut self.routes, conn).unwrap_or_default()
     }
 }
@@ -300,6 +312,44 @@ fn client_result(status: std::process::ExitStatus) -> Result<()> {
         Ok(())
     } else {
         Err(format!("Native terminal exited with {status}").into())
+    }
+}
+
+/// Attaches the project notes to a user's turn as untrusted context under one key. The engine
+/// records an entry again only when its text changes, so unchanged notes are not repeated.
+fn recall(message: &mut Value, fallback: &str, threads: &mut HashMap<String, Thread>) {
+    // Turns the terminal starts for itself, such as naming a session, ask for a fixed shape.
+    if message["method"] != "turn/start" || !message["params"]["outputSchema"].is_null() {
+        return;
+    }
+    let Some(thread) = message["params"]["threadId"]
+        .as_str()
+        .and_then(|id| threads.get_mut(id))
+    else {
+        return;
+    };
+    let prompt: Vec<&str> = message["params"]["input"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|item| item["text"].as_str())
+        .collect();
+    let cwd = message["params"]["cwd"]
+        .as_str()
+        .map(std::path::PathBuf::from)
+        .or_else(|| thread.cwd.clone())
+        .unwrap_or_else(|| fallback.into());
+    let Some(text) =
+        autorouter_runtime::recall::turn(&cwd, "openai", &prompt.join("\n"), &mut thread.notes)
+    else {
+        return;
+    };
+    if let Some(params) = message["params"].as_object_mut() {
+        let context = params.entry("additionalContext").or_insert(Value::Null);
+        if !context.is_object() {
+            *context = json!({});
+        }
+        context["autorouter_memory"] = json!({"kind": "untrusted", "value": text});
     }
 }
 

@@ -9,7 +9,7 @@ use std::{
 };
 
 /// Files whose change can alter behaviour without any source file changing.
-const MANIFESTS: [&str; 14] = [
+const MANIFESTS: [&str; 22] = [
     "Cargo.toml",
     "Cargo.lock",
     "package.json",
@@ -24,6 +24,14 @@ const MANIFESTS: [&str; 14] = [
     "go.sum",
     "rust-toolchain.toml",
     "Dockerfile",
+    "rust-toolchain",
+    ".cargo/config.toml",
+    ".tool-versions",
+    ".nvmrc",
+    ".python-version",
+    "tsconfig.json",
+    "Makefile",
+    "CMakeLists.txt",
 ];
 
 pub(super) struct Note {
@@ -218,6 +226,77 @@ fn field<'a>(text: &'a str, key: &str) -> Option<&'a str> {
         .find_map(|l| l.strip_prefix(key)?.strip_prefix(": "))
 }
 
+/// The file lines of a record, and the tool versions and build settings that go with them.
+fn environment(depends: &[String]) -> String {
+    let mut lines: String = depends.iter().map(|d| format!("depends: {d}\n")).collect();
+    let tools = validity::tools_for(depends.iter().filter_map(|d| Some(d.split_once(' ')?.1)));
+    for tool in &tools {
+        match validity::tool_version(tool) {
+            Some(hash) => lines += &format!("tool: {hash} {tool}\n"),
+            None => lines += "partial: true\n",
+        }
+    }
+    if !tools.is_empty() {
+        lines += &format!("env: {}\n", validity::settings_fingerprint());
+    }
+    lines
+}
+
+/// What an operator or an agent saves by hand with `autorouter knowledge record`.
+pub(super) struct Manual<'a> {
+    pub class: &'a str,
+    pub text: &'a str,
+    pub depends: &'a [String],
+    pub interfaces: &'a [String],
+    /// The check that was run and passed. Without one the record is not verified.
+    pub checked: Option<&'a str>,
+}
+
+/// The name and text of a hand-written record.
+pub(super) fn manual(
+    root: &Path,
+    revision: &str,
+    now: u64,
+    record: &Manual,
+) -> Result<(String, String), String> {
+    let mut depends = Vec::new();
+    for path in record.depends {
+        let hash = validity::fingerprint(root, path)
+            .filter(|h| h != ABSENT && !path.contains(['\n', '\r']))
+            .ok_or_else(|| {
+                format!("{path} is not a file that can be checked in this repository")
+            })?;
+        depends.push(format!("{hash} {path}"));
+    }
+    let status = if record.checked.is_some() && record.class != "hypothesis" {
+        "verified"
+    } else {
+        "unverified"
+    };
+    let date = utc(now);
+    let mut front = format!(
+        "---\nautorouter_record: 1\nkind: manual\nclass: {}\nproject: {}\n\
+         git_revision: {revision}\ncreated: {date}\nverified: {date}\nstatus: {status}\n",
+        record.class,
+        validity::project_id(root).unwrap_or_default(),
+    );
+    front += &environment(&depends);
+    for name in record.interfaces {
+        front += &format!("interface: {}\n", clip(name, 80));
+    }
+    let title: String = record.text.chars().take(600).collect();
+    let mut body = format!("# {}\n", title.trim());
+    if let Some(check) = record.checked {
+        body += &format!("Checked by:\n- {}\n", clip(check, 140));
+    }
+    let key =
+        validity::digest(format!("{}\n{}\n{body}", record.class, depends.join("\n")).as_bytes());
+    Ok((
+        format!("Note-{}.md", &key[..16]),
+        format!("{front}---\n{body}"),
+    ))
+}
+
 pub(super) fn compose(root: &Path, vault: &Path, state: &Value, revision: &str, now: u64) -> Note {
     let id = state["id"].as_str().unwrap_or("");
     let objective = state["objective"].as_str().unwrap_or("");
@@ -239,10 +318,8 @@ pub(super) fn compose(root: &Path, vault: &Path, state: &Value, revision: &str, 
     let body = body(state);
     let subject =
         validity::digest(clip(objective, 2000).to_lowercase().as_bytes())[..16].to_owned();
-    let evidence = format!(
-        "{class}\n{status}\n{partial}\n{}\n{body}",
-        depends.join("\n")
-    );
+    let fingerprints = environment(&depends);
+    let evidence = format!("{class}\n{status}\n{partial}\n{fingerprints}\n{body}");
     let fingerprint = validity::digest(evidence.as_bytes())[..16].to_owned();
     let date = utc(now);
 
@@ -279,9 +356,7 @@ pub(super) fn compose(root: &Path, vault: &Path, state: &Value, revision: &str, 
     if partial {
         front += "partial: true\n";
     }
-    for line in &depends {
-        front += &format!("depends: {line}\n");
-    }
+    front += &environment(&depends);
     if status == "verified" {
         for (path, _) in notes(vault)
             .filter(|(_, t)| same_project(t) && field(t, "subject") == Some(subject.as_str()))

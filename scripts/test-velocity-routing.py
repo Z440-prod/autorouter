@@ -8,6 +8,7 @@ config reads, so no ChatGPT allowance is used.
 import argparse
 import asyncio
 import importlib.util
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -167,10 +168,21 @@ async def terminal(socket, prompts):
                                   "capabilities": {"experimentalApi": True}})
         await ws.send('{"method":"initialized"}')
         # What the real terminal sends over --remote: no folder, and the generic sandbox.
-        started = await call("thread/start", {"cwd": None, "sandbox": "workspace-write"})
+        earlier = os.environ.get("FIXTURE_RESUME")
+        started = await call(*(("thread/resume", {"threadId": earlier}) if earlier else
+                               ("thread/start", {"cwd": None, "sandbox": "workspace-write"})))
         events.append({"method": "fixture/thread", "params": started})
         thread = started["thread"]["id"]
         for prompt in prompts:
+            if prompt.startswith("/write "):
+                _, path, content = prompt.split(" ", 2)
+                Path(path).write_text(content + "\n")
+                continue
+            if prompt == "/compact":
+                await call("thread/compact/start", {"threadId": thread})
+                while json.loads(await ws.recv()).get("method") != "turn/completed":
+                    pass
+                continue
             try:
                 turn = await call("turn/start", {"threadId": thread,
                                                  "input": [{"type": "text", "text": prompt}]})
@@ -453,6 +465,60 @@ def main():
 
         done = [base.assistant("done")]
         report = {}
+
+        def project_memory():
+            """Notes reach interactive turns once, follow the code and survive compaction."""
+            vault = root / "vault"
+            vault.mkdir()
+            (cwd / "retry.py").write_text("LIMIT = 5\n")
+            git = ["git", "-C", str(cwd), "-c", "user.name=t", "-c", "user.email=t@invalid"]
+            subprocess.run([*git, "add", "retry.py"], check=True)
+            subprocess.run([*git, "commit", "-qm", "retry"], check=True)
+            head = subprocess.check_output(["git", "-C", str(cwd), "rev-parse", "HEAD"], text=True).strip()
+            digest = hashlib.sha256((cwd / "retry.py").read_bytes()).hexdigest()
+            project = subprocess.check_output(["git", "-C", str(cwd), "rev-list", "--max-parents=0",
+                                               "HEAD"], text=True).split()[0]
+            (vault / "retry.md").write_text(
+                f"---\nautorouter_record: 1\nclass: finding\nproject: {project}\ngit_revision: {head}\n"
+                f"status: verified\ndepends: {digest} retry.py\n---\n# The retry limit MARKER-7Q is 5\n")
+            question = "Explain how the retry limit is configured and what could break"
+            granted = run("workspace", "--target", "codex", "--write", "--vault", str(vault),
+                          AUTOROUTER_RELEASE=str(Path(__file__).resolve().parents[1]))
+            assert granted.returncode == 0, (granted.stdout, granted.stderr)
+
+            def copies(request, state):
+                return json.dumps(request["input"]).count(f"[{state}] retry.md")
+
+            harder = "Design the crash recovery architecture around the retry limit"
+            used, events = session([question, question, "/write retry.py LIMIT = 9", question, "/compact",
+                                    question, harder],
+                                   [done, done, done, [base.assistant("summary")], done, done])
+            sent = provider.requests
+            assert copies(sent[0], "verified") == 1, "the note did not reach the first turn"
+            assert copies(sent[1], "verified") == 1, "an unchanged note was repeated"
+            assert copies(sent[2], "revalidation-required") == 1, "the change was not reported"
+            assert copies(sent[4], "revalidation-required") == 1, "lost or doubled by compaction"
+            assert sent[1]["input"][:len(sent[0]["input"])] == sent[0]["input"], "history rewritten"
+            assert used[-1][0] != used[-2][0], used
+            assert copies(sent[-1], "revalidation-required") == 1, "a model switch lost or doubled it"
+            thread = next(e["params"]["thread"]["id"] for e in events if e["method"] == "fixture/thread")
+
+            provider.requests.clear()
+            provider.responses.extend([done])
+            resumed = run("native", FIXTURE_PROMPTS=json.dumps([question]), FIXTURE_RESUME=thread)
+            assert resumed.returncode == 0, resumed.stderr[-2000:]
+            assert copies(provider.requests[0], "revalidation-required") == 1, "resume repeated or lost it"
+
+            (cwd / "retry.py").write_text("LIMIT = 5\n")
+            session(["List the files here"], [done])
+            assert "retry.md" not in json.dumps(provider.requests[0]["input"]), "a quick turn retrieved"
+            session([question], [done])
+            assert "MARKER-7Q" in json.dumps(provider.requests[0]["input"])
+            (cwd / "retry.py").unlink()
+            (vault / "retry.md").unlink()
+            return "pass"
+
+        report["interactive_project_memory"] = project_memory()
 
         shown = json.loads(run("model").stdout)
         assert (shown["mode"], shown["model"]) == ("AUTO", "auto"), shown

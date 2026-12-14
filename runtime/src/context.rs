@@ -9,7 +9,7 @@ use autorouter_core::validity;
 use serde_json::{Map, Value, json};
 use std::{
     env, fs,
-    io::Write,
+    io::{IsTerminal, Read, Write},
     path::{Path, PathBuf},
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
@@ -17,6 +17,9 @@ use std::{
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 const HOOK: &str = "context hook pre-compact";
+const PROMPT_HOOK: &str = "context hook user-prompt";
+/// The one hook of ours on each Claude Code event.
+const HOOKS: [(&str, &str); 2] = [("PreCompact", HOOK), ("UserPromptSubmit", PROMPT_HOOK)];
 /// Claude Code uses a PreCompact hook's output as instructions for the compaction summary.
 const COMPACTION: &str = "Keep in the summary: the user's objective, their stated constraints and \
     corrections, the acceptance criteria and how each is verified, decisions taken, approaches that \
@@ -173,35 +176,48 @@ fn hooked(text: &str, install: bool) -> Result<Option<String>> {
     let root = settings
         .as_object_mut()
         .ok_or("Claude settings.json is not an object")?;
-    let ours = |group: &Value| {
-        group["hooks"].as_array().is_some_and(|hooks| {
-            hooks
-                .iter()
-                .any(|h| h["command"].as_str().is_some_and(|c| c.ends_with(HOOK)))
-        })
-    };
     let hooks = root
         .entry("hooks")
         .or_insert_with(|| json!({}))
         .as_object_mut()
         .ok_or("Claude hooks are not an object")?;
-    let groups = hooks
-        .entry("PreCompact")
-        .or_insert_with(|| json!([]))
-        .as_array_mut()
-        .ok_or("Claude PreCompact hooks are not a list")?;
-    let found = groups.iter().any(ours);
-    if found == install {
-        return Ok(None);
-    }
-    if install {
-        let command = format!("{} {HOOK}", home()?.join(".local/bin/autorouter").display());
-        groups.push(json!({"hooks": [{"type": "command", "command": command, "timeout": 5}]}));
-    } else {
-        groups.retain(|g| !ours(g));
-        if groups.is_empty() {
-            hooks.shift_remove("PreCompact");
+    let mut changed = false;
+    for (event, suffix) in HOOKS {
+        let ours = |group: &Value| {
+            group["hooks"].as_array().is_some_and(|hooks| {
+                hooks
+                    .iter()
+                    .any(|h| h["command"].as_str().is_some_and(|c| c.ends_with(suffix)))
+            })
+        };
+        let found = hooks
+            .get(event)
+            .and_then(Value::as_array)
+            .is_some_and(|groups| groups.iter().any(ours));
+        if found == install {
+            continue;
         }
+        let groups = hooks
+            .entry(event)
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+            .ok_or("A Claude hook event is not a list")?;
+        if install {
+            let command = format!(
+                "{} {suffix}",
+                home()?.join(".local/bin/autorouter").display()
+            );
+            groups.push(json!({"hooks": [{"type": "command", "command": command, "timeout": 5}]}));
+        } else {
+            groups.retain(|g| !ours(g));
+            if groups.is_empty() {
+                hooks.shift_remove(event);
+            }
+        }
+        changed = true;
+    }
+    if !changed {
+        return Ok(None);
     }
     Ok(Some(format!(
         "{}\n",
@@ -277,6 +293,7 @@ fn status() -> Result<Value> {
         "claude_code": claude,
         "skill": read_text(&skill_file()?)? == SKILL,
         "compaction_hook": settings.contains(HOOK),
+        "memory_hook": settings.contains(PROMPT_HOOK),
         "additional_inference_calls": 0,
         "prepare_ms": (start.elapsed().as_secs_f64() * 1_000_000.0).round() / 1000.0,
     }))
@@ -389,6 +406,56 @@ fn inspect(task: Option<&str>) -> Result<Value> {
     crate::fusion::context_receipt(&crate::fusion::repository()?, task)
 }
 
+/// The JSON a host passes to a hook. Nothing is read from a terminal.
+fn hook_input() -> Value {
+    let stdin = std::io::stdin();
+    if stdin.is_terminal() {
+        return Value::Null;
+    }
+    let mut text = String::new();
+    let _ = stdin.lock().take(4_000_000).read_to_string(&mut text);
+    serde_json::from_str(&text).unwrap_or_default()
+}
+
+/// Where the notes one Claude Code session already has are remembered.
+fn carried_file(session: &str) -> Result<PathBuf> {
+    let name = autorouter_core::validity::digest(session.as_bytes());
+    Ok(state_root()?.join("recall").join(format!("{name}.json")))
+}
+
+/// Prints the project notes for a Claude Code prompt, only when they differ from what the
+/// session was last given.
+fn prompt_hook(input: &Value) -> Result<()> {
+    let field = |key: &str| input[key].as_str().ok_or("The hook input is incomplete");
+    let file = carried_file(field("session_id")?)?;
+    let saved: Value = fs::read(&file)
+        .ok()
+        .and_then(|raw| serde_json::from_slice(&raw).ok())
+        .unwrap_or_default();
+    let mut notes = saved["notes"].as_array().cloned().unwrap_or_default();
+    let cwd = Path::new(field("cwd")?);
+    let Some(text) = crate::recall::turn(cwd, "anthropic", field("prompt")?, &mut notes) else {
+        return Ok(());
+    };
+    let digest = autorouter_core::validity::digest(text.as_bytes());
+    if saved["digest"] == digest.as_str() {
+        return Ok(());
+    }
+    if let Some(parent) = file.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(
+        &file,
+        serde_json::to_vec(&json!({"notes": notes, "digest": digest}))?,
+    )?;
+    println!(
+        "{}",
+        json!({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
+                                       "additionalContext": text}})
+    );
+    Ok(())
+}
+
 /// `autorouter context status|inspect [TASK]|refresh|audit|install|uninstall|on|off`.
 /// Returns nothing when it has written its own text.
 pub fn command(args: &[String]) -> Result<Option<Value>> {
@@ -413,7 +480,16 @@ pub fn command(args: &[String]) -> Result<Option<Value>> {
             json!({"enabled": enabled(),
                 "note": "Installed instruction files still load; `context uninstall` removes them."})
         }
+        ["hook", "user-prompt"] => {
+            // A prompt is never held up or failed for the sake of a note.
+            let _ = prompt_hook(&hook_input());
+            return Ok(None);
+        }
         ["hook", "pre-compact"] => {
+            // Compaction may summarise the notes away, so the next prompt is given them again.
+            if let Some(file) = hook_input()["session_id"].as_str().map(carried_file) {
+                let _ = fs::remove_file(file?);
+            }
             if enabled() {
                 println!("{COMPACTION}");
             }

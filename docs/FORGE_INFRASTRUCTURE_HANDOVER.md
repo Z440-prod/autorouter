@@ -33,6 +33,10 @@ Use `autorouter_core::validity` for any saved knowledge: `parse` a note's frontm
 rows with `judge` and take `select` for a prompt. Do not bind knowledge to one commit, and do not
 show a state other than `verified` as current fact. The record format is in [context.md](context.md).
 
+For a conversation Forge does not assemble itself, use `autorouter_runtime::recall::turn` and keep
+the notes it hands back with the conversation. Velocity and Project Context are frozen after this
+build.
+
 ## Code Mode is not part of the shared Rust engine
 
 Upstream Codex Code Mode belongs to the pinned Codex package. It is not in `autorouter-core`,
