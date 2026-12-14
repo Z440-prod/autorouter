@@ -44,10 +44,10 @@ class NativeOperations(unittest.TestCase):
                "PYTHONPATH": str(PROJECT / "src"), "XDG_CONFIG_HOME": str(base / ".config")}
         subprocess.run(["git", "init", "-q", repo], env=env, check=True)
 
-        def run(*args, cwd=repo, stdin=None):
+        def run(*args, cwd=repo, stdin=None, engine=None):
             if native:
                 argv = [str(BINARY), *args]
-                current = {**env, "AUTOROUTER_VELOCITY_CODEX": str(tools / "codex")}
+                current = {**env, "AUTOROUTER_VELOCITY_CODEX": str(engine or tools / "codex")}
             else:
                 entry = "cli" if args[:1] == ("admin",) else "native"
                 argv = [sys.executable, "-m", f"autorouter.{entry}", *(args[1:] if entry == "cli" else args)]
@@ -81,8 +81,26 @@ class NativeOperations(unittest.TestCase):
         self.assertIn("disconnected", self.same("providers")["openai"]["error"])
         self.same("connect", "openai")
         self.same("disconnect", "openai", "--logout")
-        report = [run("doctor")[1] for _, _, run in (self.python, self.native)]
-        self.assertEqual(*[json.loads(r)["checks"] for r in report])
+        python = json.loads(self.python[2]("doctor")[1])["checks"]
+        code, out, _ = self.native[2]("doctor")
+        native = json.loads(out)["checks"]
+        self.assertNotEqual(code, 0)
+        self.assertEqual(native.pop("velocity")["workspaceSandbox"], "failed")
+        self.assertEqual(native, python)
+
+    def test_doctor_executes_in_workspace_through_a_symlinked_engine(self):
+        engine = Path.home() / ".local/lib/autorouter/runtime-codex-0.177.4/bin/codex"
+        if not engine.is_file():
+            self.skipTest("needs the installed pinned Codex engine")
+        base, _, run = self.native
+        alias = base / "engine-link"
+        alias.symlink_to(engine)
+        code, out, err = run("doctor", engine=alias)
+        self.assertEqual(code, 0, err)
+        probe = json.loads(out)["checks"]["velocity"]
+        self.assertEqual(probe["workspaceSandbox"], "ok")
+        self.assertEqual(probe["engine"], str(engine.resolve()))
+        self.assertEqual(probe["cwd"], "BASE/repo")
 
     def test_toolchains_speed_markers_and_artifacts(self):
         for base, repo, _ in (self.python, self.native):

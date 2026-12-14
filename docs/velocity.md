@@ -47,6 +47,7 @@ cargo test --locked --manifest-path runtime/Cargo.toml --workspace
 cargo clippy --locked --manifest-path runtime/Cargo.toml --workspace --all-targets -- -D warnings
 python3 scripts/benchmark-suite.py validate
 python3 scripts/test-velocity-routing.py /path/to/codex /path/to/autorouter
+python3 scripts/test-velocity-routing.py --terminal-only /path/to/codex /path/to/autorouter
 python3 scripts/test-velocity-runtime.py /path/to/codex /path/to/autorouter --runs 1
 python3 scripts/test-velocity-jobs.py /path/to/codex /path/to/autorouter
 python3 scripts/test-velocity-providers.py /path/to/autorouter
@@ -64,7 +65,7 @@ python3 scripts/test-native-pty.py "$HOME/.local/bin/autorouter" \
 ```
 
 The Rust fixture validators use unique build and compiler temporary directories inside their task
-workspaces. `validate` requires each original to compile and fail verification and each reference
+workspaces. `validate` requires each Rust original to compile and fail verification and each reference
 to pass. The iterator check examines adapter calls in the target function's MIR and uses separate
 behavioral assertions. Revalidate it after a Rust compiler update because textual MIR can change.
 

@@ -250,8 +250,9 @@ def native_terminal(runtime, cwd, env, provider, base, note, shell):
     (config / "hooks.json").write_text(json.dumps({"hooks": {"UserPromptSubmit": [{"hooks": [{
         "type": "command", "command": launcher.name
     }]}]}}))
-    socket = cwd.parent / "run" / "autorouter-velocity/app-server.sock"
-    socket.parent.mkdir(mode=0o700, exist_ok=True)
+    socket = cwd.parent / "pty-run" / "autorouter-velocity/app-server.sock"
+    socket.parent.parent.mkdir(mode=0o700)
+    socket.parent.mkdir(mode=0o700)
     env = {**env, "HOME": str(home), "PATH": "/usr/bin:/bin", "XDG_RUNTIME_DIR": str(socket.parent.parent),
            "FIXTURE_TUI": "1"}
     service = subprocess.Popen([runtime, "runtime-server"], cwd=cwd.parent, env=env,
@@ -720,7 +721,6 @@ def main():
         with_service({"FIXTURE_USED": "100"}, ["List the files here"], held)
         report["service_starts_when_exhausted"] = "pass"
 
-        report["native_terminal"] = native_terminal(runtime, cwd, env, provider, base, "MARKER-7Q", shell)
         print(json.dumps(report, indent=2))
 
 
