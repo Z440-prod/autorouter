@@ -36,8 +36,10 @@ A plain `codex` on `PATH` is your own installation, not the pinned engine.
   Context is off. The shared `memory-mcp` server (Rust and Python) applies the same project filter, from the
   checkout it was started in and before its result limit. Legacy records without provenance retain
   their shared scope. `memory_status` still reports the whole-vault note count, and operator-side
-  searches (terminal and admin) are not scoped. The first start after upgrading re-reads the vault
-  index once. The native workspace
+  searches (terminal and admin) are not scoped. Note headers are parsed from the note text on every
+  read. Hand-written headers with a quoted key, a tab before a `#` comment or a revision shorter
+  than 7 characters are not recognised as belonging to another project. Past 5,000 matching foreign
+  notes, a local note can be missed. The native workspace
   store is under `AUTOROUTER_HOME` (or `$HOME/.local/state/autorouter`); a separate `XDG_STATE_HOME`
   alone only isolates Velocity preferences and routing state.
 - `autorouter doctor` initializes the App Server and runs an actual workspace sandbox command. It
