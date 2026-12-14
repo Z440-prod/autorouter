@@ -12,6 +12,11 @@
 
 A plain `codex` on `PATH` is your own installation, not the pinned engine.
 
+## Context-first framework (2026-12-14)
+
+An always-on policy is now installed in AutoRouter, Codex and Claude Code: see
+[context.md](context.md).
+
 ## Installed: `00d085f` (2026-12-14)
 
 The production runtime is Rust: sessions, Fusion, administration and all four timers. The

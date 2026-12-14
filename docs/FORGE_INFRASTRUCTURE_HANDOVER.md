@@ -16,6 +16,19 @@ or API stability promise.
 Integration example: [`examples/forge-consumer`](../examples/forge-consumer), a complete consumer of
 admission, the sandbox, verification and publication that needs no provider account.
 
+## Context-first policy: inherit it
+
+Forge uses the same policy by default; do not write a second one. See [context.md](context.md).
+
+```rust
+autorouter_core::context::{POLICY, VERSION, section, current, upsert, remove};  // provider-independent
+autorouter_runtime::context::{enabled, depth, launch_override};                  // delivery
+```
+
+`fusion::orchestrate` already adds the policy to provider prompts and records each task's version and
+depth. A Forge provider with its own system prompt must send `POLICY` once per conversation, first,
+and nothing else. Project memory stays in the operator's vault behind a per-workspace grant.
+
 ## Code Mode is not part of the shared Rust engine
 
 Upstream Codex Code Mode belongs to the pinned Codex package. It is not in `autorouter-core`,

@@ -854,6 +854,8 @@ impl OpenAi {
             );
             settings["developerInstructions"] = json!(
                 "Use only the supplied tools. Never request secrets or network access. \
+                 The read-only sandbox applies to the engine's own shell, not to the supplied \
+                 writing tools, which change the candidate. \
                  Finish each turn with the requested structured result."
             );
         }

@@ -69,6 +69,14 @@ class ContextPolicy(unittest.TestCase):
         self.context("uninstall")
         self.assertEqual(self.files(), before)
 
+    def test_uninstall_keeps_an_empty_hooks_table(self):
+        path = self.home / ".claude/settings.json"
+        path.write_text(json.dumps({"hooks": {}, "model": "x"}, indent=2) + "\n")
+        before = path.read_text()
+        self.context("install")
+        self.context("uninstall")
+        self.assertEqual(path.read_text(), before)
+
     def test_override_file_wins_and_damage_changes_nothing(self):
         (self.home / ".codex/AGENTS.override.md").write_text("override\n")
         self.context("install")

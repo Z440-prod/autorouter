@@ -179,7 +179,6 @@ fn hooked(text: &str, install: bool) -> Result<Option<String>> {
                 .any(|h| h["command"].as_str().is_some_and(|c| c.ends_with(HOOK)))
         })
     };
-    let had_hooks = root.contains_key("hooks");
     let hooks = root
         .entry("hooks")
         .or_insert_with(|| json!({}))
@@ -201,9 +200,6 @@ fn hooked(text: &str, install: bool) -> Result<Option<String>> {
         groups.retain(|g| !ours(g));
         if groups.is_empty() {
             hooks.shift_remove("PreCompact");
-        }
-        if hooks.is_empty() && had_hooks {
-            root.shift_remove("hooks");
         }
     }
     Ok(Some(format!(
