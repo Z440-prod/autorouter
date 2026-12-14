@@ -99,14 +99,16 @@ def project_notes(root):
     project = min(roots, default=None)
 
     def in_scope(frontmatter):
-        fields = dict(line.split(":", 1) for line in frontmatter.splitlines() if ":" in line)
+        fields = {key.rstrip(): value for key, value in
+                  (line.split(":", 1) for line in frontmatter.splitlines() if ":" in line)}
+        fields.update({key: fields[key].split(" #")[0] for key in ("project", "git_revision") if key in fields})
         declared = fields.get("project")
         if declared is not None and declared.strip().strip("\"'") not in {"global", project}:
             return False
         revision = fields.get("git_revision", "").strip().strip("\"'")
         if "autorouter_record" in fields and declared is not None:
             return True
-        if not re.fullmatch(r"[0-9a-fA-F]{40,64}", revision):
+        if not re.fullmatch(r"[0-9a-fA-F]{7,64}", revision):
             return True
         return git(root, "cat-file", "-e", f"{revision}^{{commit}}", check=False).returncode == 0
 

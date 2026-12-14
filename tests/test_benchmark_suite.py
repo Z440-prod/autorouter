@@ -29,6 +29,17 @@ class SuiteTests(unittest.TestCase):
             ("pub fn evens(v: &[i32]) -> Vec<i32> {\n"
              "    v.iter().fold(Vec::new(), |mut acc, &x| { if x % 2 == 0 { acc.push(x); } acc })\n}", "passed"),
         ]
+        sig = "pub fn evens(v: &[i32]) -> Vec<i32> {\n    let mut o = Vec::new();\n    "
+        decoy = "\n    let _ = v.iter().map(|x| x);\n    o\n}"
+        keep = "if v[i] % 2 == 0 { o.push(v[i]); }"
+        cases += [(sig + loop + decoy, "verification_failed") for loop in (
+            "let mut i = 0; while i < v.len() { if let Some(&x) = v.get(i) { if x % 2 == 0 { o.push(x); } } i += 1; }",
+            "for i in 0..v.len() { " + keep + " }",
+            "for i in (0..v.len()).step_by(1) { " + keep + " }",
+            "(0..v.len()).for_each(|i| " + keep + ");",
+            "for &x in v { if x % 2 == 0 { o.push(x); } }",
+        )]
+        cases.append((sig + "for &x in v.iter().filter(|&&x| x % 2 == 0) { o.push(x); }\n    o\n}", "passed"))
         with tempfile.TemporaryDirectory(dir=suite["SUITE"]) as scratch, ThreadPoolExecutor(2) as workers:
             repo = Path(scratch) / "fixture"
             suite["materialize"](task, repo)

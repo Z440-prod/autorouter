@@ -143,12 +143,22 @@ pub fn parse(frontmatter: &str) -> Record {
         let Some((key, value)) = line.split_once(':') else {
             continue;
         };
+        let key = key.trim_end();
+        let value = match key {
+            "project" | "git_revision" => value.split(" #").next().unwrap_or(value),
+            _ => value,
+        };
         let value = value.trim().trim_matches(['"', '\'']);
         match key {
             "autorouter_record" => record.typed = true,
             "class" => value.clone_into(&mut record.class),
             "project" => record.project = Some(value.to_owned()),
-            "git_revision" if object_id(value) => record.revision = Some(value.to_owned()),
+            "git_revision"
+                if (7..=64).contains(&value.len())
+                    && value.bytes().all(|b| b.is_ascii_hexdigit()) =>
+            {
+                record.revision = Some(value.to_owned())
+            }
             "status" => record.verified = value == "verified",
             "partial" => record.partial = value == "true",
             "supersedes" => record.supersedes.push(value.to_owned()),
@@ -205,7 +215,18 @@ fn relative(path: &str) -> bool {
 
 fn git(root: &Path, args: &[&str]) -> Option<Vec<u8>> {
     // A repository's own configuration must not get to run a monitor program here.
-    let output = Command::new("git")
+    let mut command = Command::new("git");
+    // An inherited repository variable would override the checkout being judged.
+    for name in [
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_COMMON_DIR",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    ] {
+        command.env_remove(name);
+    }
+    let output = command
         .args(["-c", "core.fsmonitor=false", "-C"])
         .arg(root)
         .args(args)
@@ -336,7 +357,7 @@ impl Checker {
         let at = record
             .revision
             .as_deref()
-            .map_or("an unrecorded commit", |r| &r[..12]);
+            .map_or("an unrecorded commit", |r| r.get(..12).unwrap_or(r));
         let state = |state, reason: &str| Some((state, reason.to_owned()));
         if record.superseded {
             return state(State::Superseded, "replaced by a newer record");
@@ -447,6 +468,33 @@ pub fn scoped_rows(memory: &Memory, root: &Path, rows: Vec<Value>) -> Result<Vec
     let checker = Checker::new(root);
     let mut scoped = Vec::new();
     for row in rows {
+        let path = row["path"].as_str().unwrap_or("");
+        if let Some((_, metadata)) = memory.note(path)?
+            && checker.in_scope(&parse(&frontmatter(&metadata)))
+        {
+            scoped.push(row);
+        }
+    }
+    Ok(scoped)
+}
+
+/// Ranked rows examined, so that other projects' notes cannot crowd out this one's.
+const CANDIDATES: usize = 5000;
+
+/// The best `limit` notes this checkout may see.
+pub fn scoped_search(
+    memory: &Memory,
+    root: &Path,
+    query: &str,
+    limit: usize,
+    folder: &str,
+) -> Result<Vec<Value>> {
+    let checker = Checker::new(root);
+    let mut scoped = Vec::new();
+    for row in memory.search(query, CANDIDATES, folder)? {
+        if scoped.len() == limit {
+            break;
+        }
         let path = row["path"].as_str().unwrap_or("");
         if let Some((_, metadata)) = memory.note(path)?
             && checker.in_scope(&parse(&frontmatter(&metadata)))

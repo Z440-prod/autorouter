@@ -88,6 +88,32 @@ fn walk(root: &Path, directory: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
+/// The stored metadata with its header parsed again from the text. An older binary sharing this
+/// index stores headers its own way, and the header decides project scope.
+fn current_header(metadata: &str, body: &str) -> String {
+    let mut meta: Value = serde_json::from_str(metadata).unwrap_or_else(|_| json!({}));
+    meta["frontmatter"] = frontmatter(body).into();
+    meta.to_string()
+}
+
+/// The block between a leading `---` line and the next `---` or `...` line.
+fn frontmatter(body: &str) -> &str {
+    let Some((first, rest)) = body.trim_start_matches('\u{feff}').split_once('\n') else {
+        return "";
+    };
+    if first.trim_end() != "---" {
+        return "";
+    }
+    let mut end = 0;
+    for line in rest.split_inclusive('\n') {
+        if matches!(line.trim_end(), "---" | "...") {
+            return &rest[..end];
+        }
+        end += line.len();
+    }
+    ""
+}
+
 impl Memory {
     pub fn open(vault: &Path, database: &Path) -> Result<Self> {
         fs::create_dir_all(vault)?;
@@ -243,11 +269,7 @@ impl Memory {
             if old.is_some_and(|(h, _)| *h == hash) {
                 continue;
             }
-            let frontmatter = if body.starts_with("---\n") && body.matches("---").count() >= 2 {
-                body.split("---").nth(1).unwrap_or_default()
-            } else {
-                ""
-            };
+            let frontmatter = frontmatter(&body);
             let found: Vec<_> = tags.captures_iter(&body).map(|c| c[1].to_owned()).collect();
             let meta = json!({"tags": found, "frontmatter": frontmatter}).to_string();
             tx.execute(
@@ -284,14 +306,15 @@ impl Memory {
 
     /// The stored content hash and metadata of one indexed note.
     pub fn note(&self, path: &str) -> Result<Option<(String, String)>> {
-        let mut statement = self
+        let row: Option<(String, String, String)> = self
             .db
-            .prepare("SELECT hash,metadata FROM notes WHERE path=?")?;
-        let mut rows = statement.query([path])?;
-        Ok(match rows.next()? {
-            Some(row) => Some((row.get(0)?, row.get(1)?)),
-            None => None,
-        })
+            .query_row(
+                "SELECT hash,metadata,body FROM notes WHERE path=?",
+                [path],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?;
+        Ok(row.map(|(hash, metadata, body)| (hash, current_header(&metadata, &body))))
     }
 
     /// The stored text of one indexed note.
@@ -306,8 +329,13 @@ impl Memory {
     pub fn superseding(&self) -> Result<Vec<String>> {
         Ok(self
             .db
-            .prepare("SELECT metadata FROM notes WHERE metadata LIKE '%supersedes:%'")?
-            .query_map([], |r| r.get(0))?
+            .prepare("SELECT metadata,body FROM notes WHERE body LIKE '%supersedes:%'")?
+            .query_map([], |r| {
+                Ok(current_header(
+                    &r.get::<_, String>(0)?,
+                    &r.get::<_, String>(1)?,
+                ))
+            })?
             .collect::<rusqlite::Result<_>>()?)
     }
 

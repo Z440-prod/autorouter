@@ -2,6 +2,7 @@
 use crate::Result;
 use crate::graph;
 use crate::memory::Memory;
+use crate::validity;
 use serde_json::{Value, json};
 use std::io::{BufRead, Read, Write};
 use std::os::unix::fs::MetadataExt;
@@ -41,6 +42,8 @@ fn tools() -> Value {
 
 pub struct Server {
     memory: Memory,
+    /// The checkout this server was started in; other projects' notes are never returned.
+    checkout: PathBuf,
     projects: Vec<(&'static str, PathBuf, PathBuf)>,
 }
 
@@ -51,7 +54,11 @@ impl Server {
         vault: &Path,
     ) -> Result<Self> {
         let memory = Memory::open(vault, &state.join("memory.sqlite"))?;
-        Ok(Self { memory, projects })
+        Ok(Self {
+            memory,
+            checkout: std::env::current_dir()?,
+            projects,
+        })
     }
 
     fn call(&mut self, name: &str, args: &Value) -> Result<Value> {
@@ -74,7 +81,13 @@ impl Server {
                 let mut records = Vec::<Value>::new();
                 for query in queries.iter().filter_map(Value::as_str) {
                     if records.iter().all(|r| r["query"] != query) {
-                        let matches = self.memory.search(query, 6, folder)?;
+                        let matches = validity::scoped_search(
+                            &self.memory,
+                            &self.checkout,
+                            query,
+                            6,
+                            folder,
+                        )?;
                         records.push(json!({"query": query, "matches": matches}));
                     }
                 }
@@ -105,7 +118,8 @@ impl Server {
             .cloned()
             .ok_or("Choose the autorouter or native graph")?;
         self.memory.ensure_current()?;
-        let notes = self.memory.search(query, 3, "Architecture")?;
+        let notes =
+            validity::scoped_search(&self.memory, &self.checkout, query, 3, "Architecture")?;
         let excerpts: Vec<_> = notes
             .iter()
             .filter_map(|note| {

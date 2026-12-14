@@ -97,11 +97,11 @@ def source_context(root, providers, terms, skills, limit, *, include_memory=True
                 memory.ensure_current()
                 from .fusion_git import project_notes
                 in_scope = project_notes(root)
-                for row in memory.search(terms, limit=8):
-                    receipt = memory.db.execute("SELECT hash,metadata FROM notes WHERE path=?", (row["path"],)).fetchone()
+                for row in memory.search(terms, limit=5000):
+                    receipt = memory.db.execute("SELECT hash FROM notes WHERE path=?", (row["path"],)).fetchone()
                     if not receipt:
                         continue
-                    frontmatter = json.loads(receipt["metadata"])["frontmatter"]
+                    frontmatter = memory.header(row["path"])
                     if not in_scope(frontmatter):
                         continue
                     bound = re.search(r"(?m)^git_revision: *['\"]?([a-f0-9]{40,64})", frontmatter)

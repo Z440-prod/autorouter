@@ -628,7 +628,8 @@ impl Workspace {
                         "semantic": status["semantic"]})
                 } else {
                     memory.ensure_current().map_err(runtime)?;
-                    let rows = memory.search(text("query"), 4, "").map_err(runtime)?;
+                    let rows = validity::scoped_search(&memory, &self.root, text("query"), 4, "")
+                        .map_err(runtime)?;
                     if crate::context::enabled() {
                         validity::judge(&memory, &self.root, rows)
                             .map_err(runtime)?

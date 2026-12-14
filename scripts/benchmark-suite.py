@@ -67,13 +67,20 @@ def oracle_command(argv, path, phase, env=None):
     return "passed", ""
 
 
-def iterator_check(mir):
+def iterator_check(source, mir):
+    # shortcut: a recursive walk plus an unused adapter still passes; closing that needs a call-graph check.
     # shortcut: rustc's human-readable MIR format can change, update these checks if fixture validation fails after an upgrade.
+    code = re.sub(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"', " ", source, flags=re.S)
+    if re.search(r"\b(while|loop)\b", code):
+        return "evens uses a hand-written loop"
+    if "index out of bounds" in mir or re.search(r" as (?:(?:std|core)::ops::)?Index(?:Mut)?<", mir):
+        return "evens indexes the slice"
     calls = re.findall(r"^\s*_[0-9]+ = <(.+) as (?:(?:std|core)::iter::)?Iterator>::(\w+)", mir, re.M)
+    # A `for` loop is only an adapter refactor when the adapter does the selection.
+    selecting = r"(?:(?:std|core)::iter::)?(?:Filter|FilterMap|FlatMap)<"
+    if any(method == "next" and not re.match(selecting, receiver) for receiver, method in calls):
+        return "evens walks its input with an explicit loop"
     non_adapters = {"next", "next_back", "nth", "nth_back", "size_hint", "collect"}
-    if any(method in {"next", "next_back"} and re.match(r"(?:[\w:]+::)?Range\w*<", receiver)
-           for receiver, method in calls):
-        return "evens walks an index range with an explicit loop"
     if not any(method not in non_adapters for _, method in calls):
         return "evens does not use iterator adapters"
     return ""
@@ -97,7 +104,7 @@ def oracle(task, path):
         name, *args = task["verify"]
         status, details = oracle_command([build / name, *args], path, "verification", env)
         if refactor and status == "passed":
-            details = iterator_check((build / "oracle.mir").read_text())
+            details = iterator_check((path / "lib.rs").read_text(), (build / "oracle.mir").read_text())
             if details:
                 return "verification_failed", details
         return status, details

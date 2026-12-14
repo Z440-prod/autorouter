@@ -100,7 +100,7 @@ pub fn search(
             let database = workspace_dir(&root)?.join(format!("{identity}.sqlite"));
             let mut memory = Memory::open(&vault, &database)?;
             memory.ensure_current()?;
-            let rows = memory.search(query, 32, "")?;
+            let rows = validity::scoped_search(&memory, &root, query, 32, "")?;
             for (state, mut entry) in validity::judge(&memory, &root, rows)? {
                 if !keep(state.name()) {
                     continue;

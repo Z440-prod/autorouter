@@ -19,7 +19,9 @@ A plain `codex` on `PATH` is your own installation, not the pinned engine.
   symlink as the configured engine path. With only the alias readable, Bubblewrap could not re-exec
   the physical binary and returned `execvp … No such file or directory`. Granting read access to
   the physical executable restored commands. Velocity now resolves the engine path before launching
-  Codex and constructing its profile. The incident's original launch arguments were unavailable.
+  Codex and constructing its profile. Omitting the read grant altogether produces the same message, and on the default install the
+  configured engine path is not a symlink. The reported incident's cause is therefore plausible but
+  not confirmed, and it may recur; the incident's original launch arguments were unavailable.
   The installed 8f7f966 launchers ran a fresh sandboxed command through both `exec` and the terminal.
 - The running systemd App Server predated the last launcher activation. Its PATH lacked
   `~/.local/bin`, where the locally installed Node 24.22.3 was linked. Codex loads the trusted
@@ -31,7 +33,11 @@ A plain `codex` on `PATH` is your own installation, not the pinned engine.
 - Fusion MCP task discovery now stays within the repository bound at session startup.
   `autorouter handoff discover --all-workspaces` provides explicit host-side discovery. Project
   MCP and managed retrieval keep foreign records out of shared-vault results even when Project
-  Context is off. Legacy records without provenance retain their shared scope. The native workspace
+  Context is off. The shared `memory-mcp` server (Rust and Python) applies the same project filter, from the
+  checkout it was started in and before its result limit. Legacy records without provenance retain
+  their shared scope. `memory_status` still reports the whole-vault note count, and operator-side
+  searches (terminal and admin) are not scoped. The first start after upgrading re-reads the vault
+  index once. The native workspace
   store is under `AUTOROUTER_HOME` (or `$HOME/.local/state/autorouter`); a separate `XDG_STATE_HOME`
   alone only isolates Velocity preferences and routing state.
 - `autorouter doctor` initializes the App Server and runs an actual workspace sandbox command. It
@@ -54,8 +60,9 @@ python3 scripts/test-velocity-providers.py /path/to/autorouter
 ```
 
 The routing test runs the real terminal and Bubblewrap against a loopback provider, including a
-trusted prompt hook under a restricted PATH, multiple model/effort selections, verified memory and
-compaction, file operations, compilation, cancellation, exit and resume. The separate signed-in
+trusted prompt hook under a restricted PATH, multiple model/effort selections, verified memory,
+file operations, compilation, cancellation, exit, resume and a prompt after resume. Compaction is
+checked only over scripted RPC in the full gate, not in the terminal. The separate signed-in
 check runs two short prompts against an existing App Server, then resumes without a third prompt.
 Any unexpected hook failure fails either PTY gate.
 
@@ -66,8 +73,9 @@ python3 scripts/test-native-pty.py "$HOME/.local/bin/autorouter" \
 
 The Rust fixture validators use unique build and compiler temporary directories inside their task
 workspaces. `validate` requires each Rust original to compile and fail verification and each reference
-to pass. The iterator check examines adapter calls in the target function's MIR and uses separate
-behavioral assertions. Revalidate it after a Rust compiler update because textual MIR can change.
+to pass. The iterator check rejects `while`/`loop`, indexing and `for` loops that do not iterate a
+filtering adapter, requires an adapter call, and uses separate behavioral assertions. A recursive walk
+with an unused adapter still passes. Revalidate after a Rust compiler update because textual MIR can change.
 
 ## Historical build `8f7f966` (2026-12-14)
 
@@ -299,7 +307,7 @@ Both relay sockets live in a private `/tmp` directory that the sandbox denies. T
 
 - Rust: 12 runtime tests and 8 TUI tests pass; strict Clippy passes for both.
 - `scripts/validate.sh`: 181 tests with 4 skips, plus 16 ledger tests.
-- `scripts/test-velocity-routing.py` runs the installed binary and the real engine against a scripted provider: AUTO default, Luna for a listing, Astra for architecture, follow-up hold and de-escalation, mid-turn Sol to Astra with context carried, searches not escalating, exhaustion, `exec`, service routing with detach, sandbox isolation, and two prompts typed into the real Codex terminal. Without an artificial pause the switch reached the next sampling step in 5 of 5 runs on loopback; a slower or faster engine could capture that step first, and the switch then applies one step later.
+- `scripts/test-velocity-routing.py` runs the installed binary and the real engine against a scripted provider: AUTO default, Luna for a listing, Astra for architecture, follow-up hold and de-escalation, mid-turn Sol to Astra with context carried, searches not escalating, exhaustion, `exec`, service routing with detach, sandbox isolation, and prompts typed into the real Codex terminal. Without an artificial pause the switch reached the next sampling step in 5 of 5 runs on loopback; a slower or faster engine could capture that step first, and the switch then applies one step later.
 - `scripts/test-velocity-runtime.py`: Code Mode 2 provider round trips against 4 conventional, sandbox denials, detach, stop and crash recovery.
 - RustSec audit of both lockfiles: no advisories.
 - Activation and rollback rehearsed in a temporary HOME.

@@ -339,12 +339,18 @@ def native_terminal(runtime, cwd, env, provider, base, note, shell):
         with terminal(runtime, ["resume", "--last", *args], cwd, env) as resumed:
             resumed.wait("crash recovery architecture")
             resumed.wait(r"state=(idle|done):app=codex| · Ready", seen=True)
+            assert len(provider.requests) == requests, "Resuming must not spend allowance"
+            # A resumed session must still run the hook and reach the provider.
+            provider.responses.append([base.assistant("PTY_RESUMED")])
+            resumed.submit(quick)
+            resumed.wait("state=working:app=codex")
+            resumed.wait("state=done:app=codex")
             resumed.exit()
-        assert len(provider.requests) == requests, "Resuming must not spend allowance"
-        assert [json.loads(line) for line in marker.read_text().splitlines()] == [quick, deep, cancel]
+        assert len(provider.requests) == requests + 1
+        assert [json.loads(line) for line in marker.read_text().splitlines()] == [quick, deep, cancel, quick]
         assert not provider.responses
         return {"scope": "real PTY and production sandbox, scripted provider", "models": routed,
-                "hooks": 3, "project_memory": "verified", "compile_and_isolation": "pass",
+                "hooks": 4, "project_memory": "verified", "compile_and_isolation": "pass",
                 "cancel_exit_resume": "pass"}
     finally:
         service.terminate()

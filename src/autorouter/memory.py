@@ -34,6 +34,12 @@ def version(stat):
     return json.dumps((stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns))
 
 
+def frontmatter(body):
+    """The block between a leading `---` line and the next `---` or `...` line."""
+    found = re.match(r"\ufeff*---[ \t]*\n(.*?)^(?:---|\.\.\.)[ \t]*$", body, re.S | re.M)
+    return found[1] if found else ""
+
+
 class Memory:
     def __init__(self, root, db, embeddings=None):
         self.root = Path(root).resolve()
@@ -64,6 +70,11 @@ class Memory:
     def _current(self, max_age):
         row = self.db.execute("SELECT scope,updated FROM note_snapshot WHERE id=1").fetchone()
         return bool(row and row[0] == self.scope and 0 <= time.time() - row[1] < max_age)
+
+    def header(self, path):
+        """Parsed from the text on each read: an older binary sharing this index stores it its own way."""
+        row = self.db.execute("SELECT body FROM notes WHERE path=?", (path,)).fetchone()
+        return None if row is None else frontmatter(row[0])
 
     def watcher_heartbeat(self):
         with self.db:
@@ -154,9 +165,7 @@ class Memory:
                     continue
                 meta = {
                     "tags": re.findall(r"(?<!\w)#([\w/-]+)", body),
-                    "frontmatter": body.split("---", 2)[1]
-                    if body.startswith("---\n") and body.count("---") >= 2
-                    else "",
+                    "frontmatter": frontmatter(body),
                 }
                 self.db.execute(
                     "INSERT OR REPLACE INTO notes VALUES(?,?,?,?)",

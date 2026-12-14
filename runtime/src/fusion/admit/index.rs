@@ -504,7 +504,8 @@ fn memory_excerpts(grant: &Grant, vault: &Path, data: &mut Vec<Value>) -> Result
     let mut memory = Memory::open(vault, &database).map_err(fail)?;
     memory.ensure_current().map_err(fail)?;
     if crate::context::enabled() {
-        let rows = memory.search(grant.terms, 16, "").map_err(fail)?;
+        let rows =
+            validity::scoped_search(&memory, grant.root, grant.terms, 16, "").map_err(fail)?;
         let judged = validity::judge(&memory, grant.root, rows).map_err(fail)?;
         for mut note in validity::select(judged) {
             note["kind"] = "unverified-obsidian-excerpt".into();
@@ -521,7 +522,7 @@ fn memory_excerpts(grant: &Grant, vault: &Path, data: &mut Vec<Value>) -> Result
     // With the framework off, retrieval stays bound to the exact commit, as the Python loop does.
     let mut excerpts = 0;
     let checker = validity::Checker::new(grant.root);
-    for row in memory.search(grant.terms, 8, "").map_err(fail)? {
+    for row in validity::scoped_search(&memory, grant.root, grant.terms, 8, "").map_err(fail)? {
         let path = row["path"].as_str().unwrap_or("");
         let Some((hash, metadata)) = memory.note(path).map_err(fail)? else {
             continue;
@@ -534,7 +535,7 @@ fn memory_excerpts(grant: &Grant, vault: &Path, data: &mut Vec<Value>) -> Result
         let bound = record.revision;
         if bound
             .as_deref()
-            .is_some_and(|b| !grant.revision.is_empty() && b != grant.revision)
+            .is_some_and(|b| !grant.revision.is_empty() && !grant.revision.starts_with(b))
         {
             continue;
         }
