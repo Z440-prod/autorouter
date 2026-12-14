@@ -1,14 +1,49 @@
-# AutoRouter Velocity 6.2.0-rc.4
+# AutoRouter Velocity 6.2.0 Stable
 
-The version is **not Stable**: most administration commands are still Python. The [migration inventory](native-migration.md) lists each one.
+## Using it
 
-## Installed now: `8a4e797` (2026-12-13)
+| Command | What it does |
+| --- | --- |
+| `autorouter` | the native Codex terminal on the pinned engine, with AUTO routing |
+| `autorouter resume` | pick up a saved session |
+| `autorouter fusion` | the Fusion terminal |
+| `autorouter run "task" --verify "command"` | one verified task without a terminal |
+| `autorouter status`, `providers`, `doctor` | health |
 
-`run` (including Claude roles), the Fusion terminal, `fusion-mcp`, `handoff`, `status TASK`,
-history, control, publication, workspace and memory watching run in Rust. Administration, updates and
-evaluation are still Python. Roll back with
-`~/.local/lib/autorouter/releases/fusion-8a4e797/rollback.sh`. Not promoted to Stable. Evidence and
-the continuation point are in the [migration inventory](native-migration.md).
+A plain `codex` on `PATH` is your own installation, not the pinned engine.
+
+## Installed: `00d085f` (2026-12-14)
+
+The production runtime is Rust: sessions, Fusion, administration and all four timers. The
+[migration inventory](native-migration.md) lists the Python that remains and why. The update timer now
+only reports a newer upstream release; it builds nothing. Manual `update stage` removes its Cargo
+output and keeps the two newest candidates it made itself.
+
+Saved sessions resume again. Until this build `autorouter resume` failed with "Permission overrides
+are not supported when resuming a remote task" (also in `8a4e797`).
+
+Gates on this commit: 274 Python tests with none skipped and 16 ledger tests; runtime and core Rust
+tests; strict Clippy and formatting; `cargo audit` on three lockfiles with no advisories; the oracle
+(10/10); the routing (with the real terminal and a saved-session resume), job, provider and runtime
+scripts; the Forge consumer. Install and rollback were rehearsed in a temporary HOME at `164ebae`;
+the activation script is unchanged since. A real Claude Code session on the Pro subscription claimed,
+submitted, handed off and verified a task through `fusion-mcp`, and one live OpenAI task verified.
+
+Roll back with `~/.local/lib/autorouter/releases/fusion-00d085f/rollback.sh`, which restores
+`164ebae`; running that release's `rollback.sh` then restores `8a4e797`.
+
+Known limitations:
+
+- `/resume` typed inside a running terminal is still refused; start with `autorouter resume`.
+- The resume picker can list Fusion's internal worker threads. Their temporary folders are gone, so
+  they cannot be reopened; neither can any session whose folder was under `/tmp` or was deleted.
+- `autorouter-memory.service` keeps an old base unit; a drop-in points it at the current launcher.
+- Claude claims have no expiry. Recover with `autorouter handoff anthropic TASK --node NODE --reassign`.
+- Cancelling applies to running turns; an assignment waiting for your session has nothing to cancel.
+- Running the test suites concurrently on this machine can exceed their timeouts.
+- The local model server is not running, so `local` reports unavailable.
+- `run --help` still comes from Python.
+- No benchmark shows that routing improves correctness or saves tokens.
 
 ## Installed build `d241e0c` (2026-12-13)
 

@@ -1,6 +1,20 @@
 # Infrastructure handover for PROJECT FORGE
 
-State as of Velocity 6.2.0-rc.4 (2026-12-13). Forge has not been started.
+State as of Velocity 6.2.0 Stable (2026-12-14). Forge has not been started.
+
+## Stable commit and requirements
+
+Build Forge against commit `00d085f557a12685666093161711feb3aacf9840` (release `fusion-00d085f`).
+Pin it; `autorouter-core` and `autorouter-runtime` are path dependencies with no published versions
+or API stability promise.
+
+- Rust 1.89 or later, edition 2024 (built here with 1.99.1); use each workspace's `Cargo.lock`.
+- Linux x86_64, `git`, and Bubblewrap (tested with 0.9.0) for any sandboxed tool or verification.
+- For engine-backed providers, the pinned Codex 0.177.4 package
+  (`scripts/stage-velocity-codex.sh`) and the user's own sign-in.
+
+Integration example: [`examples/forge-consumer`](../examples/forge-consumer), a complete consumer of
+admission, the sandbox, verification and publication that needs no provider account.
 
 ## Code Mode is not part of the shared Rust engine
 
@@ -114,6 +128,9 @@ checks the published branch and the untouched working tree (`cargo run --release
 | Task replies, task graphs | `fusion::protocol` |
 | Scheduling | `scheduler::{Queue, Job, Status}` |
 | Demand assessment, receipts | `routing`, `registry` |
+| Sessions and resume | task sessions are the `Store` below; interactive engine sessions belong to Codex |
+| Context | `fusion::protocol` handoff bounds; `memory::Memory` for project notes |
+| MCP, both directions | `autorouter_core::mcp::Server`, `fusion::run::mcp::serve`, `memory-mcp` |
 | Engine IPC | `rpc::Rpc` |
 | Code Mode | not a Rust component: it belongs to the pinned Codex package |
 
@@ -142,6 +159,8 @@ the Python implementation loads in Rust and the reverse; database changes are ad
   only with a claim token (stored hashed), and cannot verify its own work.
 - `autorouter fusion-service`: newline-delimited JSON requests and events, used by the terminal
   frontend in `tui/`.
+- `autorouter handoff anthropic TASK --node NODE --reassign`: the operator returns an abandoned
+  claim to the queue. Claims do not expire.
 - `autorouter handoff anthropic TASK`: a packet of objective, paths, results and verification
   receipts for a manual transfer, and `--result` to import the reviewed reply. It carries no
   conversation history.
@@ -214,6 +233,13 @@ Own the daemon protocol, so sessions, budgets and queued work do not depend on o
 Add a trait only when a second implementation exists.
 
 ## Known limitations
+
+- Claude participates only through a session you start yourself; nothing here runs Anthropic
+  inference automatically unless the paid API provider is explicitly enabled.
+- A claim has no expiry, and `request_handoff` on a Claude role leaves it waiting until the operator
+  reassigns it.
+- A live turn can be paused, cancelled or (Codex only) redirected; an assignment waiting on a session
+  has nothing running to cancel.
 
 See [velocity.md](velocity.md). Benchmark evidence is in `benchmarks/perf/`; no result there yet shows
 that routing improves correctness or saves tokens.

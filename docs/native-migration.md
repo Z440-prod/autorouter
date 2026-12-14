@@ -1,6 +1,6 @@
 # Native migration inventory and continuation record
 
-State on `velocity/rc3` (2026-12-13); the installed build is `115c309`. Line counts are Python source. "Tests" is the number of test files
+State on `velocity/rc3` (2026-12-14), release 6.2.0. Line counts are Python source. "Tests" is the number of test files
 that reference the module.
 
 ## Migrated: production entry point is Rust
@@ -21,42 +21,24 @@ that reference the module.
 The Python files above stay: Fusion and the CLI still import them. Delete each with its last importer.
 When embeddings are enabled, the MCP server, watcher and `knowledge search` fall back to Python.
 
-## Still Python in production
+## Python that remains
 
-| Module | Lines | Tests | Responsibility | Reached by |
-| --- | --- | --- | --- | --- |
-| `fusion` | 1635 | 12 | orchestration, budgets, receipts, scheduling | `fusion`, `handoff`, `run` fallback |
-| `fusion_cli` | 1023 | 10 | operator CLI and controls | `status`, `doctor`, `run` fallback |
-| `fusion_agent` | 563 | 5 | mediated repository access | Fusion |
-| `fusion_mcp` | 536 | 5 | Fusion MCP server | `fusion-mcp` (registered in host agents) |
-| `engine` | 511 | 2 | portable routing engine | hooks, CLI |
-| `cli` | 487 | 4 | admin CLI, paths, doctor | `autorouter-admin` |
-| `fusion_service` | 432 | 6 | TUI backend | `fusion` |
-| `native` | 343 | 8 | compatibility command dispatch | all legacy commands |
-| `fusion_git` | 307 | 6 | isolated staging and verification | Fusion |
-| `updater` | 297 | 1 | staged upstream updates | update timer |
-| `local_service` | 284 | 2 | local llama.cpp lifecycle | `local` |
-| `fusion_preflight` | 283 | 1 | deterministic pre-inference work | Fusion |
-| `rpc` | 274 | 5 | synchronous App Server client | providers, engine |
-| `fusion_workspace` | 245 | 2 | repositories and publication | Fusion |
-| `learning` | 220 | 3 | verified observations | `learning` |
-| `fusion_policy` | 212 | 3 | routing estimates and resource accounting | Fusion |
-| `universal` | 210 | 2 | host-independent services, grants | hosts, Fusion |
-| `repo_index` | 196 | 2 | per-commit repository index | Fusion |
-| `fusion_intent` | 194 | 2 | request classification | Fusion |
-| `hosts` | 191 | 3 | host registration | `install`, `serve` |
-| `fusion_toolchain` | 179 | 1 | verifier toolchains | Fusion |
-| `fusion_protocol` | 146 | 2 | task graphs and receipts | Fusion |
-| `evaluation` | 134 | 1 | bounded capability probe | evaluation timer |
-| `fusion_admin` | 103 | 0 | provider and local admin | `claude`, `local` |
-| `routing` | 102 | 5 | portable recommendation | engine, hosts |
-| `security` | 97 | 6 | AgentShield scan | `security` |
-| `fusion_plan` | 82 | 2 | decomposition and effort policy | Fusion |
-| `telemetry` | 81 | 1 | routing evidence from logs | `learning` |
-| `integrity` | 75 | 1 | truncation receipts | Fusion |
-| others (`speed`, `integrations`, `embeddings`, `local_assist`, `fusion_memory`, `state`, `fusion_tui`) | 371 | | | |
+Ordinary production use runs the Rust binary: the terminal, `run`, Fusion, `fusion-mcp`, `handoff`,
+provider status, administration, the memory watcher and MCP server, the graph service and all four
+timers. Python is kept for these, each on purpose:
 
-No provider blocks this work. The rest is unported.
+| What | Why it stays |
+| --- | --- |
+| `learning`, `routing decisions` and usage reports | read telemetry of the legacy patched engine, which the pinned package does not produce |
+| `doctor --native`, `memory doctor`, `autorouter-admin run/task/routes` | inspect or drive the legacy engine's plugins and hooks |
+| `run --help` | prints the argparse text; execution is native |
+| `update stage`, `activate`, `rollback` | manual maintenance of the legacy patched engine |
+| embeddings, when enabled | optional; no provider is configured |
+| `classic`, the plain interface | fallback when the terminal frontend is absent |
+| `AUTOROUTER_NATIVE_FUSION=0`, `AUTOROUTER_NATIVE_PROVIDERS=0` | compatibility switches back to the Python implementation |
+| benchmarks, evaluation harnesses and test scripts | development tooling |
+
+`doctor` also starts `python3` once, only to report its version. Delete a module with its last importer.
 
 ## Continuation order for Fusion
 
@@ -88,13 +70,14 @@ No provider blocks this work. The rest is unported.
 8. ~~`control`, `publication`, `fusion-workspace`, `disconnect`, `connect local --url`~~: done
    (`tests/test_native_admin.py`).
 
-Still served by Python: `doctor`, `providers`, `status` without a task, `remember`, `toolchain`,
-`claude`, `local`, `connect anthropic`, `connect openai`, `disconnect --logout`, `install`,
-`uninstall`, `hosts`, `workspace`, `serve`, `models`, `speed`, `routing`, `learning`, `security`,
-`memory`, `artifacts`, `capabilities`, `code-mode`, `update`, `autorouter-admin`, the
-`autorouter-evaluation` and `autorouter-update` timers, `run --help`, `AUTOROUTER_NATIVE_PROVIDERS=0`
-and unknown providers or strategies. `AUTOROUTER_NATIVE_FUSION=0` puts everything migrated here back
-on Python.
+9. ~~Administration and timers~~: done (`fusion/ops.rs`, `fusion/hosts.rs`, `maintenance.rs`),
+   compared with Python in `tests/test_native_ops.py`. Sign-in still goes through the official
+   clients; no authentication protocol is implemented here.
+
+Intentional differences in administration: `update check` and `update automatic` only report a newer
+upstream release and never download or build; the model probe refuses to run when usage could be
+billed; `autorouter handoff anthropic TASK --node NODE --reassign` returns an abandoned claim to the
+queue.
 
 Intentional differences from Python in the native loop:
 
@@ -119,27 +102,9 @@ instructions and turn history), and these counts cannot split it further. No dup
 removing showed up, so no context optimization is switched on. Collect more tasks before changing
 anything.
 
-## Installed state and continuation point
+## Installed state
 
-`8a4e797` is installed; roll back with
-`~/.local/lib/autorouter/releases/fusion-8a4e797/rollback.sh`, which restores `115c309`. It has not
-been promoted to Stable, because administration, updates and evaluation still run in Python, and
-nothing was pushed.
-
-Checked before the switch: Python and ledger suites (260 and 16 tests, 4 skipped), Rust and TUI
-tests, workspace-wide strict Clippy, formatting, `cargo audit` on both lockfiles, the oracle on the
-native implementation, the provider, routing and job scripts, the terminal tests in a real PTY, the
-Forge consumer, and an install and rollback rehearsal in an isolated HOME. After the switch: one live
-OpenAI task (`gpt-6.2-sol`, verified, no AutoRouter Python module imported) and the memory watcher
-running from the new release. No live Anthropic request was made, and no Claude Code session has
-used the native `fusion-mcp` yet. `autorouter-velocity.service` was not restarted; it runs the same
-pinned engine binary and picks up the new launcher at its next start.
-
-Known defect in the test tooling: `scripts/test-velocity-routing.py` leaves its fixture engine
-processes and `~/.velocity-routing-*` directories behind.
-
-Next: the reading commands of `fusion_cli` (`doctor`, `providers`, `status`), then `claude`, `local`,
-`remember` and `toolchain`, then the two timers and `cli.py`.
+6.2.0 is described in [velocity.md](velocity.md). `8a4e797` remains on disk as the recovery point.
 
 ## The parity oracle
 
