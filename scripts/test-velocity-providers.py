@@ -10,6 +10,9 @@ import sys
 import tempfile
 import threading
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from fixture_guard import guarded  # noqa: E402
+
 PROPOSAL = {"summary": "Nothing to change", "edits": [], "findings": [], "evidence": [], "blockers": [],
             "next_action": "None.", "help_request": {"objective": "", "files": []}}
 
@@ -42,7 +45,7 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_address[1]}/v1"
     report = {}
-    with tempfile.TemporaryDirectory(prefix=".velocity-providers-", dir=Path.home()) as work:
+    with guarded(".velocity-providers-") as work:
         root = Path(work)
         repo = root / "repo"
         repo.mkdir()

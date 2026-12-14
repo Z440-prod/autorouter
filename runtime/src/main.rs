@@ -1,4 +1,5 @@
 mod jobs;
+mod maintenance;
 mod relay;
 
 use autorouter_runtime::{fusion, registry, routing, rpc};
@@ -890,12 +891,17 @@ fn legacy(action: &str, args: &[String]) -> Result<()> {
             "-m",
             if action == "mcp" {
                 "autorouter.mcp"
+            } else if action == "admin" {
+                "autorouter.cli"
             } else {
                 "autorouter.native"
             },
         ]);
     match action {
         "mcp" => (),
+        "admin" => {
+            command.args(args);
+        }
         "fusion" => {
             command.arg("tui");
         }
@@ -1036,6 +1042,49 @@ fn memory_watch(args: &[String]) -> Result<()> {
     )?)
 }
 
+fn native_fusion() -> bool {
+    env::var_os("AUTOROUTER_NATIVE_FUSION").is_none_or(|v| v != "0")
+}
+
+fn version() -> String {
+    env!("CARGO_PKG_VERSION").replace("-rc.", "rc")
+}
+
+/// Operator administration served natively; anything else stays with the compatibility code.
+fn operator(action: &str, args: &[String]) -> Result<()> {
+    let outcome = if native_fusion() {
+        fusion::ops::command(action, args, client(), &version())
+    } else {
+        None
+    };
+    match outcome {
+        None => legacy(action, args),
+        // The command has already written its own text.
+        Some(Ok(Value::Null)) => Ok(()),
+        Some(Ok(value)) => print_json(&value),
+        Some(Err(error)) => {
+            eprintln!("AutoRouter Fusion: {error}");
+            std::process::exit(1);
+        }
+    }
+}
+
+/// `autorouter-admin`: the memory index is native; the legacy engine's commands are not.
+fn admin(args: &[String]) -> Result<()> {
+    match args.split_first() {
+        Some((first, rest)) if first == "memory" && rest == ["watch"] => memory_watch(args),
+        Some((first, rest)) if first == "memory" && native_fusion() => {
+            match fusion::ops::command("memory", rest, client(), &version()) {
+                Some(Ok(Value::Null)) => Ok(()),
+                Some(Ok(value)) => print_json(&value),
+                Some(Err(error)) => Err(error.to_string().into()),
+                None => legacy("admin", args),
+            }
+        }
+        _ => legacy("admin", args),
+    }
+}
+
 /// `graph status|refresh|query [QUERY]` and `knowledge search QUERY`.
 fn knowledge(action: &str, args: &[String]) -> Result<()> {
     let usage = "Usage: autorouter graph status|refresh|query TOPIC [--project autorouter|native] [--force], or autorouter knowledge search TOPIC";
@@ -1174,19 +1223,36 @@ async fn run() -> Result<()> {
                     eprintln!("AutoRouter Fusion: {error}");
                     std::process::exit(1);
                 }
-                None => legacy(action, tail)?,
+                None => operator(action, tail)?,
             }
         }
         "fusion-service" if tail.is_empty() => fusion::service::serve(client()),
         "local-watch" if tail.len() == 1 => fusion::local::watch(tail[0].parse()?)?,
         "run" => admission(tail)?,
         "--mode" | "--provider" | "--collaborate" | "--resume" | "--plan-only" => admission(&args)?,
-        "classic" | "fusion-mcp" | "claude" | "local" | "providers" | "connect" | "disconnect"
-        | "status" | "doctor" | "handoff" | "control" | "fusion-history" | "remember"
-        | "toolchain" | "fusion-workspace" | "publication" | "install" | "uninstall" | "hosts"
-        | "workspace" | "serve" | "session-context" | "models" | "speed" | "routing"
-        | "learning" | "security" | "memory" | "artifacts" | "capabilities" | "code-mode"
-        | "update" => legacy(action, tail)?,
+        "admin" => admin(tail)?,
+        "hosts" | "install" | "uninstall" | "workspace" | "serve" | "session-context"
+            if native_fusion() =>
+        {
+            if let Some(value) = fusion::hosts::command(action, tail, &version())? {
+                print_json(&value)?;
+            }
+        }
+        "update" if native_fusion() && (tail == ["check"] || tail == ["automatic"]) => {
+            maintenance::update(tail == ["automatic"])?
+        }
+        "models" if native_fusion() && tail == ["evaluate"] => maintenance::evaluate().await?,
+        "models" if native_fusion() && tail.len() == 2 && tail[0] == "benchmark" => {
+            maintenance::benchmark(&tail[1]).await?
+        }
+        // `doctor --native` and `memory doctor` inspect the legacy engine's plugins and hooks.
+        "providers" | "status" | "doctor" | "remember" | "toolchain" | "claude" | "local"
+        | "speed" | "routing" | "code-mode" | "update" | "artifacts" | "capabilities"
+        | "security" => operator(action, tail)?,
+        "classic" | "fusion-mcp" | "connect" | "disconnect" | "handoff" | "control"
+        | "fusion-history" | "fusion-workspace" | "publication" | "install" | "uninstall"
+        | "hosts" | "workspace" | "serve" | "session-context" | "models" | "learning"
+        | "memory" => legacy(action, tail)?,
         _ => launch("native", &args, &state()?).await?,
     }
     Ok(())

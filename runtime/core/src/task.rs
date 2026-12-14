@@ -422,6 +422,37 @@ impl Store {
         Ok(serde_json::from_str(&state.ok_or("Unknown task")?)?)
     }
 
+    /// A checkpoint kept for another host: any JSON object with an `id`, in the same journal.
+    pub fn snapshot(&self, id: &str) -> Result<Value> {
+        let state: Option<String> = self
+            .0
+            .query_row("SELECT state FROM tasks WHERE id=?", [id], |r| r.get(0))
+            .optional()?;
+        Ok(serde_json::from_str(&state.ok_or("Unknown task")?)?)
+    }
+
+    pub fn save_snapshot(
+        &mut self,
+        id: &str,
+        state: &Value,
+        kind: &str,
+        data: &Value,
+    ) -> Result<()> {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?
+            .as_secs_f64();
+        let transaction = self.0.transaction()?;
+        transaction.execute(
+            "INSERT OR REPLACE INTO tasks VALUES(?,?)",
+            (id, state.to_string()),
+        )?;
+        transaction.execute(
+            "INSERT INTO events(task,time,kind,data) VALUES(?,?,?,?)",
+            (id, now, kind, data.to_string()),
+        )?;
+        Ok(transaction.commit()?)
+    }
+
     /// Newest first.
     pub fn recent(&self, limit: u32) -> Result<Vec<Task>> {
         let mut statement = self

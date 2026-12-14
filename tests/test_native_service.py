@@ -5,9 +5,11 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-import tempfile
 import threading
 import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from fixture_guard import guarded  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 BINARY = ROOT / "runtime/target/release/autorouter-runtime"
@@ -67,9 +69,7 @@ class NativeService(unittest.TestCase):
     maxDiff = None
 
     def session(self, native, script):
-        temp = tempfile.TemporaryDirectory(prefix=".velocity-service-", dir=Path.home())
-        self.addCleanup(temp.cleanup)
-        base = Path(temp.name)
+        base = Path(self.enterContext(guarded(".velocity-service-")))
         repo, lib = base / "repo", base / "lib"
         git = {"PATH": os.environ["PATH"], "HOME": str(base), "GIT_CONFIG_GLOBAL": os.devnull,
                "GIT_AUTHOR_DATE": "2026-01-01T00:00:00+00:00", "GIT_COMMITTER_DATE": "2026-01-01T00:00:00+00:00"}

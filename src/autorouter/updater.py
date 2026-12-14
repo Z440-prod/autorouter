@@ -135,6 +135,25 @@ def activate(package, candidate, *, rollback=False):
     return str(candidate)
 
 
+def prune_build(targets, tag):
+    """Cargo output is tens of gigabytes per release; never keep it past the run that made it."""
+    target = targets / tag
+    if target.is_dir() and not target.is_symlink():
+        shutil.rmtree(target)
+
+
+RETENTION = ".autorouter-retention"
+
+
+def prune_candidates(root, keep=2):
+    """Keep the newest staged builds. Only folders marked by this updater are ever considered."""
+    marked = sorted((d for d in root.glob("candidate.*") if (d / RETENTION).is_file() and not d.is_symlink()),
+                    key=lambda d: (d / RETENTION).stat().st_mtime, reverse=True)
+    for stale in marked[keep:]:
+        if not busy(stale / "bin/codex"):
+            shutil.rmtree(stale)
+
+
 def command(args, binary, package, auto_marker):
     release = release_info() if args not in (["rollback"], ["activate"]) else None
     if args == ["check"]:
@@ -180,9 +199,11 @@ def command(args, binary, package, auto_marker):
                 else:
                     stage(release, work, snapshot)
             except (subprocess.SubprocessError, OSError, ValueError) as error:
+                prune_build(state / "targets", tag)
                 raise RuntimeError(f"Staging failed. See {work / 'stage.log'}") from error
         record = json.loads(ready.read_text())
         replace_link(latest, ready)
+        prune_build(state / "targets", tag)
     print(json.dumps(record, indent=2))
     if args == ["automatic"] and auto_marker.is_file():
         print(activate(package, Path(record["binary"])))

@@ -99,7 +99,7 @@ struct Adapter {
     spec: Value,
 }
 
-struct Discovery;
+pub(super) struct Discovery;
 
 impl Host for Discovery {
     fn event(&mut self, _: Value) {}
@@ -893,6 +893,32 @@ pub(super) fn probe(name: &str, codex: Option<String>) -> Value {
         Err(Fail::Provider(message)) => unavailable(Some(message)),
         Err(_) => unavailable(None),
     }
+}
+
+/// Clears a disconnection after the official client has signed in.
+pub(super) fn enable(name: &str) -> Result<(), Fail> {
+    edit_providers(|_, disabled| disabled.retain(|p| p != name))
+}
+
+/// Records the explicit paid opt-in for Console API use. Each task still needs `--allow-paid`.
+pub(super) fn enable_anthropic_api() -> Result<(), Fail> {
+    edit_providers(|config, disabled| {
+        config["anthropic_api"] = true.into();
+        disabled.retain(|p| p != "anthropic");
+    })
+}
+
+fn edit_providers(change: impl FnOnce(&mut Value, &mut Vec<String>)) -> Result<(), Fail> {
+    let path = state_home()?.join("fusion-providers.json");
+    let _lock = flock(&path.with_extension("lock"))?;
+    let mut config = configuration()?;
+    if !config.is_object() {
+        config = json!({});
+    }
+    let mut disabled = protocol::text_list(&config["disabled"]);
+    change(&mut config, &mut disabled);
+    config["disabled"] = disabled.into();
+    super::atomic(&path, config.to_string().as_bytes())
 }
 
 /// Records a provider as configured or disconnected. No credential is read or written.

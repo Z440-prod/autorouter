@@ -11,11 +11,15 @@ import shlex
 from pathlib import Path
 import statistics
 import subprocess
+import sys
 import tempfile
 import threading
 import time
 
 import websockets
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from fixture_guard import guarded  # noqa: E402
 
 READY = "VELOCITY_FIXTURE"
 
@@ -369,7 +373,7 @@ def main():
     parser.add_argument("--runs", type=int, default=5)
     options = parser.parse_args()
     engine, runtime = options.codex.resolve(), options.runtime.resolve()
-    with tempfile.TemporaryDirectory(prefix=".velocity-acceptance-", dir=Path.home()) as work, local_provider() as provider:
+    with guarded(".velocity-acceptance-") as work, local_provider() as provider:
         cwd, env = fixture(Path(work), provider, engine)
         result = {}
         for code in (False, True):

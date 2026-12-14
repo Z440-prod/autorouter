@@ -7,9 +7,12 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
-import tempfile
 import unittest
 from unittest import mock
+
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from fixture_guard import guarded  # noqa: E402
 
 from autorouter.fusion_agent import Workbench
 from autorouter.fusion_git import Project
@@ -134,9 +137,7 @@ COMMANDS = calls(
 @unittest.skipUnless(Path(RUNTIME).is_file() and shutil.which("bwrap"), "needs the built runtime and Bubblewrap")
 class NativeWorkbench(unittest.TestCase):
     def setUp(self):
-        folder = tempfile.TemporaryDirectory(dir=Path.home())  # the sandbox hides /tmp contents
-        self.addCleanup(folder.cleanup)
-        self.folder = Path(folder.name)
+        self.folder = Path(self.enterContext(guarded(".velocity-workbench-")))  # the sandbox hides /tmp contents
         home = mock.patch.dict(os.environ, {"AUTOROUTER_HOME": str(self.folder / "home")})
         home.start()
         self.addCleanup(home.stop)

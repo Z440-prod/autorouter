@@ -11,6 +11,9 @@ import sys
 import tempfile
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from fixture_guard import guarded  # noqa: E402
+
 HERE = Path(__file__).resolve().parent
 
 
@@ -29,7 +32,7 @@ def main():
     options = parser.parse_args()
     engine, runtime = options.codex.resolve(), options.runtime.resolve()
 
-    with tempfile.TemporaryDirectory(prefix=".velocity-jobs-", dir=Path.home()) as work, \
+    with guarded(".velocity-jobs-") as work, \
             base.local_provider() as provider:
         root = Path(work)
         cwd, env = base.fixture(root, provider, engine)

@@ -2,7 +2,9 @@
 
 pub mod admit;
 pub mod git;
+pub mod hosts;
 pub mod local;
+pub mod ops;
 pub mod protocol;
 pub mod provider;
 pub mod run;

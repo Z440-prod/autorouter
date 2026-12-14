@@ -22,7 +22,8 @@ if [[ "$operation" != switch ]]; then
   stage=$(mktemp -d "$runtime/releases/.fusion-$rev.XXXXXXXX")
   trap 'rm -rf -- "$stage"' EXIT
   mkdir "$stage/launchers" "$stage/bin" "$stage/rollback"
-  git -C "$project" archive "$commit" src | tar -x -C "$stage"
+  # The sources carry the compatibility modules; adapters and agent roles are read at run time.
+  git -C "$project" archive "$commit" src adapters config AGENTS.md | tar -x -C "$stage"
   build="$stage/build"
   mkdir "$build"
   if git -C "$project" cat-file -e "$commit:runtime/Cargo.toml" 2>/dev/null; then
@@ -48,13 +49,11 @@ if [[ "$operation" != switch ]]; then
     printf '#!/usr/bin/env bash\nexport AUTOROUTER_RELEASE=%q\n' "$release" > "$launcher"
     if [[ $i == 0 && -x "$stage/bin/autorouter-runtime" ]]; then
       printf 'exec "$AUTOROUTER_RELEASE/bin/autorouter-runtime" "$@"\n' >> "$launcher"
+    elif [[ $i == 1 && -x "$stage/bin/autorouter-runtime" ]]; then
+      printf 'exec "$AUTOROUTER_RELEASE/bin/autorouter-runtime" admin "$@"\n' >> "$launcher"
     elif [[ $i == 2 && -x "$stage/bin/autorouter-runtime" ]]; then
       printf 'exec "$AUTOROUTER_RELEASE/bin/autorouter-runtime" memory-mcp\n' >> "$launcher"
     else
-      # The existing watcher unit starts through the admin launcher; route that one command natively.
-      if [[ $i == 1 && -x "$stage/bin/autorouter-runtime" ]]; then
-        printf 'if [[ $# == 2 && $1 == memory && $2 == watch ]]; then exec "$AUTOROUTER_RELEASE/bin/autorouter-runtime" memory watch; fi\n' >> "$launcher"
-      fi
       printf 'export PYTHONPATH="$AUTOROUTER_RELEASE/src${PYTHONPATH:+:$PYTHONPATH}"\nexec python3 -m autorouter.%s "$@"\n' "${modules[$i]}" >> "$launcher"
     fi
     chmod 755 "$launcher"

@@ -17,6 +17,9 @@ import tempfile
 import threading
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from fixture_guard import guarded  # noqa: E402
+
 MODELS = ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"]
 EFFORTS = ["low", "medium", "high", "xhigh", "max", "ultra"]
 
@@ -284,7 +287,7 @@ def native_terminal(runtime, cwd, env, provider, done):
 
 def live(engine, runtime):
     """Two small authenticated turns through the relay. Uses subscription allowance."""
-    with tempfile.TemporaryDirectory(prefix=".velocity-live-", dir=Path.home()) as work:
+    with guarded(".velocity-live-") as work:
         root = Path(work)
         cwd = root / "repo"
         cwd.mkdir()
@@ -326,7 +329,7 @@ def live(engine, runtime):
 
 def accepts(runtime, preferences):
     """One tiny authenticated turn with a provider-native setting. Reports whether it was accepted."""
-    with tempfile.TemporaryDirectory(prefix=".velocity-probe-", dir=Path.home()) as work:
+    with guarded(".velocity-probe-") as work:
         root = Path(work)
         state = root / "state" / "autorouter" / "velocity"
         state.mkdir(parents=True, mode=0o700)
@@ -367,7 +370,7 @@ def main():
             print(json.dumps(accepts(runtime, preferences), indent=2))
         return
 
-    with tempfile.TemporaryDirectory(prefix=".velocity-routing-", dir=Path.home()) as work, \
+    with guarded(".velocity-routing-") as work, \
             base.local_provider() as provider:
         root = Path(work)
         cwd, env = base.fixture(root, provider, engine)

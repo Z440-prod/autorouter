@@ -19,6 +19,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from fixture_guard import guarded  # noqa: E402
+
 PROJECT = Path(__file__).resolve().parent.parent
 GOLDEN = PROJECT / "tests/oracle/fusion.json"
 VERIFY = ["--verify", "python3 -m unittest -q"]
@@ -159,7 +162,7 @@ def normalize(record, root, identifiers):
 
 
 def scenario(steps, command):
-    with tempfile.TemporaryDirectory(prefix=".fusion-oracle-", dir=Path.home()) as work:
+    with guarded(".fusion-oracle-") as work:
         root = Path(work)
         repo, files = root / "repo", root / "inputs"
         files.mkdir()

@@ -4,8 +4,10 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-import tempfile
 import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from fixture_guard import guarded  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 BINARY = ROOT / "runtime/target/release/autorouter-runtime"
@@ -16,9 +18,7 @@ class NativeAdmin(unittest.TestCase):
     maxDiff = None
 
     def session(self, program, commands):
-        temp = tempfile.TemporaryDirectory(prefix=".velocity-admin-", dir=Path.home())
-        self.addCleanup(temp.cleanup)
-        base = Path(temp.name)
+        base = Path(self.enterContext(guarded(".velocity-admin-")))
         repo, other = base / "repo", base / "other"
         for path in (repo, other):
             path.mkdir()

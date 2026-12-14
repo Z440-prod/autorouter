@@ -9,10 +9,12 @@ import signal
 import sqlite3
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from fixture_guard import guarded  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 BINARY = Path(os.environ.get("AUTOROUTER_TEST_RUNTIME")
@@ -44,9 +46,7 @@ class NativeFusion(unittest.TestCase):
     maxDiff = None
 
     def run_one(self, native, local, codex, commands, files, mock=None):
-        temp = tempfile.TemporaryDirectory(prefix=".velocity-fusion-", dir=Path.home())
-        self.addCleanup(temp.cleanup)
-        base = Path(temp.name)
+        base = Path(self.enterContext(guarded(".velocity-fusion-")))
         repo, codex_home = base / "repo", base / "codex"
         repo.mkdir()
         codex_home.mkdir()

@@ -5,8 +5,10 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-import tempfile
 import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from fixture_guard import guarded  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 BINARY = ROOT / "runtime/target/release/autorouter-runtime"
@@ -36,9 +38,7 @@ class NativeMcp(unittest.TestCase):
         return native
 
     def session(self, native, script):
-        temp = tempfile.TemporaryDirectory(prefix=".velocity-mcp-", dir=Path.home())
-        self.addCleanup(temp.cleanup)
-        base = Path(temp.name)
+        base = Path(self.enterContext(guarded(".velocity-mcp-")))
         repo = base / "repo"
         repo.mkdir()
         for name, text in {"a.py": "VALUE = 1\n", "b.py": "VALUE = 2\n"}.items():

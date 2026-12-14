@@ -3,7 +3,7 @@
 //! refused.
 
 use super::Fail;
-use serde_json::Value;
+use serde_json::{Map, Value};
 use std::{
     env, fs,
     path::{Path, PathBuf},
@@ -328,6 +328,49 @@ fn profiles(state_root: &Path) -> Value {
         .ok()
         .and_then(|raw| serde_json::from_slice(&raw).ok())
         .unwrap_or_default()
+}
+
+/// Lists, saves or (with no specifications) removes a named profile.
+pub fn profile(name: Option<&str>, specs: &[String], state_root: &Path) -> Result<Value, Fail> {
+    let mut data = match profiles(state_root) {
+        Value::Object(map) => map,
+        _ => Map::new(),
+    };
+    let Some(name) = name else {
+        return Ok(data.into());
+    };
+    let word = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-';
+    if name == "rust"
+        || name.len() > 32
+        || !name.starts_with(|c: char| c.is_ascii_lowercase())
+        || !name.chars().all(word)
+    {
+        return Err(Fail::Invalid(
+            "Profile names are short lowercase words (not 'rust')".into(),
+        ));
+    }
+    if specs.is_empty() {
+        data.shift_remove(name);
+    } else {
+        let stored: Vec<String> = specs
+            .iter()
+            .map(|spec| {
+                let keep = spec == "none" || spec == "rust" || spec.starts_with("rust:");
+                if keep {
+                    return spec.clone();
+                }
+                let path = expand(spec);
+                text(&std::path::absolute(&path).unwrap_or(path))
+            })
+            .collect();
+        // Validated now; mounts are validated again every time they are used.
+        resolve(&stored, state_root)?;
+        data.insert(name.to_owned(), stored.into());
+    }
+    fs::create_dir_all(state_root).map_err(|e| Fail::Runtime(e.to_string()))?;
+    let content = serde_json::to_string_pretty(&data).map_err(|e| Fail::Runtime(e.to_string()))?;
+    super::atomic(&state_root.join("toolchains.json"), content.as_bytes())?;
+    Ok(data.into())
 }
 
 /// Merges several specifications; saved profile names expand to their members.

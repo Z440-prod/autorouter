@@ -139,7 +139,7 @@ impl Memory {
             }
             self.db.busy_timeout(Duration::ZERO)?;
         }
-        let result = self.reindex();
+        let result = self.reindex().map(drop);
         self.db.busy_timeout(Duration::from_secs(5))?;
         match result {
             // Another indexer holds the lock; its committed snapshot still answers.
@@ -174,7 +174,9 @@ impl Memory {
         Ok(())
     }
 
-    pub fn reindex(&mut self) -> Result<()> {
+    /// Returns the notes indexed and how many of them changed.
+    pub fn reindex(&mut self) -> Result<(usize, usize)> {
+        let mut updated = 0;
         let mut candidates = Vec::new();
         walk(&self.root, &self.root, &mut candidates);
         let tags = Regex::new(r"(?:^|[^\w])#([\w/-]+)")?;
@@ -252,6 +254,7 @@ impl Memory {
                 "INSERT OR REPLACE INTO notes VALUES(?,?,?,?)",
                 [path, &hash, &body, &meta],
             )?;
+            updated += 1;
             tx.execute("DELETE FROM search WHERE path=?", [path])?;
             tx.execute("INSERT INTO search VALUES(?,?)", [path, &body])?;
             tx.execute("DELETE FROM links WHERE source=?", [path])?;
@@ -276,7 +279,7 @@ impl Memory {
             params![self.scope, now()],
         )?;
         tx.commit()?;
-        Ok(())
+        Ok((seen.len(), updated))
     }
 
     /// The stored content hash and metadata of one indexed note.
