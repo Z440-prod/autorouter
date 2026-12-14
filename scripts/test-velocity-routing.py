@@ -274,7 +274,24 @@ def native_terminal(runtime, cwd, env, provider, done):
         pump(30)
         after, rss = usage()
         cpu = round((after - before) / os.sysconf("SC_CLK_TCK") / 30 * 100, 3)
-        return {"models": used, "status_line_showed": shown,
+
+        # The saved conversation reopens: the engine refuses a remote resume that carries
+        # permission overrides.
+        child.terminate()
+        child.wait(timeout=5)
+        os.close(leader)
+        leader, follower = pty.openpty()
+        fcntl.ioctl(follower, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 140, 0, 0))
+        child = subprocess.Popen([runtime, "resume", "--last", "--no-alt-screen"], cwd=cwd, stdin=follower,
+                                 stdout=follower, stderr=follower, start_new_session=True,
+                                 env={**env, "FIXTURE_TUI": "1", "TERM": "xterm-256color"})
+        os.close(follower)
+        screen.clear()
+        pump(15, lambda: "crash recovery" in text())
+        assert "crash recovery" in text() and child.poll() is None, text()[-3000:]
+        assert len(provider.requests) == 2, "resuming must not call the provider"
+
+        return {"models": used, "status_line_showed": shown, "saved_session_resumed": "pass",
                 "relay_process": {"rss_mib": rss, "idle_cpu_percent_over_30s": cpu}}
     finally:
         child.terminate()

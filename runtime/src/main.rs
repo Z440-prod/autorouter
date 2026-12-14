@@ -124,15 +124,17 @@ fn engine_command() -> Result<Command> {
 }
 
 fn controlled_config(command: &mut Command, prefs: &Preferences, code_host: bool) {
+    permission_config(command);
+    session_config(command, prefs, code_host);
+}
+
+/// Sandbox and approval policy. The engine refuses these from a client that resumes a session
+/// over `--remote`; the server it connects to was started with them.
+fn permission_config(command: &mut Command) {
     for setting in [
-        "model_provider=\"openai\"",
-        "chatgpt_base_url=\"https://chatgpt.com/backend-api/\"",
-        "forced_login_method=\"chatgpt\"",
         "default_permissions=\"autorouter-workspace\"",
         "approval_policy=\"on-request\"",
         "approvals_reviewer=\"user\"",
-        "shell_environment_policy.inherit=\"core\"",
-        "tui.status_line=[\"model-with-reasoning\",\"run-state\"]",
     ] {
         command.args(["-c", setting]);
     }
@@ -142,6 +144,18 @@ fn controlled_config(command: &mut Command, prefs: &Preferences, code_host: bool
         json!(command.get_program().to_string_lossy())
     );
     command.args(["-c", &profile]);
+}
+
+fn session_config(command: &mut Command, prefs: &Preferences, code_host: bool) {
+    for setting in [
+        "model_provider=\"openai\"",
+        "chatgpt_base_url=\"https://chatgpt.com/backend-api/\"",
+        "forced_login_method=\"chatgpt\"",
+        "shell_environment_policy.inherit=\"core\"",
+        "tui.status_line=[\"model-with-reasoning\",\"run-state\"]",
+    ] {
+        command.args(["-c", setting]);
+    }
     // Auto passes nothing: the engine delegates only on request, and the user's config applies.
     let agents: &[&str] = match prefs.agents.as_deref() {
         Some("off") => &["agents.enabled=false"],
@@ -480,8 +494,12 @@ async fn launch(action: &str, args: &[String], state: &State) -> Result<()> {
     let mut command = engine_command()?;
     let code_host = has_code_host()?;
     require_model_tool_mode(chosen.model, &prefs, code_host)?;
-    controlled_config(&mut command, &prefs, code_host);
     let routed_terminal = automatic && matches!(action, "native" | "attach" | "resume");
+    if matches!(action, "attach" | "resume") && (routed_terminal || endpoint.is_some()) {
+        session_config(&mut command, &prefs, code_host);
+    } else {
+        controlled_config(&mut command, &prefs, code_host);
+    }
     if !routed_terminal && action != "exec" {
         if let Some(endpoint) = endpoint.as_ref() {
             command.args(["--remote", &format!("unix://{}", endpoint.display())]);
