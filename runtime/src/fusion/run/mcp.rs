@@ -182,6 +182,25 @@ impl Server {
             .map_err(runtime)
     }
 
+    /// The operator returns an unfinished subtask to the queue, voiding any claim on it. A claim
+    /// has no expiry, so this is the way past a session that ended without submitting.
+    fn reassign(&self, task: &Task, node: &str) -> Result<(Value, Option<String>), Fail> {
+        let held = self.rows(Some(&task.id))?;
+        let status = task.nodes.get(node).map_or("", |n| string(&n["status"]));
+        if !held.iter().any(|row| row["node"] == node)
+            || !["pending", "blocked", "running"].contains(&status)
+        {
+            return Err(invalid("Choose an unfinished subtask that was assigned"));
+        }
+        self.store
+            .release(&task.id, node, "awaiting-user", None, now())
+            .map_err(runtime)?;
+        Ok((
+            json!({"task": task.id, "node": node, "status": "awaiting-user"}),
+            None,
+        ))
+    }
+
     fn release(&self, args: &Value, status: &str, note: Option<&str>) -> Result<(), Fail> {
         self.store
             .release(
@@ -1011,7 +1030,7 @@ fn tool_list() -> Value {
 }
 
 const HANDOFF_USAGE: &str = "usage: autorouter handoff anthropic TASK [--node NODE] \
-    [--result FILE [--continue]] [--out FILE]";
+    [--result FILE [--continue]] [--out FILE] [--reassign]";
 
 /// Accepts a result wrapped in one Markdown code fence, as chat clients often produce.
 fn unfence(text: &str) -> &str {
@@ -1092,6 +1111,7 @@ pub fn handoff(args: &[String], harness: &str) -> Result<(Value, Option<String>)
     let usage = || invalid(HANDOFF_USAGE);
     let (mut positional, mut node, mut result, mut out, mut resume) =
         (Vec::new(), None, None, None, false);
+    let mut reassign = false;
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -1099,6 +1119,7 @@ pub fn handoff(args: &[String], harness: &str) -> Result<(Value, Option<String>)
             "--result" => result = Some(args.next().ok_or_else(usage)?),
             "--out" => out = Some(args.next().ok_or_else(usage)?),
             "--continue" => resume = true,
+            "--reassign" => reassign = true,
             other if !other.starts_with('-') => positional.push(other),
             _ => return Err(usage()),
         }
@@ -1122,6 +1143,9 @@ pub fn handoff(args: &[String], harness: &str) -> Result<(Value, Option<String>)
         && !state.nodes.contains_key(name)
     {
         return Err(invalid("Unknown subtask"));
+    }
+    if reassign {
+        return server.reassign(&state, node.ok_or_else(usage)?);
     }
     if let Some(file) = result {
         let mut raw = Vec::new();

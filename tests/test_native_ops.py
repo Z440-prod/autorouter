@@ -180,6 +180,29 @@ class NativeOperations(unittest.TestCase):
             self.assertEqual(again, receipt)
         self.assertEqual(*receipts)
 
+    def test_an_abandoned_claim_is_recovered_only_by_the_operator(self):
+        base, repo, run = self.native
+        git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@invalid"]
+        (repo / "a.py").write_text("VALUE = 1\n")
+        subprocess.run([*git, "add", "-A"], check=True)
+        subprocess.run([*git, "commit", "-qm", "base"], check=True)
+        (base / "mock.json").write_text(json.dumps({"investigate": {"calls": [], "reply": {
+            "summary": "s", "plan": [], "needs_changes": True, "blockers": []}}}))
+        _, out, err = run("run", "Change a.py", "--provider", "mock", "--mock", str(base / "mock.json"),
+                          "--agent", "on", "--verify", "true", "--claude", "architecture", "--quiet")
+        self.assertTrue(out.strip(), err)
+        task = json.loads(out)["id"]
+
+        def claim():
+            message = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+                "name": "fusion_claim", "arguments": {"task": task, "node": "claude-architecture"}}}
+            return json.loads(run("fusion-mcp", stdin=json.dumps(message) + "\n")[1])["result"]["isError"]
+        self.assertFalse(claim())
+        self.assertTrue(claim(), "a second session must not take a held claim")
+        code, out, err = run("handoff", "anthropic", task, "--node", "claude-architecture", "--reassign")
+        self.assertEqual(code, 0, err)
+        self.assertFalse(claim())
+
     def test_release_check_reports_without_building(self):
         base, repo, run = self.native
         metadata = base / "latest.json"
