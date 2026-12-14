@@ -60,6 +60,7 @@ Claude Code reaches the same notes through the vault and `autorouter knowledge s
 | Additional inference calls | 0 |
 | `context status` check time | under 1 ms |
 | Extra processes or databases | none |
+| Peak memory of `context status` or `audit` | see the report |
 
 Six live two-phase runs of one trivial task, `gpt-6.2-sol` medium, means of three per arm:
 
@@ -77,13 +78,17 @@ been measured.
 
 An interactive session's `/status` lists `~/.codex/AGENTS.md`. Rollout records show one copy each in a fresh `exec` session, a Fusion worker thread and a session
 created before installation and resumed after it. A fresh Claude Code session lists the file and the
-skill. A real `/compact` ran the hook. `tests/test_context.py` covers installation, rollback,
+skill. A real `/compact` ran the hook. One Codex session with a model switch and a compaction kept exactly
+one copy of the policy and the constraint given before compaction. `tests/test_context.py` covers installation, rollback,
 override precedence, upgrade, off, delivery, depth, Claude claims and granted-vault saving.
 
 ## Limitations
 
 - Loading a policy is not proof a model follows it.
-- Codex compaction is the engine's own; its retention of the policy was not tested.
+- Saved notes are bound to one git revision. A note from a task that changed code is retrieved only
+  after that result is merged and while `HEAD` is exactly that commit. The next commit, a merge
+  commit or a squash leaves it out of automatic retrieval. It stays in the vault for
+  `autorouter knowledge search`.
 - One live two-phase Fusion task failed with the policy installed: the worker wrongly concluded its
   writing tools were read-only. It did not recur in 9 further runs with the policy, so the cause is
   not established. The worker instructions now state that the writing tools work.

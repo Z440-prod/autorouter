@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 import unittest
 
 PROJECT = Path(__file__).resolve().parents[1]
@@ -171,6 +172,60 @@ class ContextPolicy(unittest.TestCase):
         self.run_("workspace", "--target", "codex", "--write", "--vault", str(vault))
         task = verified()["id"]
         self.assertEqual([p.name.startswith(f"Fusion-{task}") for p in vault.glob("*.md")], [True])
+
+    def retrieved(self, repo=None):
+        """Bytes of project memory in the prompt of a new deep task."""
+        time.sleep(2.1)  # the note index counts as fresh for two seconds
+        here, self.repo = self.repo, repo or self.repo
+        try:
+            task = self.task("Explain the migration risks of the value")
+            return self.context("inspect", task)["turns"][0]["context"]["memory_bytes"]
+        finally:
+            self.repo = here
+
+    def commit(self, repo, message):
+        subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@invalid",
+                        "commit", "-q", "--allow-empty", "-m", message], env=self.env, check=True)
+
+    def head(self):
+        return subprocess.check_output(["git", "-C", str(self.repo), "rev-parse", "HEAD"], text=True).strip()
+
+    def test_memory_is_bound_to_its_project_and_revision_and_filtered(self):
+        vault = self.home / "vault"
+        vault.mkdir()
+        self.run_("workspace", "--target", "codex", "--write", "--vault", str(vault))
+        note = vault / "Fusion-note.md"
+        text = f"---\ngit_revision: {self.head()}\n---\n# The migration of the value\n"
+        note.write_text(text)
+        empty = len("[]")
+        self.assertGreater(self.retrieved(), empty)
+
+        other = self.home / "other"
+        other.mkdir()
+        subprocess.run(["git", "init", "-q", other], env=self.env, check=True)
+        self.commit(other, "base")
+        self.assertEqual(self.retrieved(other), empty, "another project received the notes")
+
+        note.write_text(text + "password: not-a-real-one\n")
+        self.assertEqual(self.retrieved(), empty, "a credential-like note was retrieved")
+
+        note.write_text(text)
+        self.commit(self.repo, "next")
+        self.assertEqual(self.retrieved(), empty, "a note from an older revision was retrieved")
+
+    def test_audit_reports_abandoned_notes_and_credential_like_instructions(self):
+        vault = self.home / "vault"
+        vault.mkdir()
+        self.run_("workspace", "--target", "codex", "--write", "--vault", str(vault))
+        self.context("install")
+        base = self.head()
+        self.commit(self.repo, "abandoned")
+        (vault / "Fusion-old.md").write_text(f"---\ngit_revision: {self.head()}\n---\n")
+        subprocess.run(["git", "-C", str(self.repo), "reset", "-q", "--hard", base], check=True)
+        (self.repo / "AGENTS.md").write_text("api_key = not-a-real-one\n")
+        issues = self.context("audit")["findings"]
+        self.assertEqual(sorted(i["issue"] for i in issues),
+                         ["credential-like text", "recorded on a revision that is not in HEAD"])
 
 
 if __name__ == "__main__":
