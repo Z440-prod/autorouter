@@ -1,5 +1,12 @@
 # Changelog
 
+## 6.2.1
+
+- Resolve the pinned engine before Bubblewrap re-exec and run an actual workspace sandbox check in `autorouter doctor`.
+- Find user-installed hook interpreters under systemd and restart the running App Server after activation.
+- Keep Fusion MCP handoffs and project records scoped to the current repository. Require explicit host authorization for global handoff discovery.
+- Validate Rust fixture behavior and iterator refactoring in unique workspace build directories. Add repeatable terminal recovery checks.
+
 ## 6.0.0-rc.1 (2026-12-03)
 
 - Fixed: tool results could be incomplete without saying so (search skipped large files, files past the first 3,000
