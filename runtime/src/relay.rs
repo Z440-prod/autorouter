@@ -49,7 +49,31 @@ impl Pending {
     }
 }
 
+/// A terminal attached over `--remote` sends no working directory, so the server would use its
+/// own, and it sends the generic workspace sandbox, which replaces the AutoRouter permission
+/// profile. Fill in the first and drop the second, so the profile applies.
+fn pin_workspace(message: &mut Value, cwd: &str) {
+    let method = message["method"].as_str().unwrap_or_default();
+    if !matches!(method, "thread/start" | "thread/fork" | "thread/resume") {
+        return;
+    }
+    let starting = method == "thread/start";
+    if let Some(params) = message["params"].as_object_mut() {
+        if params
+            .get("sandbox")
+            .is_some_and(|s| s == "workspace-write")
+        {
+            params.insert("sandbox".into(), Value::Null);
+        }
+        // A resumed or forked session keeps the folder it was saved with.
+        if starting && params.get("cwd").is_none_or(Value::is_null) {
+            params.insert("cwd".into(), cwd.into());
+        }
+    }
+}
+
 struct Shared<'a> {
+    cwd: String,
     threads: HashMap<String, Thread>,
     routes: Routing<'a>,
 }
@@ -157,6 +181,10 @@ pub(crate) async fn launch(
         .kill_on_drop(true)
         .spawn()?;
     let shared = RefCell::new(Shared {
+        cwd: std::env::current_dir()?
+            .to_str()
+            .ok_or("The working directory is not valid UTF-8")?
+            .to_owned(),
         threads: HashMap::new(),
         routes: Routing {
             catalog,
@@ -232,6 +260,7 @@ async fn pipe(
                 match inbound.transpose()? {
                     Some(Message::Text(text)) => {
                         let mut message: Value = serde_json::from_str(&text)?;
+                        pin_workspace(&mut message, &shared.borrow().cwd);
                         let routed = shared.borrow_mut().route(&mut message, conn);
                         match routed {
                             Err(error) => downstream.send(Message::Text(json!({"id":message["id"],"error":{"code":-32602,"message":error.to_string()}}).to_string().into())).await?,
@@ -311,7 +340,7 @@ fn route_turn(
         }
         return Ok(None);
     }
-    if thread.manual || thread.pending.is_some() {
+    if thread.manual || thread.pending.is_some() || !crate::auto(routes.prefs) {
         return Ok(None);
     }
     let params = &mut message["params"];
@@ -602,6 +631,24 @@ mod tests {
         json!({"method": "item/completed", "params": {"threadId": "t", "turnId": "u", "item": {
             "type": "commandExecution", "command": "cargo test", "exitCode": code,
             "commandActions": [{"type": kind}]}}})
+    }
+
+    #[test]
+    fn a_new_remote_session_gets_this_folder_and_the_profile() {
+        let mut start = serde_json::json!({"method": "thread/start",
+            "params": {"cwd": null, "sandbox": "workspace-write"}});
+        pin_workspace(&mut start, "/work");
+        assert_eq!(
+            start["params"],
+            serde_json::json!({"cwd": "/work", "sandbox": null})
+        );
+        let mut resume = serde_json::json!({"method": "thread/resume",
+            "params": {"sandbox": "workspace-write", "cwd": null}});
+        pin_workspace(&mut resume, "/work");
+        assert_eq!(
+            resume["params"],
+            serde_json::json!({"cwd": null, "sandbox": null})
+        );
     }
 
     #[test]

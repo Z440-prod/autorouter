@@ -12,6 +12,16 @@
 
 A plain `codex` on `PATH` is your own installation, not the pinned engine.
 
+## Fixed: sessions opened through the background service (2026-12-14)
+
+With `autorouter-velocity.service` running, a new interactive session ran in AutoRouter's state
+folder instead of the folder you started it in, and could **read the whole filesystem** and write
+under `/tmp`, because the terminal sends no folder and the generic `workspace-write` sandbox over
+`--remote`. `8a4e797` and every later build before this fix did this; `run`, `exec`, jobs and Fusion
+did not. The relay now supplies your folder and leaves the sandbox to the AutoRouter profile, and
+pinned-model sessions go through it too. Sessions saved while the bug was present keep the state
+folder when resumed, with the restricted permissions.
+
 ## Context-first framework (2026-12-14)
 
 An always-on policy is now installed in AutoRouter, Codex and Claude Code: see

@@ -166,7 +166,10 @@ async def terminal(socket, prompts):
         await call("initialize", {"clientInfo": {"name": "fixture", "version": "1"},
                                   "capabilities": {"experimentalApi": True}})
         await ws.send('{"method":"initialized"}')
-        thread = (await call("thread/start", {"cwd": os.getcwd()}))["thread"]["id"]
+        # What the real terminal sends over --remote: no folder, and the generic sandbox.
+        started = await call("thread/start", {"cwd": None, "sandbox": "workspace-write"})
+        events.append({"method": "fixture/thread", "params": started})
+        thread = started["thread"]["id"]
         for prompt in prompts:
             try:
                 turn = await call("turn/start", {"threadId": thread,
@@ -559,8 +562,8 @@ def main():
         service_env = {"XDG_RUNTIME_DIR": str(runtime_dir)}
         (runtime_dir / "autorouter-velocity").mkdir(mode=0o700)
         endpoint = runtime_dir / "autorouter-velocity" / "app-server.sock"
-        def with_service(extra, prompts, check):
-            service = subprocess.Popen([runtime, "runtime-server"], cwd=cwd,
+        def with_service(extra, prompts, check, home=cwd, flags=()):
+            service = subprocess.Popen([runtime, "runtime-server"], cwd=home,
                                        env={**env, **service_env, **extra},
                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             try:
@@ -572,7 +575,7 @@ def main():
                 provider.requests.clear()
                 provider.responses.clear()
                 provider.responses.extend([done])
-                attached = run("native", FIXTURE_PROMPTS=json.dumps(prompts), **service_env)
+                attached = run("native", *flags, FIXTURE_PROMPTS=json.dumps(prompts), **service_env)
                 assert attached.returncode == 0, attached.stderr[-2000:]
                 check(json.loads((root / "events").read_text()))
                 loaded = json.loads(run("jobs", **service_env).stdout)["loadedSessions"]
@@ -585,12 +588,23 @@ def main():
         def routed(_):
             assert provider.requests[0]["model"] == "gpt-6-luna"
 
+        def confined(events):
+            """The service runs elsewhere; the session must still be this project's."""
+            started = next(e["params"] for e in events if e["method"] == "fixture/thread")
+            assert started["cwd"] == str(cwd), started["cwd"]
+            assert "autorouter-workspace" in json.dumps(started), started
+
         def held(events):
             assert not provider.requests
             assert any(e.get("method") == "fixture/refused" for e in events), events
 
         with_service({}, ["List the files here"], routed)
         report["service_routing_and_detach"] = "pass"
+        with_service({}, ["List the files here"], confined, home=root)
+        with_service({}, ["Design the crash recovery architecture"], confined, home=root,
+                     flags=("-m", "gpt-6-luna"))
+        assert provider.requests[0]["model"] == "gpt-6-luna", "a pinned model was rerouted"
+        report["service_session_uses_this_folder_and_profile"] = "pass"
         with_service({"FIXTURE_USED": "100"}, ["List the files here"], held)
         report["service_starts_when_exhausted"] = "pass"
 

@@ -75,7 +75,7 @@ been measured.
 
 ## Verified on 2026-12-14
 
-Rollout records show one copy each in a fresh `exec` session, a Fusion worker thread and a session
+An interactive session's `/status` lists `~/.codex/AGENTS.md`. Rollout records show one copy each in a fresh `exec` session, a Fusion worker thread and a session
 created before installation and resumed after it. A fresh Claude Code session lists the file and the
 skill. A real `/compact` ran the hook. `tests/test_context.py` covers installation, rollback,
 override precedence, upgrade, off, delivery, depth, Claude claims and granted-vault saving.
@@ -84,7 +84,6 @@ override precedence, upgrade, off, delivery, depth, Claude claims and granted-va
 
 - Loading a policy is not proof a model follows it.
 - Codex compaction is the engine's own; its retention of the policy was not tested.
-- `autorouter` interactive sessions share the engine's loading path but were not inspected separately.
 - One live two-phase Fusion task failed with the policy installed: the worker wrongly concluded its
   writing tools were read-only. It did not recur in 9 further runs with the policy, so the cause is
   not established. The worker instructions now state that the writing tools work.

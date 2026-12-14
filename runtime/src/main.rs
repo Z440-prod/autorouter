@@ -495,7 +495,10 @@ async fn launch(action: &str, args: &[String], state: &State) -> Result<()> {
     let mut command = engine_command()?;
     let code_host = has_code_host()?;
     require_model_tool_mode(chosen.model, &prefs, code_host)?;
-    let routed_terminal = automatic && matches!(action, "native" | "attach" | "resume");
+    // Every terminal on the background server goes through the relay, which gives the session this
+    // folder and the AutoRouter permissions. The relay routes models only in AUTO mode.
+    let routed_terminal =
+        (automatic || endpoint.is_some()) && matches!(action, "native" | "attach" | "resume");
     if matches!(action, "attach" | "resume") && (routed_terminal || endpoint.is_some()) {
         session_config(&mut command, &prefs, code_host);
     } else {
