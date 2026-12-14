@@ -8,7 +8,8 @@ import time
 import unittest
 
 PROJECT = Path(__file__).resolve().parents[1]
-BINARY = PROJECT / "runtime/target/release/autorouter-runtime"
+# The candidate build, or an installed release when one is named.
+BINARY = Path(os.environ.get("AUTOROUTER_TEST_BINARY") or PROJECT / "runtime/target/release/autorouter-runtime")
 POLICY = (PROJECT / "runtime/core/src/context_policy.md").read_text()
 sys.path.insert(0, str(PROJECT / "scripts"))
 from fixture_guard import guarded  # noqa: E402
@@ -211,7 +212,7 @@ class ContextPolicy(unittest.TestCase):
 
         note.write_text(text)
         self.commit(self.repo, "next")
-        self.assertEqual(self.retrieved(), empty, "a note from an older revision was retrieved")
+        self.assertGreater(self.retrieved(), empty, "history is offered, labelled, after a commit")
 
     def test_audit_reports_abandoned_notes_and_credential_like_instructions(self):
         vault = self.home / "vault"

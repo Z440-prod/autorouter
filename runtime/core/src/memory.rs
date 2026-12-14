@@ -294,6 +294,23 @@ impl Memory {
         })
     }
 
+    /// The stored text of one indexed note.
+    pub fn body(&self, path: &str) -> Result<Option<String>> {
+        Ok(self
+            .db
+            .query_row("SELECT body FROM notes WHERE path=?", [path], |r| r.get(0))
+            .optional()?)
+    }
+
+    /// The metadata of every note that says it replaces another.
+    pub fn superseding(&self) -> Result<Vec<String>> {
+        Ok(self
+            .db
+            .prepare("SELECT metadata FROM notes WHERE metadata LIKE '%supersedes:%'")?
+            .query_map([], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
     pub fn search(&self, query: &str, limit: usize, folder: &str) -> Result<Vec<Value>> {
         let mut prefix = String::new();
         if !folder.is_empty() {

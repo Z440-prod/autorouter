@@ -451,7 +451,13 @@ impl Run {
         }
         let summary = json!({"calls": bench.log.len(),
             "failed": bench.log.iter().filter(|c| !c.1).count(), "by_name": names});
+        let mut reads: std::collections::BTreeSet<String> =
+            text_list(self.get("reads")).into_iter().collect();
+        reads.extend(bench.reads.iter().cloned());
         self.set("tools", summary);
+        if crate::context::enabled() && !reads.is_empty() {
+            self.set("reads", json!(reads));
+        }
     }
 
     fn investigate_and_implement(&mut self) -> Result<(), Fail> {

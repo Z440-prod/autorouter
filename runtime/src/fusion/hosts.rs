@@ -2,7 +2,7 @@
 //! Ported from `hosts.py` and `universal.py`; operator grants live outside the workspace.
 
 use super::{Fail, atomic, protocol, sha256, workspace_dir};
-use autorouter_core::{graph, memory::Memory, task::Store};
+use autorouter_core::{graph, memory::Memory, task::Store, validity};
 use serde_json::{Map, Value, json};
 use std::{
     env, fs,
@@ -628,20 +628,26 @@ impl Workspace {
                         "semantic": status["semantic"]})
                 } else {
                     memory.ensure_current().map_err(runtime)?;
-                    memory
-                        .search(text("query"), 4, "")
-                        .map_err(runtime)?
-                        .into_iter()
-                        .map(|row| {
-                            let excerpt: String = row["excerpt"]
-                                .as_str()
-                                .unwrap_or("")
-                                .chars()
-                                .take(600)
-                                .collect();
-                            json!({"path": row["path"], "excerpt": excerpt})
-                        })
-                        .collect()
+                    let rows = memory.search(text("query"), 4, "").map_err(runtime)?;
+                    if crate::context::enabled() {
+                        validity::judge(&memory, &self.root, rows)
+                            .map_err(runtime)?
+                            .into_iter()
+                            .map(|(_, note)| note)
+                            .collect()
+                    } else {
+                        rows.into_iter()
+                            .map(|row| {
+                                let excerpt: String = row["excerpt"]
+                                    .as_str()
+                                    .unwrap_or("")
+                                    .chars()
+                                    .take(600)
+                                    .collect();
+                                json!({"path": row["path"], "excerpt": excerpt})
+                            })
+                            .collect()
+                    }
                 }
             }
             _ => {

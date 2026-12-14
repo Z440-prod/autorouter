@@ -49,7 +49,7 @@ autorouter context on|off            # runtime delivery; installed files still l
   decisions, failures, findings and pending work.
 
 Memory is the existing Markdown vault and its SQLite index; no second store or MCP server was added.
-Claude Code reaches the same notes through the vault and `autorouter knowledge search`.
+Claude Code workers reach the same notes through the vault's knowledge tool.
 
 ## Measured
 
@@ -82,13 +82,44 @@ skill. A real `/compact` ran the hook. One Codex session with a model switch and
 one copy of the policy and the constraint given before compaction. `tests/test_context.py` covers installation, rollback,
 override precedence, upgrade, off, delivery, depth, Claude claims and granted-vault saving.
 
+## Project memory
+
+Validity comes from file content, so merges, squashes and rebases do not matter. Committed and
+uncommitted changes both count. Every retrieved note carries a state and a reason:
+
+| State | Meaning |
+| --- | --- |
+| `verified` | every recorded dependency still matches, or the class does not depend on code |
+| `historical` | true of its version: benchmarks, failed approaches, notes without provenance |
+| `revalidation-required` | a dependency changed, is gone or is unknown; or it was never verified |
+| `superseded` | a newer record replaces it; never put in a prompt |
+
+A prompt receives at most three notes, at most two of them not verified, 400 characters each. Records
+of another project are dropped, even from a shared vault. Older notes are never called `verified`.
+
+A verified `standard` or `deep` task writes one short record: `class` (`bugfix` or `finding`),
+project (the history's first commit), commit, dates, task, dependency hashes, findings, failed
+attempts and the checks that passed. An equivalent record only has its `verified:` date moved; a new
+one for the same objective lists what it `supersedes:`. No model is called to save or retrieve.
+
+To write one by hand, give `autorouter_record: 1` and a `class:` of `preference`, `practice`,
+`architecture`, `decision`, `finding`, `bugfix`, `benchmark`, `failure` or `hypothesis`, then as
+needed `status: verified`, `project:`, `git_revision:`, `depends: <sha256> <path>` and
+`supersedes: <file name>`. `preference` and `practice` hold regardless of code; without `project:`
+they apply wherever the vault is granted.
+
+Not covered: symbol-level findings (a change anywhere in the file counts); the global memory server
+used by interactive sessions and `autorouter knowledge search`, which search as before. The latter
+reads only the vault's `Architecture` folder, so it does not list task records. Code is in
+`autorouter_core::validity` and `runtime/src/fusion/record.rs`.
+
 ## Limitations
 
 - Loading a policy is not proof a model follows it.
-- Saved notes are bound to one git revision. A note from a task that changed code is retrieved only
-  after that result is merged and while `HEAD` is exactly that commit. The next commit, a merge
-  commit or a squash leaves it out of automatic retrieval. It stays in the vault for
-  `autorouter knowledge search`.
+- A record's dependencies are the files a task changed, read through its tools, cited or named in a
+  check, plus package manifests above them. A file read by a shell command, an external service, an
+  environment variable or a toolchain version is not seen, so `verified` means those recorded files
+  are unchanged, not that behaviour is.
 - One live two-phase Fusion task failed with the policy installed: the worker wrongly concluded its
   writing tools were read-only. It did not recur in 9 further runs with the policy, so the cause is
   not established. The worker instructions now state that the writing tools work.

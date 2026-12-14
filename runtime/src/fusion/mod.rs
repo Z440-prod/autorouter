@@ -7,6 +7,7 @@ pub mod local;
 pub mod ops;
 pub mod protocol;
 pub mod provider;
+mod record;
 pub mod run;
 pub mod service;
 mod stdlib;

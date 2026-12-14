@@ -3,7 +3,7 @@
 //! context helpers of `fusion.py`; the index cache keeps the same format.
 
 use crate::fusion::{Fail, atomic, git, protocol, sha256, workbench};
-use autorouter_core::{graph, memory::Memory};
+use autorouter_core::{graph, memory::Memory, validity};
 use regex::Regex;
 use serde_json::{Map, Value, json};
 use std::{
@@ -506,6 +506,22 @@ fn memory_excerpts(grant: &Grant, vault: &Path, data: &mut Vec<Value>) -> Result
     let database = grant.workspace.join(format!("{identity}.sqlite"));
     let mut memory = Memory::open(vault, &database).map_err(fail)?;
     memory.ensure_current().map_err(fail)?;
+    if crate::context::enabled() {
+        let rows = memory.search(grant.terms, 16, "").map_err(fail)?;
+        let judged = validity::judge(&memory, grant.root, rows).map_err(fail)?;
+        for mut note in validity::select(judged) {
+            note["kind"] = "unverified-obsidian-excerpt".into();
+            if let Some(excerpt) = note["excerpt"].take().as_str() {
+                note["text"] = excerpt.into();
+            }
+            if let Some(note) = note.as_object_mut() {
+                note.remove("excerpt");
+            }
+            data.push(note);
+        }
+        return Ok(());
+    }
+    // With the framework off, retrieval stays bound to the exact commit, as the Python loop does.
     let mut excerpts = 0;
     for row in memory.search(grant.terms, 8, "").map_err(fail)? {
         let path = row["path"].as_str().unwrap_or("");

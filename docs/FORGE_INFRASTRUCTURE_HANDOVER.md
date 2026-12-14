@@ -29,6 +29,10 @@ autorouter_runtime::context::{enabled, depth, launch_override};                 
 depth. A Forge provider with its own system prompt must send `POLICY` once per conversation, first,
 and nothing else. Project memory stays in the operator's vault behind a per-workspace grant.
 
+Use `autorouter_core::validity` for any saved knowledge: `parse` a note's frontmatter, judge search
+rows with `judge` and take `select` for a prompt. Do not bind knowledge to one commit, and do not
+show a state other than `verified` as current fact. The record format is in [context.md](context.md).
+
 ## Code Mode is not part of the shared Rust engine
 
 Upstream Codex Code Mode belongs to the pinned Codex package. It is not in `autorouter-core`,

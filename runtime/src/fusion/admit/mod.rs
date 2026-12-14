@@ -1028,9 +1028,16 @@ pub(super) fn notes(root: &Path, provider: &str, query: &str) -> Result<Vec<Valu
     Ok(data
         .into_iter()
         .filter(|d| d["kind"] == "unverified-obsidian-excerpt")
-        .map(
-            |d| json!({"path": d["path"], "git_revision": d["git_revision"], "excerpt": d["text"]}),
-        )
+        .map(|d| {
+            let mut note = json!({"path": d["path"], "git_revision": d["git_revision"],
+                                      "excerpt": d["text"]});
+            for key in ["class", "state", "reason"] {
+                if !d[key].is_null() {
+                    note[key] = d[key].clone();
+                }
+            }
+            note
+        })
         .collect())
 }
 

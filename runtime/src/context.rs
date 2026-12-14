@@ -5,6 +5,7 @@
 
 use crate::routing::{Demand, Level};
 use autorouter_core::context::{self as policy, POLICY, VERSION};
+use autorouter_core::validity;
 use serde_json::{Map, Value, json};
 use std::{
     env, fs,
@@ -288,31 +289,33 @@ fn granted_vault(root: &Path) -> Option<PathBuf> {
     (profile["root"].as_str() == root.to_str() && vault.is_dir()).then_some(vault)
 }
 
-/// Saved task notes whose revision is no longer in the history of the checkout.
-fn stale_notes(root: &Path, vault: &Path) -> Vec<String> {
-    let mut stale: Vec<String> = fs::read_dir(vault)
+/// Notes the checkout has left behind: records whose dependencies changed, and older notes
+/// written on a commit that is not in HEAD.
+fn stale_notes(root: &Path, vault: &Path) -> Vec<(String, String)> {
+    let mut checker = validity::Checker::new(root);
+    let mut stale: Vec<(String, String)> = fs::read_dir(vault)
         .into_iter()
         .flatten()
         .flatten()
         .filter(|e| e.file_name().to_string_lossy().starts_with("Fusion-"))
-        .filter(|e| {
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
             let text = fs::read_to_string(e.path()).unwrap_or_default();
-            let Some(revision) = text
-                .lines()
-                .find_map(|l| l.strip_prefix("git_revision: "))
-                .filter(|r| r.len() >= 40 && r.bytes().all(|b| b.is_ascii_hexdigit()))
-            else {
-                return false;
-            };
+            let record = validity::parse(text.split("---\n").nth(1).unwrap_or(""));
+            if record.typed {
+                let (state, reason) = checker.assess(&record)?;
+                return (state == validity::State::Revalidation).then_some((name, reason));
+            }
+            let revision = record.revision?;
             std::process::Command::new("git")
                 .arg("-C")
                 .arg(root)
-                .args(["merge-base", "--is-ancestor", revision, "HEAD"])
+                .args(["merge-base", "--is-ancestor", &revision, "HEAD"])
                 .output()
                 // Status 1 is "not an ancestor"; an unknown object belongs to another repository.
                 .is_ok_and(|o| o.status.code() == Some(1))
+                .then(|| (name, "recorded on a revision that is not in HEAD".into()))
         })
-        .map(|e| e.file_name().to_string_lossy().into_owned())
         .collect();
     stale.sort();
     stale
@@ -349,9 +352,8 @@ fn audit() -> Result<Value> {
     if let Some(root) = &root
         && let Some(vault) = granted_vault(root)
     {
-        for note in stale_notes(root, &vault) {
-            findings
-                .push(json!({"note": note, "issue": "recorded on a revision that is not in HEAD"}));
+        for (note, issue) in stale_notes(root, &vault) {
+            findings.push(json!({"note": note, "issue": issue}));
         }
     }
     Ok(json!({"ok": findings.is_empty(), "findings": findings}))

@@ -40,6 +40,7 @@ class NativeOperations(unittest.TestCase):
             (tools / name).chmod(0o755)
         env = {"HOME": str(base), "PATH": f"{tools}:/usr/bin:/bin", "AUTOROUTER_RELEASE": str(release),
                "AUTOROUTER_NATIVE_PROVIDERS": "1", "AUTOROUTER_OFFICIAL_CODEX": str(tools / "codex"),
+               "AUTOROUTER_CONTEXT": "0",  # the compatibility implementation has no policy
                "PYTHONPATH": str(PROJECT / "src"), "XDG_CONFIG_HOME": str(base / ".config")}
         subprocess.run(["git", "init", "-q", repo], env=env, check=True)
 

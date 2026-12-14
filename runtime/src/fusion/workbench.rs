@@ -522,6 +522,8 @@ pub struct Workbench {
     pub overlay: Map<String, Value>,
     /// Name, success for every call made through `call`.
     pub log: Vec<(String, bool)>,
+    /// Files of the main repository the model read, for the dependencies of a saved note.
+    pub reads: std::collections::BTreeSet<String>,
 }
 
 pub struct Options {
@@ -572,6 +574,7 @@ impl Workbench {
             output_limit: MAX_OUTPUT,
             overlay,
             log: Vec::new(),
+            reads: Default::default(),
         })
     }
 
@@ -1183,6 +1186,9 @@ impl Workbench {
         length: i64,
     ) -> Result<String, Fail> {
         let content = self.text(repo, path)?;
+        if repo == MAIN {
+            self.reads.insert(path.to_owned());
+        }
         let key = format!("{repo}\0{path}\0{start}\0{length}");
         let digest = {
             use std::hash::{Hash, Hasher};

@@ -2,7 +2,7 @@
 //! registration, the local model and Claude Code setup. Ported from the Python commands, which
 //! still serve any form `command` returns `None` for.
 
-use super::{Fail, admit, git, local, protocol, toolchain, workspace_dir};
+use super::{Fail, admit, atomic, git, local, protocol, record, toolchain, workspace_dir};
 use autorouter_core::{graph, memory::Memory, task::Store};
 use autorouter_providers::{Anthropic, Provider};
 use serde_json::{Map, Value, json};
@@ -219,6 +219,29 @@ pub(super) fn save_note(root: &Path, task: &str) -> Result<Value, Fail> {
         "open_questions": handed("blockers"),
     });
     let id = saved.id.clone();
+    if crate::context::enabled() {
+        let note = record::compose(root, &vault, &state, revision, super::run::now() as u64);
+        if note.text.len() > 64_000 || protocol::secret(&note.text) {
+            return Err(invalid(
+                "Task note exceeds limits or contains credential-like text",
+            ));
+        }
+        let destination = vault.join(&note.name);
+        let current = fs::read_to_string(&destination).ok();
+        if current.as_deref() != Some(note.text.as_str()) {
+            if note.existing.is_none() && current.is_some() {
+                return Err(invalid("Task note collision or user edit"));
+            }
+            atomic(&destination, note.text.as_bytes()).map_err(runtime)?;
+        }
+        let receipt = json!({"path": note.name, "sha256": record::digest(&note.text),
+            "revision": revision, "duplicate": note.existing.is_some()});
+        saved.rest.insert("memory_receipt".into(), receipt.clone());
+        store
+            .save(&saved, "note-published", &receipt)
+            .map_err(runtime)?;
+        return Ok(receipt);
+    }
     let text = format!(
         "---\nkind: fusion-task\ngit_revision: {revision}\n---\n# Fusion task {id}\n\n```json\n{}\n```\n",
         ascii(&record)?
