@@ -184,6 +184,11 @@ class NativeWorkbench(unittest.TestCase):
             data["artifacts"] = sorted(p.name for p in directory.glob("artifacts/*"))
             if timed:  # a stored command transcript starts with its duration, so only its hash may differ
                 data["results"] = [[ok, re.sub(r"\b[0-9a-f]{64}\b", "HASH", text)] for ok, text in data["results"]]
+                # The duration's width moves the clip boundary and the totals by a character or so.
+                for result in data["results"]:
+                    text = re.sub(r"\n[^\n]*\n(?=\[PARTIAL:)", "\n", result[1])
+                    result[1] = re.sub(r"\d+(?= of \d+ characters)|(?<= of )\d+(?= characters)|"
+                                       r"(?<=original )\d+(?= bytes)", "N", text)
                 data["artifacts"] = len(data["artifacts"])
                 for receipt in data["receipts"]:
                     if receipt["tool"] == "run_command":

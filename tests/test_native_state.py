@@ -21,7 +21,7 @@ def attempt(provider="mock", role="implementation", status="accepted", **extra):
 
 
 def state(number, status="paused", **extra):
-    return {"id": f"{number:024x}", "status": status, "orchestration": 2, "harness": "6.2.0rc4",
+    return {"id": f"{number:024x}", "status": status, "orchestration": 2, "harness": "6.2.0",
             "objective": "Fix café", "strategy": "single", "base": "b" * 40, "mode": "auto",
             "limits": {"tokens": 40_000, "calls": 4, "seconds": 600, "context_bytes": 48_000},
             "attempts": [], "nodes": {}, "knowledge": ["secret-free"], "graph": None,
