@@ -12,10 +12,16 @@
 
 A plain `codex` on `PATH` is your own installation, not the pinned engine.
 
-## Installed: `c2a6574` (2026-12-14)
+## Installed: `272d6b3` (2026-12-14)
 
-The newest build. Roll back with `~/.local/lib/autorouter/releases/fusion-c2a6574/rollback.sh`; every
-release before it opens background-service sessions with the problem described below.
+Project memory is now judged by its dependencies; see [context.md](context.md). Roll back with
+`~/.local/lib/autorouter/releases/fusion-272d6b3/rollback.sh`, which restores `c2a6574`. Do not go
+further back.
+
+## Build `c2a6574` (2026-12-14)
+
+The secure rollback point: every release before it opens background-service sessions with the problem
+described below.
 
 ## Fixed: sessions opened through the background service (2026-12-14)
 
