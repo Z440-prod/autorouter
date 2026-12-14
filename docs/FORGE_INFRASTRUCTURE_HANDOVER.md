@@ -4,7 +4,7 @@ State as of Velocity 6.2.0 Stable (2026-12-14). Forge has not been started.
 
 ## Stable commit and requirements
 
-Build Forge against commit `00d085f557a12685666093161711feb3aacf9840` (release `fusion-00d085f`).
+Build Forge against commit `c2a6574beb68fe73f0d06da7256b5b542caa5cb8` (release `fusion-c2a6574`).
 Pin it; `autorouter-core` and `autorouter-runtime` are path dependencies with no published versions
 or API stability promise.
 

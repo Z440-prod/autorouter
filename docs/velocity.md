@@ -12,6 +12,11 @@
 
 A plain `codex` on `PATH` is your own installation, not the pinned engine.
 
+## Installed: `c2a6574` (2026-12-14)
+
+The newest build. Roll back with `~/.local/lib/autorouter/releases/fusion-c2a6574/rollback.sh`; every
+release before it opens background-service sessions with the problem described below.
+
 ## Fixed: sessions opened through the background service (2026-12-14)
 
 With `autorouter-velocity.service` running, a new interactive session ran in AutoRouter's state
@@ -27,7 +32,7 @@ folder when resumed, with the restricted permissions.
 An always-on policy is now installed in AutoRouter, Codex and Claude Code: see
 [context.md](context.md).
 
-## Installed: `00d085f` (2026-12-14)
+## Build `00d085f` (2026-12-14)
 
 The production runtime is Rust: sessions, Fusion, administration and all four timers. The
 [migration inventory](native-migration.md) lists the Python that remains and why. The update timer now
