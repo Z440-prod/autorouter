@@ -60,7 +60,7 @@ Claude Code reaches the same notes through the vault and `autorouter knowledge s
 | Additional inference calls | 0 |
 | `context status` check time | under 1 ms |
 | Extra processes or databases | none |
-| Peak memory of `context status` or `audit` | see the report |
+| Peak memory of `context status` or `audit` | about 7.5 MB, a short-lived process |
 
 Six live two-phase runs of one trivial task, `gpt-6.2-sol` medium, means of three per arm:
 
