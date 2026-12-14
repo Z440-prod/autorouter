@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
 # Install an immutable snapshot of a committed revision and switch the user launchers to it.
-# Usage: scripts/activate-fusion-release.sh [--stage|--switch] [REV]   Rollback: <release>/rollback.sh
+# Usage: scripts/activate-fusion-release.sh [--stage|--switch] [--rollback-to REV] [REV]
 set -euo pipefail
 operation=install
 case "${1:-}" in
   --stage|--switch) operation=${1#--}; shift ;;
 esac
+rollback=
+if [[ ${1:-} == --rollback-to ]]; then
+  [[ "$operation" != stage && $# -ge 2 && -n $2 ]] || { echo 'Pass a staged rollback revision' >&2; exit 2; }
+  rollback=$2
+  shift 2
+fi
 [[ $# -le 1 ]] || { echo 'Expected at most one revision' >&2; exit 2; }
 project=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 commit=$(git -C "$project" rev-parse --verify "${1:-HEAD}^{commit}")
@@ -72,8 +78,24 @@ fi
   exit 1
 }
 [[ ! -e "$release/rollback.sh" ]] || { echo 'This release was already activated' >&2; exit 1; }
+previous=$(readlink "$HOME/.local/bin/autorouter" 2>/dev/null || true)
+previous=${previous%/launchers/autorouter}
+if [[ -n "$rollback" ]]; then
+  rollback_commit=$(git -C "$project" rev-parse --verify "$rollback^{commit}")
+  rollback_rev=$(git -C "$project" rev-parse --short=7 "$rollback_commit")
+  previous="$runtime/releases/fusion-$rollback_rev"
+  [[ "$previous" != "$release" && -d "$previous" && ! -L "$previous" && \
+     $(cat "$previous/source-commit") == "$rollback_commit" ]] || {
+    echo "No independent staged rollback release matches $rollback_commit" >&2; exit 1;
+  }
+  for a in "${apps[@]}"; do
+    [[ -x "$previous/launchers/$a" ]] || { echo "Rollback launcher $a is missing" >&2; exit 1; }
+  done
+fi
 for a in "${apps[@]}"; do
-  if [[ -e "$HOME/.local/bin/$a" || -L "$HOME/.local/bin/$a" ]]; then
+  if [[ -n "$rollback" ]]; then
+    ln -sfn -- "$previous/launchers/$a" "$release/rollback/$a"
+  elif [[ -e "$HOME/.local/bin/$a" || -L "$HOME/.local/bin/$a" ]]; then
     cp -a -- "$HOME/.local/bin/$a" "$release/rollback/$a"
   fi
 done
@@ -95,9 +117,6 @@ if [[ -f "$release/autorouter-velocity.service" ]]; then
 fi
 # Background jobs: install the timer. The worker starts nothing unless the user has queued a job.
 jobs_timer=
-# What the release being replaced also shipped, so rollback keeps it running.
-previous=$(readlink "$HOME/.local/bin/autorouter" 2>/dev/null || true)
-previous=${previous%/launchers/autorouter}
 if [[ -f "$release/autorouter-jobs.timer" ]]; then
   unit_root="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
   install -d "$unit_root"
@@ -152,5 +171,8 @@ trap - EXIT
 if [[ -n $jobs_timer && -n ${XDG_RUNTIME_DIR:-} && -S "$XDG_RUNTIME_DIR/bus" ]]; then
   systemctl --user daemon-reload
   systemctl --user enable --now autorouter-jobs.timer
+fi
+if [[ -f "$release/autorouter-velocity.service" && -n ${XDG_RUNTIME_DIR:-} && -S "$XDG_RUNTIME_DIR/bus" ]]; then
+  systemctl --user try-restart autorouter-velocity.service
 fi
 echo "Activated $release (rollback: $release/rollback.sh)"

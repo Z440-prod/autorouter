@@ -9,7 +9,7 @@ use registry::{Catalog, Preferences, included_only, usage_view};
 use rpc::{Result, Rpc};
 use serde_json::{Value, json};
 use std::env;
-use std::os::unix::process::CommandExt;
+use std::os::unix::{fs::PermissionsExt, process::CommandExt};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -19,6 +19,7 @@ const UNIT: &str = "autorouter-velocity.service";
 const BASE_URL: &str = "https://chatgpt.com/backend-api/";
 const PREFS: &str = "preferences.json";
 const CATALOG: &str = "openai-models.json";
+const WORKSPACE_PROFILE: &str = "autorouter-workspace";
 const HELP: &str = "\
 AutoRouter Velocity
   autorouter [native] [PROMPT]          Open the native Codex terminal
@@ -78,10 +79,19 @@ fn engine() -> Result<PathBuf> {
         Some(path) => PathBuf::from(path),
         None => home()?.join(".local/lib/autorouter/runtime-codex-0.177.4/bin/codex"),
     };
-    if !path.is_absolute() || !path.is_file() {
-        return Err(
-            "The verified Codex package is missing from this AutoRouter installation".into(),
-        );
+    if !path.is_absolute() {
+        return Err("The Codex executable path must be absolute".into());
+    }
+    // Bubblewrap re-execs the physical binary even when Codex was started through a symlink.
+    let path = path.canonicalize().map_err(|error| {
+        format!(
+            "Cannot resolve the Codex executable {} ({error})",
+            path.display()
+        )
+    })?;
+    let metadata = path.metadata()?;
+    if !metadata.is_file() || metadata.permissions().mode() & 0o111 == 0 {
+        return Err(format!("The Codex executable is unavailable at {}", path.display()).into());
     }
     Ok(path)
 }
@@ -121,6 +131,17 @@ fn subscription_config(config: &Value) -> Result<()> {
 fn engine_command() -> Result<Command> {
     let mut command = Command::new(engine()?);
     apply_engine_env(&mut command);
+    // User services inherit the manager's PATH. Reviewed hooks also use user-installed tools.
+    let local_bin = home()?.join(".local/bin");
+    let inherited = env::var_os("PATH");
+    let mut paths: Vec<_> =
+        env::split_paths(inherited.as_deref().unwrap_or("/usr/bin:/bin".as_ref()))
+            .filter(|path| !path.as_os_str().is_empty())
+            .collect();
+    if !paths.contains(&local_bin) {
+        paths.push(local_bin);
+    }
+    command.env("PATH", env::join_paths(paths)?);
     Ok(command)
 }
 
@@ -141,7 +162,7 @@ fn permission_config(command: &mut Command) {
     }
     // The Linux sandbox re-execs this exact binary after entering Bubblewrap.
     let profile = format!(
-        r#"permissions.autorouter-workspace={{extends=":workspace",filesystem={{":root"="deny",":minimal"="read",":tmpdir"="deny",":slash_tmp"="deny",{}="read"}},network={{enabled=false}}}}"#,
+        r#"permissions.{WORKSPACE_PROFILE}={{extends=":workspace",filesystem={{":root"="deny",":minimal"="read",":tmpdir"="deny",":slash_tmp"="deny",{}="read"}},network={{enabled=false}}}}"#,
         json!(command.get_program().to_string_lossy())
     );
     command.args(["-c", &profile]);
@@ -189,6 +210,60 @@ async fn connect(state: &State, fresh_process: bool) -> Result<Rpc> {
         .current_dir(state.path())
         .args(["app-server", "--stdio"]);
     Rpc::spawn(command.into()).await
+}
+
+async fn workspace_probe(state: &State) -> Result<Value> {
+    let executable = engine()?;
+    let cwd = env::current_dir()?;
+    let private = tempfile::NamedTempFile::new_in("/tmp")?;
+    let endpoint = socket().filter(|path| path.exists());
+    let mut rpc = match &endpoint {
+        Some(path) => Rpc::connect(path).await?,
+        None => {
+            let mut command = engine_command()?;
+            permission_config(&mut command);
+            command
+                .current_dir(state.path())
+                .args(["app-server", "--stdio"]);
+            Rpc::spawn(command.into()).await?
+        }
+    };
+    let check = rpc
+        .call(
+            "command/exec",
+            json!({
+                "permissionProfile": WORKSPACE_PROFILE, "cwd": cwd, "timeoutMs": 5_000,
+                "command": ["/bin/sh", "-c", "test -x \"$1\" && test ! -e \"$2\" && pwd -P",
+                            "sh", executable, private.path()]
+            }),
+        )
+        .await;
+    rpc.close().await;
+    let result = check?;
+    if result["exitCode"].as_i64() != Some(0)
+        || result["stdout"].as_str().map(str::trim_end) != cwd.to_str()
+    {
+        return Err(format!(
+            "Workspace sandbox probe failed in {} ({})",
+            cwd.display(),
+            result
+        )
+        .into());
+    }
+    Ok(json!({"engine": executable, "cwd": cwd, "appServer": endpoint, "workspaceSandbox": "ok"}))
+}
+
+async fn doctor() -> Result<()> {
+    let workspace = workspace_probe(&state()?).await;
+    let mut report = fusion::ops::command("doctor", &[], client(), &version())
+        .and_then(std::result::Result::ok)
+        .ok_or("Could not read the Fusion health report")?;
+    report["checks"]["velocity"] = match &workspace {
+        Ok(probe) => probe.clone(),
+        Err(error) => json!({"workspaceSandbox": "failed", "error": error.to_string()}),
+    };
+    print_json(&report)?;
+    workspace.map(|_| ())
 }
 
 async fn catalog_details(state: &State) -> Result<Value> {
@@ -1300,6 +1375,7 @@ async fn run() -> Result<()> {
         "models" if native_fusion() && tail.len() == 2 && tail[0] == "benchmark" => {
             maintenance::benchmark(&tail[1]).await?
         }
+        "doctor" if tail.is_empty() && native_fusion() => doctor().await?,
         // `doctor --native` and `memory doctor` inspect the legacy engine's plugins and hooks.
         "providers" | "status" | "doctor" | "remember" | "toolchain" | "claude" | "local"
         | "speed" | "routing" | "code-mode" | "update" | "artifacts" | "capabilities"

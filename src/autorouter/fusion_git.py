@@ -94,6 +94,25 @@ def repository():
     return Path(os.fsdecode(git(Path.cwd(), "rev-parse", "--show-toplevel").stdout.rstrip(b"\n"))).resolve()
 
 
+def project_notes(root):
+    roots = git(root, "rev-list", "--max-parents=0", "HEAD", check=False).stdout.decode().splitlines()
+    project = min(roots, default=None)
+
+    def in_scope(frontmatter):
+        fields = dict(line.split(":", 1) for line in frontmatter.splitlines() if ":" in line)
+        declared = fields.get("project")
+        if declared is not None and declared.strip().strip("\"'") not in {"global", project}:
+            return False
+        revision = fields.get("git_revision", "").strip().strip("\"'")
+        if "autorouter_record" in fields and declared is not None:
+            return True
+        if not re.fullmatch(r"[0-9a-fA-F]{40,64}", revision):
+            return True
+        return git(root, "cat-file", "-e", f"{revision}^{{commit}}", check=False).returncode == 0
+
+    return in_scope
+
+
 class Project:
     def __init__(self, root, revision):
         self.root, self.revision = root, revision

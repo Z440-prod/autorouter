@@ -1,4 +1,5 @@
 """The Fusion MCP server in Rust behaves as the Python server does for a claiming session."""
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -11,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from fixture_guard import guarded  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-BINARY = ROOT / "runtime/target/release/autorouter-runtime"
+BINARY = Path(os.environ.get("AUTOROUTER_TEST_BINARY") or ROOT / "runtime/target/release/autorouter-runtime")
 CHECK = "python3 -c 'import a, b; assert (a.VALUE, b.VALUE) == (10, 20)'"
 MOCK = {
     "investigate": {"calls": [], "reply": {"summary": "Both values are wrong", "plan": ["set them"],
@@ -55,6 +56,7 @@ class NativeMcp(unittest.TestCase):
                "AUTOROUTER_RELEASE": str(ROOT), "PYTHONPATH": str(ROOT / "src")}
         program = ([str(BINARY), "fusion-mcp"] if native else [sys.executable, "-m", "autorouter.fusion_mcp"])
         self.env = env
+        self.program = program
         self.cli = [str(BINARY)] if native else [sys.executable, "-m", "autorouter.fusion_cli"]
         server = subprocess.Popen(program, cwd=repo, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   text=True)
@@ -203,6 +205,60 @@ class NativeMcp(unittest.TestCase):
                     "import": handoff("--node", "one", "--result", str(base / "reply.json")),
                     "twice": handoff("--node", "one", "--result", str(base / "reply.json")),
                     "after": handoff("--node", "two")}
+        self.both(script)
+
+    def test_workspace_scope_and_concurrent_claims(self):
+        def script(rpc, tool, run, base):
+            repo = base / "repo"
+            other = base / "other"
+            subprocess.run(["git", "init", "-q", other], env=self.env, check=True)
+            planned = run("--provider", "mock", "--mock", str(base / "mock.json"), "--quiet",
+                          "--agent", "on", "--verify", CHECK, "--claude", "debugging", "Set the values")
+            args = {"task": planned["id"], "node": "claude-debugging"}
+
+            def invoke(cwd, command, **options):
+                return subprocess.run(command, cwd=cwd, env=self.env, capture_output=True,
+                                      text=True, timeout=30, **options)
+
+            def outside(name, **arguments):
+                request = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+                    "name": "fusion_" + name, "arguments": arguments}}
+                result = invoke(other, self.program, input=json.dumps(request) + "\n", check=True)
+                return json.loads(result.stdout)["result"]
+
+            listing = outside("tasks", workspace=str(repo), all_workspaces=True)
+            self.assertFalse(listing["isError"], listing)
+            self.assertEqual(json.loads(listing["content"][0]["text"])["assigned"], [])
+            self.assertNotIn(str(repo), json.dumps(listing))
+            self.assertNotIn("assigned_in_other_workspaces", json.dumps(listing))
+            self.assertTrue(outside("claim", **args)["isError"])
+            self.assertTrue(outside("task_spec", **args)["isError"])
+
+            def discover():
+                result = invoke(base, [str(BINARY), "handoff", "discover", "--all-workspaces"], check=True)
+                return json.loads(result.stdout)
+
+            self.assertEqual(discover(), [{"workspace": str(repo), "awaiting": 1}])
+            omitted = invoke(base, [str(BINARY), "handoff", "discover"])
+            self.assertNotEqual(omitted.returncode, 0)
+            self.assertNotIn(str(repo), omitted.stdout + omitted.stderr)
+
+            def claim():
+                request = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                           "params": {"name": "fusion_claim", "arguments": args}}
+                done = invoke(repo, self.program, input=json.dumps(request) + "\n", check=True)
+                return json.loads(done.stdout)["result"]
+
+            with ThreadPoolExecutor(max_workers=2) as workers:
+                claims = list(workers.map(lambda _: claim(), range(2)))
+            winners = [json.loads(c["content"][0]["text"]) for c in claims if not c["isError"]]
+            self.assertEqual(len(winners), 1)
+            token = winners[0]["claim_token"]
+            self.assertTrue(outside("publish_finding", **args, claim_token=token, text="local-only")["isError"])
+            self.assertEqual(tool("tasks")["assigned"][0]["status"], "claimed")
+            self.assertEqual(discover(), [])
+            return {}
+
         self.both(script)
 
 

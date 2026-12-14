@@ -636,7 +636,9 @@ impl Workspace {
                             .map(|(_, note)| note)
                             .collect()
                     } else {
-                        rows.into_iter()
+                        validity::scoped_rows(&memory, &self.root, rows)
+                            .map_err(runtime)?
+                            .into_iter()
                             .map(|row| {
                                 let excerpt: String = row["excerpt"]
                                     .as_str()

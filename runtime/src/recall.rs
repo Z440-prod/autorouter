@@ -4,7 +4,7 @@
 
 use crate::routing::{Demand, Level};
 use serde_json::Value;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// Notes one conversation carries at once.
 const CARRIED: usize = 3;
@@ -30,25 +30,13 @@ fn terms(prompt: &str) -> String {
         .join(" ")
 }
 
-fn repository(cwd: &Path) -> Option<PathBuf> {
-    let output = std::process::Command::new("git")
-        .args(["-c", "core.fsmonitor=false", "-C"])
-        .arg(cwd)
-        .args(["rev-parse", "--show-toplevel"])
-        .output()
-        .ok()
-        .filter(|o| o.status.success())?;
-    let path = String::from_utf8(output.stdout).ok()?;
-    std::fs::canonicalize(path.trim_end()).ok()
-}
-
 /// The text a conversation should now carry. `carried` holds its notes between turns; an empty
 /// result means this workspace gives it nothing.
 pub fn turn(cwd: &Path, provider: &str, prompt: &str, carried: &mut Vec<Value>) -> Option<String> {
     if !crate::context::enabled() {
         return None;
     }
-    let root = repository(cwd)?;
+    let root = crate::fusion::repository_at(cwd).ok()?;
     if !crate::fusion::memory_granted(&root, provider) {
         carried.clear();
         return None;

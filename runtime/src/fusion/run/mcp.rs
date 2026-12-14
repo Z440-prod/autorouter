@@ -11,14 +11,16 @@ use crate::fusion::{
     provider::Signals,
     sha256, task_id,
     workbench::{Workbench, bounded, clip, load_artifact_text},
-    workspace_dir,
+    workspace_base, workspace_dir,
 };
 use autorouter_core::task::{Store, Task, TaskStatus};
 use regex::Regex;
 use serde_json::{Map, Value, json};
 use std::{
     collections::BTreeSet,
+    fs,
     io::{BufRead, Read, Write},
+    os::unix::ffi::OsStrExt,
     path::PathBuf,
     sync::{Arc, LazyLock},
 };
@@ -105,7 +107,7 @@ fn random_hex(bytes: usize) -> Result<String, Fail> {
 impl Server {
     fn open(harness: &str) -> Result<(Self, String), Fail> {
         let root = match std::env::var_os("FUSION_PROJECT").filter(|v| !v.is_empty()) {
-            Some(path) => PathBuf::from(path),
+            Some(path) => crate::fusion::repository_at(&PathBuf::from(path)).map_err(runtime)?,
             None => crate::fusion::repository().map_err(runtime)?,
         };
         let server = Self {
@@ -276,35 +278,6 @@ impl Server {
             "note": note}))
     }
 
-    /// Workspaces other than this one with unclaimed assignments: paths and counts only.
-    fn waiting_elsewhere(&self) -> Vec<Value> {
-        let Ok(here) = workspace_dir(&self.root) else {
-            return Vec::new();
-        };
-        let mut found = Vec::new();
-        for entry in here
-            .parent()
-            .and_then(|p| std::fs::read_dir(p).ok())
-            .into_iter()
-            .flatten()
-            .flatten()
-        {
-            let directory = entry.path().join("fusion");
-            let (database, marker) = (directory.join("tasks.sqlite"), directory.join("root"));
-            if entry.path() == here || !database.is_file() || !marker.is_file() {
-                continue;
-            }
-            let Ok(count) = autorouter_core::task::waiting(&database, &self.provider) else {
-                continue;
-            };
-            if count > 0 {
-                let root = std::fs::read(marker).unwrap_or_default();
-                found.push(json!({"workspace": String::from_utf8_lossy(&root), "awaiting": count}));
-            }
-        }
-        found
-    }
-
     fn tasks(&self) -> Result<Value, Fail> {
         let mut assigned = Vec::new();
         for row in self.rows(None)? {
@@ -325,21 +298,8 @@ impl Server {
                 "objective": compact(string(&node["objective"]), 300),
                 "owns": list("files"), "depends_on": list("depends_on")}));
         }
-        let mut result = json!({"assigned": assigned,
-            "note": "Nothing is executing automatically. Claim a task to start."});
-        if assigned.is_empty() {
-            let elsewhere = self.waiting_elsewhere();
-            if !elsewhere.is_empty() {
-                result["assigned_in_other_workspaces"] = elsewhere.into();
-                result["note"] = format!(
-                    "Nothing is assigned in {}. Subtasks wait in other workspaces: ask the user to \
-                     start the session in one of those folders (or set FUSION_PROJECT).",
-                    self.root.display()
-                )
-                .into();
-            }
-        }
-        Ok(result)
+        Ok(json!({"assigned": assigned,
+            "note": "Nothing is executing automatically. Claim a task to start."}))
     }
 
     fn node(task: &Task, node: &str) -> Result<Value, Fail> {
@@ -1036,7 +996,49 @@ fn tool_list() -> Value {
 }
 
 const HANDOFF_USAGE: &str = "usage: autorouter handoff anthropic TASK [--node NODE] \
-    [--result FILE [--continue]] [--out FILE] [--reassign]";
+    [--result FILE [--continue]] [--out FILE] [--reassign]\n       \
+    autorouter handoff discover --all-workspaces";
+
+/// Global discovery is an explicit host command. MCP sessions see only their own store.
+fn discover() -> Result<Value, Fail> {
+    let entries = match fs::read_dir(workspace_base().map_err(runtime)?) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(json!([])),
+        Err(error) => return Err(runtime(error)),
+    };
+    let mut found = Vec::new();
+    for entry in entries.flatten() {
+        let directory = entry.path().join("fusion");
+        let database = directory.join("tasks.sqlite");
+        let marker = directory.join("root");
+        if !entry.file_type().is_ok_and(|t| t.is_dir())
+            || !directory.symlink_metadata().is_ok_and(|m| m.is_dir())
+            || !database.symlink_metadata().is_ok_and(|m| m.is_file())
+            || !marker
+                .symlink_metadata()
+                .is_ok_and(|m| m.is_file() && m.len() <= 4096)
+        {
+            continue;
+        }
+        let Ok(root) = fs::read(marker) else {
+            continue;
+        };
+        let path = std::path::Path::new(std::ffi::OsStr::from_bytes(&root));
+        if !path.is_absolute() || entry.file_name() != std::ffi::OsStr::new(&sha256(&root)) {
+            continue;
+        }
+        if let Ok(count) = autorouter_core::task::waiting(&database, "anthropic")
+            && count > 0
+        {
+            found.push((path.to_string_lossy().into_owned(), count));
+        }
+    }
+    found.sort_unstable();
+    Ok(found
+        .into_iter()
+        .map(|(workspace, awaiting)| json!({"workspace": workspace, "awaiting": awaiting}))
+        .collect())
+}
 
 /// Accepts a result wrapped in one Markdown code fence, as chat clients often produce.
 fn unfence(text: &str) -> &str {
@@ -1118,6 +1120,9 @@ fn packet(server: &Server, task: Task, node: Option<&str>, harness: &str) -> Res
 /// `autorouter handoff`: exports a packet, or imports a reviewed result file for a worker subtask.
 /// Returns what to print and, with `--continue`, the task to resume.
 pub fn handoff(args: &[String], harness: &str) -> Result<(Value, Option<String>), Fail> {
+    if args == ["discover", "--all-workspaces"] {
+        return Ok((discover()?, None));
+    }
     let usage = || invalid(HANDOFF_USAGE);
     let (mut positional, mut node, mut result, mut out, mut resume) =
         (Vec::new(), None, None, None, false);

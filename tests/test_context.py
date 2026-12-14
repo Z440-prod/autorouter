@@ -206,6 +206,12 @@ class ContextPolicy(unittest.TestCase):
         subprocess.run(["git", "init", "-q", other], env=self.env, check=True)
         self.commit(other, "base")
         self.assertEqual(self.retrieved(other), empty, "another project received the notes")
+        original, self.repo = self.repo, other
+        try:
+            self.run_("workspace", "--target", "codex", "--write", "--vault", str(vault))
+        finally:
+            self.repo = original
+        self.assertEqual(self.retrieved(other), empty, "a shared vault exposed another project's notes")
 
         note.write_text(text + "password: not-a-real-one\n")
         self.assertEqual(self.retrieved(), empty, "a credential-like note was retrieved")

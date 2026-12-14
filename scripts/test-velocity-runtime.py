@@ -135,7 +135,7 @@ supports_websockets = false
     run = root / "run"
     run.mkdir(mode=0o700)
     return cwd, dict(env, CODEX_HOME=str(config), XDG_RUNTIME_DIR=str(run),
-                     XDG_STATE_HOME=str(root / "state"))
+                     XDG_STATE_HOME=str(root / "state"), AUTOROUTER_HOME=str(root / "router"))
 
 
 def execution(engine, provider, cwd, env, code):

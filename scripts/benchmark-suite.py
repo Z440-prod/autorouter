@@ -13,6 +13,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import shutil
 import statistics
@@ -22,12 +23,13 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-sys.path.insert(0, str(ROOT / "benchmarks" / "fusion-suite"))
+SUITE = ROOT / "benchmarks" / "fusion-suite"
+sys.path.insert(0, str(SUITE))
 from tasks import T  # noqa: E402
 
 support = runpy.run_path(str(HERE / "benchmark-fusion.py"))
 measure = support["measure"]
-RESULTS = Path(os.environ.get("FUSION_BENCH_DIR", ROOT / "benchmarks" / "fusion-suite" / "results")) / "results.jsonl"
+RESULTS = Path(os.environ.get("FUSION_BENCH_DIR", SUITE / "results")) / "results.jsonl"
 ARMS = {
     "A": ("Direct Codex", 1, None),
     "B": ("Fusion Single", 1, ["--mode", "manual", "--provider", "openai", "--strategy", "single", "--review", "off"]),
@@ -55,23 +57,68 @@ def materialize(task, root, *, reference=False):
     git(root, "-c", "user.name=Bench", "-c", "user.email=b@localhost", "commit", "-qm", "fixture")
 
 
+def oracle_command(argv, path, phase, env=None):
+    try:
+        result = subprocess.run(argv, cwd=path, env=env, capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return f"{phase}_error", str(error)
+    if result.returncode:
+        return f"{phase}_failed", (result.stderr + result.stdout).strip()
+    return "passed", ""
+
+
+def iterator_check(mir):
+    # shortcut: rustc's human-readable MIR format can change, update these checks if fixture validation fails after an upgrade.
+    calls = re.findall(r"^\s*_[0-9]+ = <(.+) as (?:(?:std|core)::iter::)?Iterator>::(\w+)", mir, re.M)
+    non_adapters = {"next", "next_back", "nth", "nth_back", "size_hint", "collect"}
+    if any(method in {"next", "next_back"} and re.match(r"(?:[\w:]+::)?Range\w*<", receiver)
+           for receiver, method in calls):
+        return "evens walks an index range with an explicit loop"
+    if not any(method not in non_adapters for _, method in calls):
+        return "evens does not use iterator adapters"
+    return ""
+
+
 def oracle(task, path):
     """Independent scoring outside the Fusion pipeline (the verifier sandbox has no Rust toolchain)."""
-    r = subprocess.run(task["verify"], cwd=path, capture_output=True, text=True, timeout=120)
-    return r.returncode == 0
+    if task["lang"] != "rust":
+        return oracle_command(task["verify"], path, "verification")
+    with tempfile.TemporaryDirectory(prefix="oracle-", dir=path) as build:
+        build = Path(build).resolve()
+        env = dict(os.environ, TMPDIR=str(build), TMP=str(build), TEMP=str(build))
+        refactor = task["name"] == "rs-refactor-iter"
+        emit = "link,mir" if refactor else "link"
+        status, details = oracle_command(
+            ["rustc", "--edition", "2021", "--test", "oracle.rs", f"--emit={emit}", "--out-dir", build],
+            path, "compilation", env,
+        )
+        if status != "passed":
+            return status, details
+        name, *args = task["verify"]
+        status, details = oracle_command([build / name, *args], path, "verification", env)
+        if refactor and status == "passed":
+            details = iterator_check((build / "oracle.mir").read_text())
+            if details:
+                return "verification_failed", details
+        return status, details
 
 
 def validate(options):
     bad = []
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(prefix="validate-", dir=SUITE) as tmp:
         for task in T:
             base, ref = Path(tmp) / (task["name"] + "-base"), Path(tmp) / (task["name"] + "-ref")
             materialize(task, base)
             materialize(task, ref, reference=True)
-            before, after = oracle(task, base), oracle(task, ref)
-            print(f"{task['name']:<24} {task['category']:<14} {task['lang']:<7} baseline_fails={not before} reference_passes={after}")
-            if before or not after:
+            before, before_details = oracle(task, base)
+            after, after_details = oracle(task, ref)
+            print(f"{task['name']:<24} {task['category']:<14} {task['lang']:<7} baseline={before} reference={after}")
+            if before != "verification_failed" or after != "passed":
                 bad.append(task["name"])
+                if before != "verification_failed" and before_details:
+                    print(before_details)
+                if after_details:
+                    print(after_details)
     cats = sorted({t["category"] for t in T})
     print(f"{len(T)} tasks, categories: {', '.join(cats)}; invalid: {bad or 'none'}")
     return 1 if bad else 0
@@ -163,7 +210,8 @@ def run_cell(task, arm, scratch, local_url=None):
             gits = list(state_dir.glob(f"**/fusion/{state['id']}/git"))  # holds unverified candidates too
             with subprocess.Popen(["git", "-C", str(gits[0] if gits else repo), "archive", commit], stdout=subprocess.PIPE) as a:
                 subprocess.run(["tar", "-x", "-C", str(final)], stdin=a.stdout, check=True)
-    row["independently_verified"] = bool(final and oracle(task, final))
+    status, _ = oracle(task, final) if final else ("no_candidate", "")
+    row.update(independently_verified=status == "passed", verification_status=status)
     row["peak_summed_rss_kib"] = rss
     row["complete"] = not row.get("limited")
     return row
@@ -184,7 +232,7 @@ def run(options):
         print("Codex usage window is exhausted; nothing was run. Resume after the reset with the same command.")
         return 1
     RESULTS.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="fusion-suite-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="fusion-suite-", dir=SUITE) as tmp:
         spent = 0
         for task, arm in todo:
             if ARMS[arm][1] and spent + ARMS[arm][1] > options.authorize_calls:

@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shutil
 import signal
 import subprocess
 import sys
@@ -38,7 +39,7 @@ def main():
         cwd, env = base.fixture(root, provider, engine)
         shim = root / "engine"
         shim.mkdir()
-        (shim / "codex").symlink_to(HERE / "test-velocity-routing.py")
+        shutil.copy2(HERE / "test-velocity-routing.py", shim / "codex")
         (shim / "codex-code-mode-host").symlink_to(engine.with_name("codex-code-mode-host"))
         env.update(AUTOROUTER_VELOCITY_CODEX=str(shim / "codex"), FIXTURE_ENGINE=str(engine),
                    FIXTURE_LOG=str(root / "log"), PYTHONPATH=os.pathsep.join(p for p in sys.path if p))

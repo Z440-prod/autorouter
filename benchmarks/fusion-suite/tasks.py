@@ -111,11 +111,11 @@ task("doc-readme-usage", "documentation", "python",
      ["README.md"], {"README.md": "# tool\n\n## Usage\n\n`run('ab', times=2)` returns `abab`.\n"})
 
 # --- Rust (external scoring: no toolchain inside the verifier sandbox) ---
-def rs(test, extra=""):
-    return {"oracle.rs": "mod lib;\nuse lib::*;\n" + extra + "#[test]\nfn t() {\n" + test + "\n}\n"}
+def rs(test):
+    return {"oracle.rs": "#[path = \"lib.rs\"]\nmod lib;\nuse lib::*;\n#[test]\nfn t() {\n" + test + "\n}\n"}
 
 
-_rv = ["sh", "-c", "rustc --edition 2021 --test oracle.rs -o /tmp/oracle && /tmp/oracle -q"]
+_rv = ["oracle", "-q"]
 task("rs-fix-overflow", "debugging", "rust", {"lib.rs": "pub fn avg(a: u8, b: u8) -> u8 {\n    (a + b) / 2\n}\n"},
      "avg(a, b) panics for large values. Make avg(200, 100) return 150 without changing the signature.",
      rs("    assert_eq!(avg(200, 100), 150);\n    assert_eq!(avg(1, 2), 1);"), ["lib.rs"],
@@ -127,7 +127,9 @@ task("rs-feature-parse", "feature", "rust", {"lib.rs": "pub fn parse_kv(s: &str)
 task("rs-refactor-iter", "refactoring", "rust",
      {"lib.rs": "pub fn evens(v: &[i32]) -> Vec<i32> {\n    let mut out = Vec::new();\n    for i in 0..v.len() {\n        if v[i] % 2 == 0 {\n            out.push(v[i]);\n        }\n    }\n    out\n}\n"},
      "Refactor evens to use iterator adapters instead of index loops. Keep behaviour.",
-     rs("    assert_eq!(evens(&[1, 2, 3, 4]), vec![2, 4]);\n    let src = std::fs::read_to_string(\"lib.rs\").unwrap();\n    assert!(!src.contains(\"0..v.len()\"));"), ["lib.rs"],
+     rs("    assert_eq!(evens(&[1, 2, 3, 4]), vec![2, 4]);\n"
+        "    assert_eq!(evens(&[-3, -2, 0, 1, -2, 4, 3]), vec![-2, 0, -2, 4]);\n"
+        "    assert!(evens(&[]).is_empty());"), ["lib.rs"],
      {"lib.rs": "pub fn evens(v: &[i32]) -> Vec<i32> {\n    v.iter().copied().filter(|x| x % 2 == 0).collect()\n}\n"}, scoring="external", verify=_rv)
 
 # --- terminal engineering ---

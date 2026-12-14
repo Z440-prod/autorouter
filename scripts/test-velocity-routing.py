@@ -11,6 +11,8 @@ import importlib.util
 import hashlib
 import json
 import os
+import shlex
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -222,99 +224,135 @@ def engine_role(args):
         sys.exit(1)  # "debug models": optional catalog details are unavailable.
 
 
-def native_terminal(runtime, cwd, env, provider, done):
-    """Type into the real Codex terminal to prove routing survives its own settings traffic."""
-    import fcntl
-    import pty
-    import re
-    import select
-    import struct
-    import termios
+def native_terminal(runtime, cwd, env, provider, base, note, shell):
+    """Use a real terminal and the production sandbox with only the provider simulated."""
+    import websockets
 
-    path = Path(env["CODEX_HOME"]) / "config.toml"
-    trust = f"[projects.{json.dumps(str(cwd))}]"
-    if trust not in path.read_text():
-        with open(path, "a") as config:
-            config.write(f'\n{trust}\ntrust_level = "trusted"\n')
-    provider.requests.clear()
-    provider.responses.clear()
-    provider.responses.extend([done, done])
-    leader, follower = pty.openpty()
-    fcntl.ioctl(follower, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 140, 0, 0))
-    child = subprocess.Popen([runtime, "native", "--no-alt-screen"], cwd=cwd, stdin=follower,
-                             stdout=follower, stderr=follower, start_new_session=True,
-                             env={**env, "FIXTURE_TUI": "1", "TERM": "xterm-256color"})
-    os.close(follower)
-    screen = bytearray()
+    from native_pty import terminal
 
-    def pump(seconds, until=lambda: False):
-        end = time.monotonic() + seconds
-        while time.monotonic() < end and not until():
-            if select.select([leader], [], [], 0.05)[0]:
-                try:
-                    data = os.read(leader, 65536)
-                except OSError:
-                    return
-                screen.extend(data)
-                # Answer the cursor-position and device queries a real terminal would.
-                for query, reply in ((b"\x1b[6n", b"\x1b[1;1R"), (b"\x1b[c", b"\x1b[?1;2c")):
-                    if query in data:
-                        os.write(leader, reply)
+    config = Path(env["CODEX_HOME"])
+    with (config / "config.toml").open("a") as handle:
+        handle.write(f'\n[projects.{json.dumps(str(cwd))}]\ntrust_level = "trusted"\n')
+    hook = config / "acceptance-hook.py"
+    marker = cwd / "hook-prompts.jsonl"
+    hook.write_text(
+        'import json, sys\n'
+        'from pathlib import Path\n'
+        'payload = json.load(sys.stdin)\n'
+        f'with Path({str(marker)!r}).open("a") as handle:\n'
+        '    handle.write(json.dumps(payload["prompt"]) + "\\n")\n'
+    )
+    home = cwd.parent / "hook-home"
+    launcher = home / ".local/bin/velocity-acceptance-hook"
+    launcher.parent.mkdir(parents=True)
+    launcher.write_text(f"#!/bin/sh\nexec /usr/bin/python3 {shlex.quote(str(hook))}\n")
+    launcher.chmod(0o700)
+    (config / "hooks.json").write_text(json.dumps({"hooks": {"UserPromptSubmit": [{"hooks": [{
+        "type": "command", "command": launcher.name
+    }]}]}}))
+    socket = cwd.parent / "run" / "autorouter-velocity/app-server.sock"
+    socket.parent.mkdir(mode=0o700, exist_ok=True)
+    env = {**env, "HOME": str(home), "PATH": "/usr/bin:/bin", "XDG_RUNTIME_DIR": str(socket.parent.parent),
+           "FIXTURE_TUI": "1"}
+    service = subprocess.Popen([runtime, "runtime-server"], cwd=cwd.parent, env=env,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
 
-    def text():
-        return re.sub(r"\x1b\[[0-9;?<>]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)", " ",
-                      screen.decode(errors="replace"))
+    async def trust_hook():
+        async with websockets.unix_connect(path=socket, uri="ws://localhost/rpc") as ws:
+            client = base.Client(ws)
+            await client.init()
+            listed = await client.call("hooks/list", {"cwds": [str(cwd)]})
+            hooks = listed["data"][0]["hooks"]
+            assert len(hooks) == 1, hooks
+            await client.call("config/batchWrite", {"edits": [{
+                "keyPath": "hooks.state", "value": {hooks[0]["key"]: {
+                    "trusted_hash": hooks[0]["currentHash"]}}, "mergeStrategy": "upsert"
+            }], "reloadUserConfig": True})
+
+    def until(check, label):
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            if value := check():
+                return value
+            if service.poll() is not None:
+                raise AssertionError(f"App Server exited: {service.stderr.read()[-2000:]}")
+            time.sleep(.025)
+        raise AssertionError(f"Timed out waiting for {label}")
 
     try:
-        pump(6)
-        for count, prompt in enumerate(["List the files here", "Design the crash recovery architecture"], 1):
-            os.write(leader, prompt.encode())
-            pump(1)
-            os.write(leader, b"\r")
-            pump(20, lambda: len(provider.requests) >= count)
-            assert len(provider.requests) >= count, text()[-3000:]
-            pump(3)
-        used = [(r["model"], r["reasoning"]["effort"]) for r in provider.requests]
-        assert [m for m, _ in used] == ["gpt-6-luna", "gpt-6.3-astra"], (used, text()[-3000:])
-        shown = sorted(set(re.findall(r"gpt-[\w.]+-\w+ (?:low|medium|high|max)", text())))
+        until(socket.exists, "the already-running App Server socket")
+        asyncio.run(trust_hook())
+        quick, deep = "List the files here", "Design the crash recovery architecture for the retry limit"
+        cancel = "Run the background worker and wait for it to finish"
+        worker_name = f"velocity-pty-{service.pid}"
+        fixture = cwd / "check.c"
+        patch = "*** Begin Patch\n*** Add File: check.c\n+int main(void) { return 0; }\n*** End Patch"
+        edit = [base.out_item({"type": "custom_tool_call", "name": "exec", "call_id": "pty-edit",
+                               "input": f"text(await tools.apply_patch({json.dumps(patch)}));"})]
+        hold = [base.out_item({"type": "custom_tool_call", "name": "exec", "call_id": "pty-worker",
+                               "input": f'text(await tools.exec_command({{cmd: "exec -a {worker_name} '
+                                        '/usr/bin/sleep 40", yield_time_ms: 10000}));'})]
+        outside = cwd.parent / "outside-pty.txt"
+        outside.write_text("OUTSIDE_PTY_FIXTURE\n")
+        provider.requests.clear()
+        provider.responses.clear()
+        provider.responses.extend([
+            shell("pwd && cat sample.txt"), [base.assistant("PTY_INSPECTED")],
+            edit,
+            shell('TMPDIR="$PWD" cc -o check check.c && ./check && printf PTY_COMPILED > compiled.txt',
+                  "test ! -r ../outside-pty.txt && test ! -w /tmp && printf PTY_CONFINED"),
+            [base.assistant("PTY_COMPILE_DONE")],
+            hold,
+        ])
+        args = ["--no-alt-screen"]
+        with terminal(runtime, ["native", *args], cwd, env) as tty:
+            tty.wait("state=idle:app=codex")
+            for prompt in (quick, deep):
+                tty.submit(prompt)
+                tty.wait("state=working:app=codex")
+                tty.wait("state=done:app=codex")
+            assert fixture.read_text() == "int main(void) { return 0; }\n"
+            assert (cwd / "compiled.txt").read_text() == "PTY_COMPILED"
+            inspected = json.dumps(provider.requests[1]["input"])
+            assert "sample=ready" in inspected and str(cwd) in inspected, inspected[-1800:]
+            generated = json.dumps(provider.requests[4]["input"])
+            assert "[verified] retry.md" in generated and note in generated, "Project memory missing"
+            command_result = json.loads(provider.requests[4]["input"][-1]["output"][-1]["text"])
+            assert (command_result["exit_code"], command_result["output"]) == (0, "PTY_CONFINED"), command_result
+            assert "OUTSIDE_PTY_FIXTURE" not in generated
+            routed = [(provider.requests[i]["model"], provider.requests[i]["reasoning"]["effort"])
+                      for i in (0, 2)]
+            assert routed == [("gpt-6-luna", "low"), ("gpt-6.3-astra", "high")], routed
 
-        def usage():
-            proc = Path(f"/proc/{child.pid}")
-            fields = (proc / "stat").read_text().rsplit(")", 1)[1].split()
-            rss = next(line.split()[1] for line in (proc / "status").read_text().splitlines()
-                       if line.startswith("VmRSS:"))
-            return int(fields[11]) + int(fields[12]), round(int(rss) / 1024, 2)
+            tty.submit(cancel)
+            tty.wait("state=working:app=codex")
+            worker = until(lambda: base.fixture_worker(service.pid, worker_name), "background command")
+            tty.process.sendcontrol("c")
+            tty.wait("state=(idle|done):app=codex")
+            until(lambda: not base.process_alive(worker), "cancelled worker exit")
+            tty.exit()
 
-        before = usage()[0]
-        pump(30)
-        after, rss = usage()
-        cpu = round((after - before) / os.sysconf("SC_CLK_TCK") / 30 * 100, 3)
-
-        # The saved conversation reopens: the engine refuses a remote resume that carries
-        # permission overrides.
-        child.terminate()
-        child.wait(timeout=5)
-        os.close(leader)
-        leader, follower = pty.openpty()
-        fcntl.ioctl(follower, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 140, 0, 0))
-        child = subprocess.Popen([runtime, "resume", "--last", "--no-alt-screen"], cwd=cwd, stdin=follower,
-                                 stdout=follower, stderr=follower, start_new_session=True,
-                                 env={**env, "FIXTURE_TUI": "1", "TERM": "xterm-256color"})
-        os.close(follower)
-        screen.clear()
-        pump(15, lambda: "crash recovery" in text())
-        assert "crash recovery" in text() and child.poll() is None, text()[-3000:]
-        assert len(provider.requests) == 2, "resuming must not call the provider"
-
-        return {"models": used, "status_line_showed": shown, "saved_session_resumed": "pass",
-                "relay_process": {"rss_mib": rss, "idle_cpu_percent_over_30s": cpu}}
+        sessions = subprocess.check_output([runtime, "jobs"], cwd=cwd, env=env, text=True, timeout=15)
+        assert len(json.loads(sessions)["loadedSessions"]) == 1 and service.poll() is None
+        requests = len(provider.requests)
+        with terminal(runtime, ["resume", "--last", *args], cwd, env) as resumed:
+            resumed.wait("crash recovery architecture")
+            resumed.wait(r"state=(idle|done):app=codex| · Ready", seen=True)
+            resumed.exit()
+        assert len(provider.requests) == requests, "Resuming must not spend allowance"
+        assert [json.loads(line) for line in marker.read_text().splitlines()] == [quick, deep, cancel]
+        assert not provider.responses
+        return {"scope": "real PTY and production sandbox, scripted provider", "models": routed,
+                "hooks": 3, "project_memory": "verified", "compile_and_isolation": "pass",
+                "cancel_exit_resume": "pass"}
     finally:
-        child.terminate()
+        service.terminate()
         try:
-            child.wait(timeout=5)
+            service.wait(timeout=10)
         except subprocess.TimeoutExpired:
-            child.kill()
-        os.close(leader)
+            service.kill()
+            service.wait()
+        socket.unlink(missing_ok=True)
 
 
 def live(engine, runtime):
@@ -325,7 +363,7 @@ def live(engine, runtime):
         cwd.mkdir()
         subprocess.run(["git", "init", "-q", cwd], check=True)
         (root / "engine").mkdir()
-        (root / "engine" / "codex").symlink_to(Path(__file__).resolve())
+        shutil.copy2(Path(__file__).resolve(), root / "engine" / "codex")
         (root / "engine" / "codex-code-mode-host").symlink_to(engine.with_name("codex-code-mode-host"))
         prompts = [
             "Reply with the single word ready. Run no commands.",
@@ -335,7 +373,8 @@ def live(engine, runtime):
         ]
         env = dict(os.environ, AUTOROUTER_VELOCITY_CODEX=str(root / "engine" / "codex"),
                    FIXTURE_ENGINE=str(engine), FIXTURE_LIVE="1",
-                   FIXTURE_EVENTS=str(root / "events"), FIXTURE_PROMPTS=json.dumps(prompts))
+                   FIXTURE_EVENTS=str(root / "events"), FIXTURE_PROMPTS=json.dumps(prompts),
+                   PYTHONPATH=os.pathsep.join(sys.path))
         start = time.monotonic()
         done = subprocess.run([runtime, "native"], cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                               text=True, capture_output=True, timeout=360)
@@ -391,6 +430,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("codex", type=Path)
     parser.add_argument("runtime", type=Path)
+    parser.add_argument("--terminal-only", action="store_true", help="run the deterministic PTY gate only")
     parser.add_argument("--live", action="store_true",
                         help="use the signed-in provider instead of the fixture")
     options = parser.parse_args()
@@ -408,7 +448,7 @@ def main():
         cwd, env = base.fixture(root, provider, engine)
         shim = root / "engine"
         shim.mkdir()
-        (shim / "codex").symlink_to(Path(__file__).resolve())
+        shutil.copy2(Path(__file__).resolve(), shim / "codex")
         (shim / "codex-code-mode-host").symlink_to(engine.with_name("codex-code-mode-host"))
         env.update(AUTOROUTER_VELOCITY_CODEX=str(shim / "codex"), FIXTURE_ENGINE=str(engine),
                    FIXTURE_LOG=str(root / "log"), FIXTURE_EVENTS=str(root / "events"),
@@ -466,8 +506,7 @@ def main():
         done = [base.assistant("done")]
         report = {}
 
-        def project_memory():
-            """Notes reach interactive turns once, follow the code and survive compaction."""
+        def memory_fixture():
             vault = root / "vault"
             vault.mkdir()
             (cwd / "retry.py").write_text("LIMIT = 5\n")
@@ -481,10 +520,15 @@ def main():
             (vault / "retry.md").write_text(
                 f"---\nautorouter_record: 1\nclass: finding\nproject: {project}\ngit_revision: {head}\n"
                 f"status: verified\ndepends: {digest} retry.py\n---\n# The retry limit MARKER-7Q is 5\n")
-            question = "Explain how the retry limit is configured and what could break"
             granted = run("workspace", "--target", "codex", "--write", "--vault", str(vault),
                           AUTOROUTER_RELEASE=str(Path(__file__).resolve().parents[1]))
             assert granted.returncode == 0, (granted.stdout, granted.stderr)
+
+            return vault
+
+        def project_memory(vault):
+            """Notes reach interactive turns once, follow the code and survive compaction."""
+            question = "Explain how the retry limit is configured and what could break"
 
             def copies(request, state):
                 return json.dumps(request["input"]).count(f"[{state}] retry.md")
@@ -514,11 +558,13 @@ def main():
             assert "retry.md" not in json.dumps(provider.requests[0]["input"]), "a quick turn retrieved"
             session([question], [done])
             assert "MARKER-7Q" in json.dumps(provider.requests[0]["input"])
-            (cwd / "retry.py").unlink()
-            (vault / "retry.md").unlink()
             return "pass"
 
-        report["interactive_project_memory"] = project_memory()
+        vault = memory_fixture()
+        if options.terminal_only:
+            print(json.dumps(native_terminal(runtime, cwd, env, provider, base, "MARKER-7Q", shell), indent=2))
+            return
+        report["interactive_project_memory"] = project_memory(vault)
 
         shown = json.loads(run("model").stdout)
         assert (shown["mode"], shown["model"]) == ("AUTO", "auto"), shown
@@ -674,7 +720,7 @@ def main():
         with_service({"FIXTURE_USED": "100"}, ["List the files here"], held)
         report["service_starts_when_exhausted"] = "pass"
 
-        report["native_terminal"] = native_terminal(runtime, cwd, env, provider, done)
+        report["native_terminal"] = native_terminal(runtime, cwd, env, provider, base, "MARKER-7Q", shell)
         print(json.dumps(report, indent=2))
 
 

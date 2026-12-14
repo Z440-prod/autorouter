@@ -7,7 +7,7 @@ import sys
 import unittest
 
 PROJECT = Path(__file__).resolve().parents[1]
-BINARY = PROJECT / "runtime/target/release/autorouter-runtime"
+BINARY = Path(os.environ.get("AUTOROUTER_TEST_BINARY") or PROJECT / "runtime/target/release/autorouter-runtime")
 sys.path.insert(0, str(PROJECT / "scripts"))
 from fixture_guard import guarded  # noqa: E402
 
@@ -180,6 +180,32 @@ class NativeOperations(unittest.TestCase):
             again = json.loads(run("remember", task)[1])
             self.assertEqual(again, receipt)
         self.assertEqual(*receipts)
+
+    def test_shared_vault_keeps_record_scope_when_context_is_off(self):
+        messages = [{"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {}},
+                    {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+                        "name": "knowledge_search", "arguments": {"query": "tenantprobe"}}}]
+        stdin = "".join(json.dumps(message) + "\n" for message in messages)
+        for base, first, run in (self.python, self.native):
+            second = base / "other"
+            vault = base / "vault"
+            vault.mkdir()
+            subprocess.run(["git", "init", "-q", second], check=True)
+            for repo in (first, second):
+                git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@invalid"]
+                subprocess.run([*git, "commit", "-qm", repo.name, "--allow-empty"], check=True)
+                revision = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+                (vault / f"{repo.name}.md").write_text(
+                    f"---\nautorouter_record: 1\nproject: {revision}\ngit_revision: {revision}\n---\n"
+                    "tenantprobe is project knowledge\n")
+                code, _, err = run("workspace", "--target", "codex", "--vault", str(vault), cwd=repo)
+                self.assertEqual(code, 0, err)
+            (vault / "shared.md").write_text("tenantprobe is shared knowledge\n")
+            for repo in (first, second):
+                code, out, err = run("serve", "--target", "codex", cwd=repo, stdin=stdin)
+                self.assertEqual(code, 0, err)
+                content = json.loads(out.splitlines()[1])["result"]["content"][0]["text"]
+                self.assertEqual({row["path"] for row in json.loads(content)}, {f"{repo.name}.md", "shared.md"})
 
     def test_an_abandoned_claim_is_recovered_only_by_the_operator(self):
         base, repo, run = self.native

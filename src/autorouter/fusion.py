@@ -95,11 +95,15 @@ def source_context(root, providers, terms, skills, limit, *, include_memory=True
             memory = Memory(vault, directory / (idx + ".sqlite"))
             with closing(memory.db):
                 memory.ensure_current()
+                from .fusion_git import project_notes
+                in_scope = project_notes(root)
                 for row in memory.search(terms, limit=8):
                     receipt = memory.db.execute("SELECT hash,metadata FROM notes WHERE path=?", (row["path"],)).fetchone()
                     if not receipt:
                         continue
                     frontmatter = json.loads(receipt["metadata"])["frontmatter"]
+                    if not in_scope(frontmatter):
+                        continue
                     bound = re.search(r"(?m)^git_revision: *['\"]?([a-f0-9]{40,64})", frontmatter)
                     if bound and revision and bound[1] != revision:
                         continue

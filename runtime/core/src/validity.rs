@@ -272,6 +272,19 @@ impl Checker {
             .is_some_and(|p| p != "global" && Some(p) != self.project.as_deref())
     }
 
+    /// Scope applies even when dependency-aware presentation is disabled.
+    pub fn in_scope(&self, record: &Record) -> bool {
+        !self.foreign(record)
+            && (record.typed && record.project.is_some()
+                || record.revision.as_deref().is_none_or(|revision| {
+                    git(
+                        &self.root,
+                        &["cat-file", "-e", &format!("{revision}^{{commit}}")],
+                    )
+                    .is_some()
+                }))
+    }
+
     fn version(&mut self, tool: &str) -> Option<String> {
         self.hashes
             .entry(format!("\0{tool}"))
@@ -317,7 +330,7 @@ impl Checker {
 
     /// `None` when the record belongs to another project.
     pub fn assess(&mut self, record: &Record) -> Option<(State, String)> {
-        if self.foreign(record) {
+        if !self.in_scope(record) {
             return None;
         }
         let at = record
@@ -329,12 +342,9 @@ impl Checker {
             return state(State::Superseded, "replaced by a newer record");
         }
         if !record.typed {
-            let Some(revision) = record.revision.as_deref() else {
+            if record.revision.is_none() {
                 return state(State::Historical, "a note without recorded provenance");
-            };
-            // An unknown commit is another repository's, or one this clone no longer has.
-            let spec = format!("{revision}^{{commit}}");
-            git(&self.root, &["cat-file", "-e", &spec])?;
+            }
             return if self.unmoved(record) {
                 state(
                     State::Historical,
@@ -414,7 +424,7 @@ impl Checker {
         frontmatters
             .into_iter()
             .map(parse)
-            .filter(|r| r.class != "hypothesis" && (r.verified || !r.typed) && !self.foreign(r))
+            .filter(|r| r.class != "hypothesis" && (r.verified || !r.typed) && self.in_scope(r))
             .flat_map(|r| r.supersedes)
             .collect()
     }
@@ -428,6 +438,23 @@ fn frontmatter(metadata: &str) -> String {
         .ok()
         .and_then(|m| m["frontmatter"].as_str().map(str::to_owned))
         .unwrap_or_default()
+}
+
+pub fn scoped_rows(memory: &Memory, root: &Path, rows: Vec<Value>) -> Result<Vec<Value>> {
+    if rows.is_empty() {
+        return Ok(rows);
+    }
+    let checker = Checker::new(root);
+    let mut scoped = Vec::new();
+    for row in rows {
+        let path = row["path"].as_str().unwrap_or("");
+        if let Some((_, metadata)) = memory.note(path)?
+            && checker.in_scope(&parse(&frontmatter(&metadata)))
+        {
+            scoped.push(row);
+        }
+    }
+    Ok(scoped)
 }
 
 /// Search rows with their state, the most reliable first and relevance order within a state.

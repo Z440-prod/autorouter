@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 import random
 import resource
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -120,10 +121,10 @@ def run_arm(arm, task, runtime, engine, work):
     start = time.monotonic()
     if arm == "auto-midturn":
         (root / "engine").mkdir()
-        (root / "engine" / "codex").symlink_to(HERE / "test-velocity-routing.py")
+        shutil.copy2(HERE / "test-velocity-routing.py", root / "engine" / "codex")
         (root / "engine" / "codex-code-mode-host").symlink_to(engine.with_name("codex-code-mode-host"))
         env.update(AUTOROUTER_VELOCITY_CODEX=str(root / "engine" / "codex"), FIXTURE_ENGINE=str(engine),
-                   FIXTURE_EVENTS=str(root / "events"),
+                   FIXTURE_EVENTS=str(root / "events"), PYTHONPATH=os.pathsep.join(sys.path),
                    FIXTURE_PROMPTS=json.dumps([prompt]))
         if not os.environ.get("FIXTURE_DRY"):
             env["FIXTURE_LIVE"] = "1"

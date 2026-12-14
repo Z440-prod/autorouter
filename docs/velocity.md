@@ -12,11 +12,66 @@
 
 A plain `codex` on `PATH` is your own installation, not the pinned engine.
 
-## Installed: `8f7f966` (2026-12-14) — Velocity and Project Context frozen
+## Production recovery
 
-Interactive and Claude Code sessions now receive project memory; see [context.md](context.md). Roll
-back with `~/.local/lib/autorouter/releases/fusion-8f7f966/rollback.sh`, which restores `272d6b3`.
-Never go back before `c2a6574`. The next development is Forge.
+- The pinned Codex 0.177.4 executable and its sidecars were present. The executable is static PIE
+  and runs on the host without an ELF interpreter or shared libraries. An exact reproduction used a
+  symlink as the configured engine path. With only the alias readable, Bubblewrap could not re-exec
+  the physical binary and returned `execvp … No such file or directory`. Granting read access to
+  the physical executable restored commands. Velocity now resolves the engine path before launching
+  Codex and constructing its profile. The incident's original launch arguments were unavailable.
+  The installed 8f7f966 launchers ran a fresh sandboxed command through both `exec` and the terminal.
+- The running systemd App Server predated the last launcher activation. Its PATH lacked
+  `~/.local/bin`, where the locally installed Node 24.22.3 was linked. Codex loads the trusted
+  `UserPromptSubmit` hook from Ponytail 5.3.3's `hooks/claude-codex-hooks.json`. Its `node -e`
+  command loads `hooks/ponytail-mode-tracker.js`; `/bin/bash` emitted `node: command not found`
+  and exited 127 with the service's PATH. The same command succeeded once the Node directory was
+  available. The runtime now adds the user bin directory as a fallback without altering hook trust.
+  Activation restarts an existing App Server so it picks up the new launcher environment.
+- Fusion MCP task discovery now stays within the repository bound at session startup.
+  `autorouter handoff discover --all-workspaces` provides explicit host-side discovery. Project
+  MCP and managed retrieval keep foreign records out of shared-vault results even when Project
+  Context is off. Legacy records without provenance retain their shared scope. The native workspace
+  store is under `AUTOROUTER_HOME` (or `$HOME/.local/state/autorouter`); a separate `XDG_STATE_HOME`
+  alone only isolates Velocity preferences and routing state.
+- `autorouter doctor` initializes the App Server and runs an actual workspace sandbox command. It
+  checks the engine bind, working directory and `/tmp` denial. The install preflight checks the
+  pinned executable and its required sidecars. The sandbox profile still denies unrelated paths,
+  `/tmp` and network access.
+
+Repeatable gates on Linux, using the locally staged pinned Codex binary and candidate launcher:
+
+```sh
+scripts/validate.sh
+cargo test --locked --manifest-path runtime/Cargo.toml --workspace
+cargo clippy --locked --manifest-path runtime/Cargo.toml --workspace --all-targets -- -D warnings
+python3 scripts/benchmark-suite.py validate
+python3 scripts/test-velocity-routing.py /path/to/codex /path/to/autorouter
+python3 scripts/test-velocity-runtime.py /path/to/codex /path/to/autorouter --runs 1
+python3 scripts/test-velocity-jobs.py /path/to/codex /path/to/autorouter
+python3 scripts/test-velocity-providers.py /path/to/autorouter
+```
+
+The routing test runs the real terminal and Bubblewrap against a loopback provider, including a
+trusted prompt hook under a restricted PATH, multiple model/effort selections, verified memory and
+compaction, file operations, compilation, cancellation, exit and resume. The separate signed-in
+check runs two short prompts against an existing App Server, then resumes without a third prompt.
+Any unexpected hook failure fails either PTY gate.
+
+```sh
+python3 scripts/test-native-pty.py "$HOME/.local/bin/autorouter" \
+  --production --log /path/to/private/velocity.pty
+```
+
+The Rust fixture validators use unique build and compiler temporary directories inside their task
+workspaces. `validate` requires each original to compile and fail verification and each reference
+to pass. The iterator check examines adapter calls in the target function's MIR and uses separate
+behavioral assertions. Revalidate it after a Rust compiler update because textual MIR can change.
+
+## Historical build `8f7f966` (2026-12-14)
+
+Interactive and Claude Code sessions gained project memory in this build. The production recovery
+replaced its rollback chain because the old chain includes the handoff disclosure. See [context.md](context.md).
 
 ## Build `272d6b3` (2026-12-14)
 
@@ -24,8 +79,8 @@ Project memory is judged by its dependencies; see [context.md](context.md).
 
 ## Build `c2a6574` (2026-12-14)
 
-The secure rollback point: every release before it opens background-service sessions with the problem
-described below.
+This build fixed the background service permissions described below. The newer recovery also fixes
+handoff discovery and is the rollback floor for production.
 
 ## Fixed: sessions opened through the background service (2026-12-14)
 

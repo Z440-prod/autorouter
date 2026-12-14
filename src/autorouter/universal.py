@@ -149,8 +149,14 @@ class Workspace:
                 status = self.memory.status()
                 return {key: status[key] for key in ("notes", "integrity", "semantic")}
             self.memory.ensure_current()
-            return [{"path": row["path"], "excerpt": row["excerpt"][:600]}
-                    for row in self.memory.search(args["query"], limit=4)]
+            from .fusion_git import project_notes
+            in_scope = project_notes(self.root)
+            matches = []
+            for row in self.memory.search(args["query"], limit=4):
+                receipt = self.memory.db.execute("SELECT metadata FROM notes WHERE path=?", (row["path"],)).fetchone()
+                if receipt and in_scope(json.loads(receipt["metadata"])["frontmatter"]):
+                    matches.append({"path": row["path"], "excerpt": row["excerpt"][:600]})
+            return matches
         if not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", args["task"]):
             raise ValueError("Invalid task identifier")
         if self.store is None:

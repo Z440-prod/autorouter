@@ -498,9 +498,6 @@ pub fn source_context(grant: &Grant) -> Result<Vec<Value>, Fail> {
 }
 
 fn memory_excerpts(grant: &Grant, vault: &Path, data: &mut Vec<Value>) -> Result<(), Fail> {
-    static BOUND: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r#"(?m)^git_revision: *['"]?([a-f0-9]{40,64})"#).expect("valid pattern")
-    });
     let fail = |e: Box<dyn std::error::Error>| Fail::Runtime(e.to_string());
     let identity = sha256(vault.as_os_str().as_bytes());
     let database = grant.workspace.join(format!("{identity}.sqlite"));
@@ -523,14 +520,18 @@ fn memory_excerpts(grant: &Grant, vault: &Path, data: &mut Vec<Value>) -> Result
     }
     // With the framework off, retrieval stays bound to the exact commit, as the Python loop does.
     let mut excerpts = 0;
+    let checker = validity::Checker::new(grant.root);
     for row in memory.search(grant.terms, 8, "").map_err(fail)? {
         let path = row["path"].as_str().unwrap_or("");
         let Some((hash, metadata)) = memory.note(path).map_err(fail)? else {
             continue;
         };
         let metadata: Value = serde_json::from_str(&metadata).unwrap_or_default();
-        let frontmatter = metadata["frontmatter"].as_str().unwrap_or("");
-        let bound = BOUND.captures(frontmatter).map(|m| m[1].to_owned());
+        let record = validity::parse(metadata["frontmatter"].as_str().unwrap_or(""));
+        if !checker.in_scope(&record) {
+            continue;
+        }
+        let bound = record.revision;
         if bound
             .as_deref()
             .is_some_and(|b| !grant.revision.is_empty() && b != grant.revision)

@@ -350,16 +350,11 @@ fn task_id(task: &str) -> bool {
 }
 
 pub(crate) fn repository() -> Result<PathBuf> {
-    let output = std::process::Command::new("git")
-        .args(["rev-parse", "--show-toplevel"])
-        .output()?;
-    if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr)
-            .trim()
-            .to_owned()
-            .into());
-    }
-    let mut path = output.stdout;
+    repository_at(&env::current_dir()?)
+}
+
+pub(crate) fn repository_at(directory: &Path) -> Result<PathBuf> {
+    let mut path = git::git(directory, &["rev-parse", "--show-toplevel"])?;
     while path.last() == Some(&b'\n') {
         path.pop();
     }
@@ -368,13 +363,17 @@ pub(crate) fn repository() -> Result<PathBuf> {
 
 /// The same per-workspace directory the Python orchestrator uses.
 fn workspace_dir(root: &Path) -> Result<PathBuf> {
+    let identity = format!("{:x}", Sha256::digest(root.as_os_str().as_bytes()));
+    Ok(workspace_base()?.join(identity))
+}
+
+fn workspace_base() -> Result<PathBuf> {
     let base = match env::var_os("AUTOROUTER_HOME").filter(|v| !v.is_empty()) {
         Some(path) => PathBuf::from(path),
         None => PathBuf::from(env::var_os("HOME").ok_or("HOME is not set")?)
             .join(".local/state/autorouter"),
     };
-    let identity = format!("{:x}", Sha256::digest(root.as_os_str().as_bytes()));
-    Ok(base.join("workspaces").join(identity))
+    Ok(base.join("workspaces"))
 }
 
 fn open_store(root: &Path) -> Result<Store> {
@@ -383,10 +382,10 @@ fn open_store(root: &Path) -> Result<Store> {
         .recursive(true)
         .mode(0o700)
         .create(&directory)?;
-    // Lets a session in another folder be told where its handoffs wait.
+    // The operator's handoff discovery command uses this repository identity.
     let marker = directory.join("root");
     if !marker.is_file() {
-        fs::write(marker, root.as_os_str().as_bytes())?;
+        atomic(&marker, root.as_os_str().as_bytes())?;
     }
     Store::open(&directory.join("tasks.sqlite"))
 }
