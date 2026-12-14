@@ -12,11 +12,15 @@
 
 A plain `codex` on `PATH` is your own installation, not the pinned engine.
 
-## Installed: `272d6b3` (2026-12-14)
+## Installed: `8f7f966` (2026-12-14) — Velocity and Project Context frozen
 
-Project memory is now judged by its dependencies; see [context.md](context.md). Roll back with
-`~/.local/lib/autorouter/releases/fusion-272d6b3/rollback.sh`, which restores `c2a6574`. Do not go
-further back.
+Interactive and Claude Code sessions now receive project memory; see [context.md](context.md). Roll
+back with `~/.local/lib/autorouter/releases/fusion-8f7f966/rollback.sh`, which restores `272d6b3`.
+Never go back before `c2a6574`. The next development is Forge.
+
+## Build `272d6b3` (2026-12-14)
+
+Project memory is judged by its dependencies; see [context.md](context.md).
 
 ## Build `c2a6574` (2026-12-14)
 
