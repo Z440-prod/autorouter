@@ -99,7 +99,7 @@ class NativeFusion(unittest.TestCase):
         (codex_home / "scenario.json").write_text(json.dumps({
             "answers": codex, "limits": {"ordinaryUsageAllowed": True, "rateLimits": {
                 "primary": {"usedPercent": 5}, "credits": {"hasCredits": False, "unlimited": False}}}}))
-        env = {"PATH": os.environ["PATH"], "HOME": str(base), "LANG": "C.UTF-8",
+        env = {"PATH": os.environ["PATH"], "HOME": str(base), "LANG": "C.UTF-8", "AUTOROUTER_CONTEXT": "0",
                "AUTOROUTER_HOME": str(base / "state"), "XDG_STATE_HOME": str(base / "xdg"),
                "AUTOROUTER_RELEASE": str(ROOT), "CODEX_HOME": str(codex_home),
                "AUTOROUTER_OFFICIAL_CODEX": str(FAKE),

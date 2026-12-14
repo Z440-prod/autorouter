@@ -2,7 +2,7 @@ mod jobs;
 mod maintenance;
 mod relay;
 
-use autorouter_runtime::{fusion, registry, routing, rpc};
+use autorouter_runtime::{context, fusion, registry, routing, rpc};
 
 use autorouter_core::{State, graph, mcp, memory, watch};
 use registry::{Catalog, Preferences, included_only, usage_view};
@@ -44,6 +44,7 @@ AutoRouter Velocity
   autorouter job add|list|show|pause|resume|cancel|clear
                                         Manage authorized background jobs
   autorouter graph status|refresh|query Manage the local code graphs
+  autorouter context status|audit     The always-on context policy (inspect, refresh, install, on, off)
 ";
 
 fn home() -> Result<PathBuf> {
@@ -516,6 +517,11 @@ async fn launch(action: &str, args: &[String], state: &State) -> Result<()> {
         if let Some(effort) = chosen.effort {
             command.args(["-c", &format!("model_reasoning_effort={}", json!(effort))]);
         }
+    }
+    if !matches!(action, "attach" | "resume")
+        && let Some(setting) = context::launch_override(&config)
+    {
+        command.args(["-c", &setting]);
     }
     let tier = if chosen.speed == "standard" {
         "default"
@@ -1249,6 +1255,11 @@ async fn run() -> Result<()> {
         "run" => admission(tail)?,
         "--mode" | "--provider" | "--collaborate" | "--resume" | "--plan-only" => admission(&args)?,
         "admin" => admin(tail)?,
+        "context" => {
+            if let Some(value) = context::command(tail)? {
+                print_json(&value)?;
+            }
+        }
         "hosts" | "install" | "uninstall" | "workspace" | "serve" | "session-context"
             if native_fusion() =>
         {

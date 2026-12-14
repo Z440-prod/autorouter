@@ -711,6 +711,14 @@ impl Run {
         if provider == "anthropic" {
             prompt["output_schema"] = spec.clone();
         }
+        if let Some(text) = crate::context::prompt_policy(provider, resume.is_some()) {
+            // First, so that every prompt of a task shares it as a cacheable prefix.
+            let mut ordered = Map::from_iter([("policy".to_owned(), text.into())]);
+            if let Some(rest) = prompt.as_object_mut() {
+                ordered.append(rest);
+            }
+            prompt = ordered.into();
+        }
         // Retrieved knowledge is the first thing dropped when a prompt is too large.
         while encode(&prompt).len() as f64 > self.limit("context_bytes")
             && prompt["knowledge"]

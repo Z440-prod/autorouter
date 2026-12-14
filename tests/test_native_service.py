@@ -80,7 +80,7 @@ class NativeService(unittest.TestCase):
                 subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@invalid", *args], cwd=directory,
                                env=git, check=True)
         (base / "mock.json").write_text(json.dumps(MOCK))
-        env = {"PATH": os.environ["PATH"], "HOME": str(base), "LANG": "C.UTF-8",
+        env = {"PATH": os.environ["PATH"], "HOME": str(base), "LANG": "C.UTF-8", "AUTOROUTER_CONTEXT": "0",
                "AUTOROUTER_HOME": str(base / "state"), "XDG_STATE_HOME": str(base / "xdg"),
                "AUTOROUTER_RELEASE": str(ROOT), "PYTHONPATH": str(ROOT / "src"), "AUTOROUTER_NATIVE_FUSION": "0"}
         if native:

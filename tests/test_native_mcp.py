@@ -50,7 +50,7 @@ class NativeMcp(unittest.TestCase):
                            env=git, check=True)
         (base / "mock.json").write_text(json.dumps(MOCK))
         (base / "workers.json").write_text(json.dumps(WORKERS))
-        env = {"PATH": os.environ["PATH"], "HOME": str(base), "LANG": "C.UTF-8",
+        env = {"PATH": os.environ["PATH"], "HOME": str(base), "LANG": "C.UTF-8", "AUTOROUTER_CONTEXT": "0",
                "AUTOROUTER_HOME": str(base / "state"), "XDG_STATE_HOME": str(base / "xdg"),
                "AUTOROUTER_RELEASE": str(ROOT), "PYTHONPATH": str(ROOT / "src")}
         program = ([str(BINARY), "fusion-mcp"] if native else [sys.executable, "-m", "autorouter.fusion_mcp"])

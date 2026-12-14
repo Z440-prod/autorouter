@@ -631,12 +631,20 @@ pub fn new_state(request: &Request, options: &Options, store: &Store) -> Result<
         "limits": limits, "protect": checked?, "verify": options.verify, "graph": plan,
         "explicit_context": options.context,
         "decomposition": groups.map(|g| json!({"groups": g})), "objective_bytes": size,
-        "memory": options.memory, "skills": options.skill, "specs": request.receipts,
+        "memory": options.memory || deeper(objective), "skills": options.skill,
+        "specs": request.receipts,
         "repos": extra, "agent_allowed": options.agent != "off", "allowances": allowances,
     }) else {
         return Err(runtime("Invalid task record"));
     };
     record.extend(rest);
+    if crate::context::enabled() {
+        record.insert(
+            "context_policy".into(),
+            json!({"version": autorouter_core::context::VERSION,
+                "depth": crate::context::depth(objective)}),
+        );
+    }
     Ok(Task {
         id,
         status: TaskStatus::New,
@@ -1056,4 +1064,10 @@ pub fn restart_options(store: &Store, options: &Options) -> Result<(Options, Tas
     }
     fresh.workspace = true;
     Ok((fresh, old))
+}
+
+/// Whether the policy asks for retrieval by default. It still reads nothing without the
+/// workspace grant, which `source_context` checks.
+fn deeper(objective: &str) -> bool {
+    crate::context::enabled() && crate::context::depth(objective) != "quick"
 }

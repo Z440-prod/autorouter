@@ -396,6 +396,12 @@ impl Server {
                     "Quote evidence verbatim from prompt.source.",
                     "Submit with fusion_submit; independent verification is run by Fusion, not by you."]})
         };
+        let mut out = out;
+        // Absent rather than null when the policy is off.
+        if let (Some(policy), Some(packet)) = (crate::context::claim_policy(), out.as_object_mut())
+        {
+            packet.insert("context_policy".into(), policy);
+        }
         self.measure(id, name, "spec", &out)?;
         Ok(out)
     }
@@ -1086,6 +1092,10 @@ fn packet(server: &Server, task: Task, node: Option<&str>, harness: &str) -> Res
         packet["owner"] = format!("node {name} owns [{owned}]; no other path may be edited").into();
         packet["prompt"] = prompt;
         packet["result_schema"] = protocol::handoff_schema();
+        // Pasted into any chat, so the text itself travels with the packet.
+        if crate::context::enabled() {
+            packet["context_policy"] = autorouter_core::context::POLICY.into();
+        }
         packet["acceptance"] = verify
             .as_array()
             .into_iter()

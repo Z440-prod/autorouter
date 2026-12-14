@@ -5,6 +5,7 @@
 //! State, memory, graph and MCP services are in `autorouter-core`; provider adapters are in
 //! `autorouter-providers`.
 
+pub mod context;
 pub mod fusion;
 pub mod registry;
 pub mod routing;

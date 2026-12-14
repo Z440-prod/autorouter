@@ -29,7 +29,7 @@ class NativeAdmin(unittest.TestCase):
             for args in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "base"]):
                 subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@invalid", *args], cwd=path,
                                env=env, check=True)
-        env = {"PATH": os.environ["PATH"], "HOME": str(base), "LANG": "C.UTF-8",
+        env = {"PATH": os.environ["PATH"], "HOME": str(base), "LANG": "C.UTF-8", "AUTOROUTER_CONTEXT": "0",
                "AUTOROUTER_HOME": str(base / "state"), "XDG_STATE_HOME": str(base / "xdg"),
                "AUTOROUTER_RELEASE": str(ROOT), "PYTHONPATH": str(ROOT / "src")}
         out = []

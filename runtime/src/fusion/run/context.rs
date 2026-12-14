@@ -71,6 +71,7 @@ impl Run {
                 .count()
         });
         json!({
+            "policy_bytes": bytes(&prompt["policy"]),
             "instruction_bytes": bytes(&prompt["instruction"]),
             "memory_bytes": bytes(&prompt["knowledge"]),
             "repository_bytes": bytes(&prompt["source"]),

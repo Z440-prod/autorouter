@@ -144,7 +144,56 @@ pub fn orchestrate(order: Orchestration) -> Result<()> {
         signals,
     )?;
     run.split = order.split;
-    Ok(run.execute(order.plan_only)?)
+    let (root, id) = (run.root.clone(), run.task.id.clone());
+    run.execute(order.plan_only)?;
+    learn(&root, &id);
+    Ok(())
+}
+
+/// Saves the receipt of verified, non-trivial work to the vault the operator granted to this
+/// repository. Without that grant, or with the context policy off, nothing is written.
+fn learn(root: &Path, id: &str) {
+    let worth_keeping = open_store(root)
+        .and_then(|store| store.get(id))
+        .is_ok_and(|task| {
+            task.status.as_str() == "verified"
+                && task
+                    .rest
+                    .get("context_policy")
+                    .and_then(|policy| policy["depth"].as_str())
+                    .is_some_and(|depth| depth != "quick")
+        });
+    if worth_keeping && crate::context::enabled() {
+        // A missing grant is the common case, and a note is never worth failing a finished task.
+        let _ = ops::save_note(root, id);
+    }
+}
+
+/// The workspace settings the operator saved for this repository.
+pub(crate) fn profile(root: &Path) -> Option<serde_json::Value> {
+    let path = workspace_dir(root).ok()?.join("profile.json");
+    serde_json::from_slice(&fs::read(path).ok()?).ok()
+}
+
+/// What a task was given: its policy record and the measured parts of every provider turn.
+pub(crate) fn context_receipt(root: &Path, id: &str) -> Result<serde_json::Value> {
+    if !task_id(id) {
+        return Err("Invalid Fusion task ID".into());
+    }
+    let task = open_store(root)?.get(id)?;
+    let turns: Vec<Value> = task
+        .attempts
+        .iter()
+        .map(|a| {
+            let mut context = a.rest.get("context").cloned().unwrap_or(Value::Null);
+            if let Some(context) = context.as_object_mut() {
+                context.shift_remove("items");
+            }
+            json!({"node": a.rest.get("node"), "provider": a.provider, "context": context})
+        })
+        .collect();
+    Ok(json!({"task": task.id, "status": task.status.as_str(),
+        "policy": task.rest.get("context_policy"), "turns": turns}))
 }
 
 /// Executes a task admitted by the compatibility backend, described on standard input.
@@ -256,7 +305,7 @@ fn task_id(task: &str) -> bool {
     task.len() == 24 && task.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-fn repository() -> Result<PathBuf> {
+pub(crate) fn repository() -> Result<PathBuf> {
     let output = std::process::Command::new("git")
         .args(["rev-parse", "--show-toplevel"])
         .output()?;

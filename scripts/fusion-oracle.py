@@ -167,7 +167,7 @@ def scenario(steps, command):
         repo, files = root / "repo", root / "inputs"
         files.mkdir()
         repository(repo)
-        env = {"PATH": os.environ["PATH"], "HOME": str(root), "AUTOROUTER_HOME": str(root / "state"),
+        env = {"PATH": os.environ["PATH"], "HOME": str(root), "AUTOROUTER_HOME": str(root / "state"), "AUTOROUTER_CONTEXT": "0",
                "PYTHONPATH": str(PROJECT / "src"), "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1"}
         records, identifiers = [], []
         for step in steps:

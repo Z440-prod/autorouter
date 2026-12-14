@@ -1,4 +1,5 @@
 //! Provider-independent pieces of AutoRouter, shared with future consumers.
+pub mod context;
 pub mod graph;
 pub mod mcp;
 pub mod memory;

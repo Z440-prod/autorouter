@@ -89,7 +89,7 @@ class NativeAdmission(unittest.TestCase):
         workspace = base / "state/workspaces" / hashlib.sha256(os.fsencode(repo.resolve())).hexdigest()
         if setup:
             setup(base, repo, workspace)
-        env = {"PATH": os.environ["PATH"], "HOME": str(base), "LANG": "C.UTF-8",
+        env = {"PATH": os.environ["PATH"], "HOME": str(base), "LANG": "C.UTF-8", "AUTOROUTER_CONTEXT": "0",
                "PYTHONPATH": str(ROOT / "src"), "AUTOROUTER_HOME": str(base / "state"),
                "XDG_STATE_HOME": str(base / "xdg"), "XDG_CONFIG_HOME": str(base / "config"),
                "AUTOROUTER_RELEASE": str(ROOT), "AUTOROUTER_TRACE_ADMISSION": "1",

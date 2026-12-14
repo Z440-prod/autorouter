@@ -153,11 +153,28 @@ fn ascii(value: &Value) -> Result<String, Fail> {
 
 /// Publishes an operator-requested, content-addressed task receipt into the project vault.
 fn remember(root: &Path, task: &str) -> Result<Value, Fail> {
+    let directory = workspace_dir(root)
+        .map_err(runtime)?
+        .join("fusion")
+        .join(task);
+    // Reject an unknown identifier before creating anything for it.
+    Store::open(
+        &workspace_dir(root)
+            .map_err(runtime)?
+            .join("fusion/tasks.sqlite"),
+    )
+    .map_err(runtime)?
+    .get(task)
+    .map_err(|e| invalid(e.to_string()))?;
+    let _lock = admit::task_lock(&directory)?;
+    save_note(root, task)
+}
+
+/// Writes the note. The caller holds the task's lock.
+pub(super) fn save_note(root: &Path, task: &str) -> Result<Value, Fail> {
     let workspace = workspace_dir(root).map_err(runtime)?;
-    let directory = workspace.join("fusion").join(task);
     let mut store = Store::open(&workspace.join("fusion/tasks.sqlite")).map_err(runtime)?;
     store.get(task).map_err(|e| invalid(e.to_string()))?;
-    let _lock = admit::task_lock(&directory)?;
     let mut saved = store.get(task).map_err(runtime)?;
     let state = serde_json::to_value(&saved).map_err(runtime)?;
     let profile = read_json(&workspace.join("profile.json"))?.unwrap_or_default();
