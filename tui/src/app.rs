@@ -19,146 +19,42 @@ pub const MODES: [(&str, &str); 5] = [
 ];
 pub const COMMANDS: [(&str, &str, &str); 38] = [
     ("/help", "", "Keyboard shortcuts and commands"),
-    (
-        "/model",
-        "[name|auto]",
-        "Choose the model for the lead provider",
-    ),
+    ("/model", "[name|auto]", "Choose the model for the lead provider"),
     ("/effort", "[level|auto]", "Choose reasoning effort"),
-    (
-        "/mode",
-        "[eco|auto|turbo|deep|manual]",
-        "Choose execution mode",
-    ),
-    (
-        "/provider",
-        "[openai|anthropic|local|auto]",
-        "Pin the lead provider (needed for manual)",
-    ),
+    ("/mode", "[eco|auto|turbo|deep|manual]", "Choose execution mode"),
+    ("/provider", "[openai|anthropic|local|auto]", "Pin the lead provider (needed for manual)"),
     ("/providers", "", "Provider connection management"),
     ("/agents", "", "Provider panels side by side"),
     ("/tasks", "", "Expanded task graph and live activity"),
-    (
-        "/memory",
-        "[query]",
-        "Search shared project memory (Obsidian)",
-    ),
-    (
-        "/diff",
-        "[task-id]",
-        "Diff of the last verified branch, or working tree",
-    ),
-    (
-        "/usage",
-        "",
-        "Reported token usage per provider and in total",
-    ),
-    (
-        "/resume",
-        "[task-id]",
-        "Resume or inspect a previous session",
-    ),
-    (
-        "/restart",
-        "TASK",
-        "Start a fresh task with a stopped task's objective",
-    ),
-    (
-        "/migrate",
-        "TASK",
-        "Upgrade a compatible older checkpoint and resume it",
-    ),
-    (
-        "/task",
-        "[text]",
-        "Schedule text as a task even if it reads like a question",
-    ),
-    (
-        "/diagnose",
-        "[auto|on|off]",
-        "Read-only diagnostic with tools only (no frontier call)",
-    ),
-    (
-        "/interrupt",
-        "[node]",
-        "Interrupt one worker (or all) without quitting",
-    ),
+    ("/memory", "[query]", "Search shared project memory (Obsidian)"),
+    ("/diff", "[task-id]", "Diff of the last verified branch, or working tree"),
+    ("/usage", "", "Reported token usage per provider and in total"),
+    ("/resume", "[task-id]", "Resume or inspect a previous session"),
+    ("/restart", "TASK", "Start a fresh task with a stopped task's objective"),
+    ("/migrate", "TASK", "Upgrade a compatible older checkpoint and resume it"),
+    ("/task", "[text]", "Schedule text as a task even if it reads like a question"),
+    ("/diagnose", "[auto|on|off]", "Read-only diagnostic with tools only (no frontier call)"),
+    ("/interrupt", "[node]", "Interrupt one worker (or all) without quitting"),
     ("/files", "[path ...]", "Set the paths workers may edit"),
-    (
-        "/verify",
-        "[command]",
-        "Set the independent verification command",
-    ),
+    ("/verify", "[command]", "Set the independent verification command"),
     ("/plan", "", "Toggle plan-only (no execution)"),
     ("/collab", "", "Toggle collaboration between providers"),
-    (
-        "/local",
-        "[start|stop|status|bench]",
-        "Manage the local Qwen worker",
-    ),
-    (
-        "/handoff",
-        "[node]",
-        "Assign a subtask to a native Claude Code session",
-    ),
-    (
-        "/spec",
-        "[path ...]",
-        "Attach specification files to the objective (kept whole)",
-    ),
-    (
-        "/limits",
-        "[objective=N context=N tokens=N]",
-        "Show or set size and budget limits",
-    ),
-    (
-        "/fixture",
-        "FIXTURE [GRAPH]",
-        "Offline mock provider (no inference)",
-    ),
+    ("/local", "[start|stop|status|bench]", "Manage the local Qwen worker"),
+    ("/handoff", "[node]", "Assign a subtask to a native Claude Code session"),
+    ("/spec", "[path ...]", "Attach specification files to the objective (kept whole)"),
+    ("/limits", "[objective=N context=N tokens=N]", "Show or set size and budget limits"),
+    ("/fixture", "FIXTURE [GRAPH]", "Offline mock provider (no inference)"),
     ("/clear", "", "Clear the conversation view"),
     ("/native", "", "Leave for the original native editor"),
     ("/classic", "", "Leave for the previous plain interface"),
-    (
-        "/workspace",
-        "",
-        "Repositories, revisions, uncommitted work, toolchains and commands",
-    ),
-    (
-        "/repo",
-        "NAME PATH | remove NAME",
-        "Authorize or forget an additional repository",
-    ),
-    (
-        "/toolchain",
-        "[REPO] [SPEC ...]",
-        "Read-only toolchain for commands (venv, rust:VERSION, directory, profile)",
-    ),
-    (
-        "/check",
-        "REPO COMMAND",
-        "Add a repository acceptance command (REPO alone clears)",
-    ),
-    (
-        "/dirty",
-        "[ask|committed|snapshot]",
-        "How uncommitted changes are treated",
-    ),
-    (
-        "/budget",
-        "[eco|auto|turbo|deep]",
-        "Frontier token budget profile",
-    ),
-    (
-        "/agentic",
-        "[claude ROLE | local-first | off]",
-        "Agentic controls: Claude subtasks, local-first",
-    ),
-    (
-        "/publication",
-        "[recover|rollback]",
-        "Inspect or recover the last task's publication journal",
-    ),
+    ("/workspace", "", "Repositories, revisions, uncommitted work, toolchains and commands"),
+    ("/repo", "NAME PATH | remove NAME", "Authorize or forget an additional repository"),
+    ("/toolchain", "[REPO] [SPEC ...]", "Read-only toolchain for commands (venv, rust:VERSION, directory, profile)"),
+    ("/check", "REPO COMMAND", "Add a repository acceptance command (REPO alone clears)"),
+    ("/dirty", "[ask|committed|snapshot]", "How uncommitted changes are treated"),
+    ("/budget", "[eco|auto|turbo|deep]", "Frontier token budget profile"),
+    ("/agentic", "[claude ROLE | local-first | off]", "Agentic controls: Claude subtasks, local-first"),
+    ("/publication", "[recover|rollback]", "Inspect or recover the last task's publication journal"),
     ("/quit", "", "Exit"),
 ];
 
@@ -182,14 +78,7 @@ pub struct Message {
 
 impl Message {
     pub fn new(kind: Kind, title: &str, text: &str) -> Self {
-        Message {
-            kind,
-            title: title.into(),
-            text: text.into(),
-            expanded: kind != Kind::Tool,
-            rev: 0,
-            cache: None,
-        }
+        Message { kind, title: title.into(), text: text.into(), expanded: kind != Kind::Tool, rev: 0, cache: None }
     }
 }
 
@@ -212,27 +101,11 @@ pub struct PickItem {
 
 pub enum Overlay {
     None,
-    Picker {
-        title: String,
-        items: Vec<PickItem>,
-        sel: usize,
-        action: PickAction,
-        filter: String,
-    },
-    Help {
-        scroll: usize,
-    },
-    Diff {
-        title: String,
-        lines: Vec<String>,
-        scroll: usize,
-    },
-    Agents {
-        focus: Option<usize>,
-    },
-    Tasks {
-        scroll: usize,
-    },
+    Picker { title: String, items: Vec<PickItem>, sel: usize, action: PickAction, filter: String },
+    Help { scroll: usize },
+    Diff { title: String, lines: Vec<String>, scroll: usize },
+    Agents { focus: Option<usize> },
+    Tasks { scroll: usize },
     Usage,
 }
 
@@ -324,10 +197,7 @@ pub struct App {
 
 fn ts() -> String {
     // wall-clock HH:MM:SS from the system clock without extra dependencies
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let local = unsafe_offset();
     let s = (secs as i64 + local) % 86400;
     format!("{:02}:{:02}:{:02}", s / 3600, (s % 3600) / 60, s % 60)
@@ -335,11 +205,7 @@ fn ts() -> String {
 
 fn unsafe_offset() -> i64 {
     // TZ offset via `date +%z` is avoided at runtime; honour AUTOROUTER_TZ_OFFSET_MIN, default UTC
-    std::env::var("AUTOROUTER_TZ_OFFSET_MIN")
-        .ok()
-        .and_then(|v| v.parse::<i64>().ok())
-        .unwrap_or(0)
-        * 60
+    std::env::var("AUTOROUTER_TZ_OFFSET_MIN").ok().and_then(|v| v.parse::<i64>().ok()).unwrap_or(0) * 60
 }
 
 pub fn fmt_dur(secs: f64) -> String {
@@ -354,20 +220,8 @@ pub fn fmt_dur(secs: f64) -> String {
 }
 
 pub fn workspace_report(data: &Value) -> String {
-    let mut s = format!(
-        "uncommitted changes: **{}**\n\n",
-        data["dirty"].as_str().unwrap_or("ask")
-    );
-    let list = |v: &Value| {
-        v.as_array()
-            .map(|a| {
-                a.iter()
-                    .filter_map(|x| x.as_str())
-                    .collect::<Vec<_>>()
-                    .join(" · ")
-            })
-            .unwrap_or_default()
-    };
+    let mut s = format!("uncommitted changes: **{}**\n\n", data["dirty"].as_str().unwrap_or("ask"));
+    let list = |v: &Value| v.as_array().map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(" · ")).unwrap_or_default();
     for r in data["repositories"].as_array().cloned().unwrap_or_default() {
         s.push_str(&format!(
             "**{}** `{}` at `{}` · {} uncommitted\n",
@@ -376,11 +230,7 @@ pub fn workspace_report(data: &Value) -> String {
             r["revision"].as_str().unwrap_or("?"),
             r["uncommitted"].as_u64().unwrap_or(0)
         ));
-        for (label, key) in [
-            ("toolchain", "toolchains"),
-            ("checks", "verify"),
-            ("suggested toolchain", "suggested_toolchains"),
-        ] {
+        for (label, key) in [("toolchain", "toolchains"), ("checks", "verify"), ("suggested toolchain", "suggested_toolchains")] {
             let value = list(&r[key]);
             if !value.is_empty() {
                 s.push_str(&format!("- {}: {}\n", label, value));
@@ -390,14 +240,7 @@ pub fn workspace_report(data: &Value) -> String {
             if !t.is_empty() {
                 s.push_str(&format!(
                     "- tasks: {}\n",
-                    t.iter()
-                        .map(|x| format!(
-                            "{} {}",
-                            short(&x["id"]),
-                            x["status"].as_str().unwrap_or("")
-                        ))
-                        .collect::<Vec<_>>()
-                        .join(", ")
+                    t.iter().map(|x| format!("{} {}", short(&x["id"]), x["status"].as_str().unwrap_or(""))).collect::<Vec<_>>().join(", ")
                 ));
             }
         }
@@ -419,16 +262,16 @@ pub fn agentic_report(t: &Value) -> String {
         ));
     }
     if let Some(r) = t["local_first"]["result"].as_str() {
-        s.push_str(&format!(
-            "**Local-first** {} {}\n\n",
-            r,
-            t["local_first"]["reason"].as_str().unwrap_or("")
-        ));
+        s.push_str(&format!("**Local-first** {} {}\n\n", r, t["local_first"]["reason"].as_str().unwrap_or("")));
     }
     if let Some(nodes) = t["nodes"].as_object() {
         for (name, n) in nodes {
             if name.starts_with("claude-") && n["status"] != "done" {
-                s.push_str(&format!("**Claude assignment** `{}` is waiting. In your terminal:\n\n```\ncd {} && claude\n/fusion-task\n```\n\n", name, t["root"].as_str().unwrap_or(".")));
+                s.push_str(&format!(
+                    "**Claude assignment** `{}` is waiting. In your terminal:\n\n```\ncd {} && claude\n/fusion-task\n```\n\n",
+                    name,
+                    t["root"].as_str().unwrap_or(".")
+                ));
             }
         }
     }
@@ -442,10 +285,7 @@ pub fn agentic_report(t: &Value) -> String {
         }
         s.push('\n');
     }
-    if matches!(
-        t["status"].as_str(),
-        Some("verified" | "reported" | "paused" | "failed")
-    ) {
+    if matches!(t["status"].as_str(), Some("verified" | "reported" | "paused" | "failed")) {
         if let Some(map) = t["contributions"].as_object() {
             s.push_str("**Providers**\n\n");
             for (name, why) in map {
@@ -469,14 +309,7 @@ impl App {
     pub fn new(be: Option<Backend>) -> Self {
         let mut providers = HashMap::new();
         for p in PROVIDERS {
-            providers.insert(
-                p.to_string(),
-                Provider {
-                    status: json!({"connection": "probing"}),
-                    probing: true,
-                    integration: String::new(),
-                },
-            );
+            providers.insert(p.to_string(), Provider { status: json!({"connection": "probing"}), probing: true, integration: String::new() });
         }
         let mut app = App {
             be,
@@ -484,10 +317,7 @@ impl App {
             messages: vec![],
             scroll_back: 0,
             overlay: Overlay::None,
-            settings: Settings {
-                mode: "auto".into(),
-                ..Default::default()
-            },
+            settings: Settings { mode: "auto".into(), ..Default::default() },
             providers,
             local: Value::Null,
             hello: Value::Null,
@@ -550,23 +380,14 @@ impl App {
     // ------------------------------------------------------------------ backend messages
     pub async fn next_backend(&mut self) -> Msg {
         match &mut self.be {
-            Some(backend) => backend
-                .rx
-                .recv()
-                .await
-                .unwrap_or_else(|| Msg::Closed("backend exited".into())),
+            Some(backend) => backend.rx.recv().await.unwrap_or_else(|| Msg::Closed("backend exited".into())),
             None => std::future::pending().await,
         }
     }
 
     pub fn backend_message(&mut self, message: Msg) {
         match message {
-            Msg::Reply {
-                id,
-                ok,
-                data,
-                error,
-            } => self.on_reply(id, ok, data, error),
+            Msg::Reply { id, ok, data, error } => self.on_reply(id, ok, data, error),
             Msg::Event(event) => self.on_event(event),
             Msg::Closed(why) => {
                 self.be = None;
@@ -577,17 +398,9 @@ impl App {
     }
 
     pub fn next_deadline(&self) -> Option<Instant> {
-        let footer = self
-            .footer_note
-            .as_ref()
-            .map(|(time, _)| *time + Duration::from_secs(5));
-        let assignments = (self.be.is_some()
-            && self.assignments.iter().any(|a| a["status"] != "accepted"))
-        .then(|| self.last_poll + Duration::from_secs(2));
-        let limit = self
-            .limit_wait
-            .filter(|_| self.be.is_some())
-            .map(|time| time + Duration::from_secs(60));
+        let footer = self.footer_note.as_ref().map(|(time, _)| *time + Duration::from_secs(5));
+        let assignments = (self.be.is_some() && self.assignments.iter().any(|a| a["status"] != "accepted")).then(|| self.last_poll + Duration::from_secs(2));
+        let limit = self.limit_wait.filter(|_| self.be.is_some()).map(|time| time + Duration::from_secs(60));
         [footer, assignments, limit].into_iter().flatten().min()
     }
 
@@ -636,15 +449,8 @@ impl App {
                     let note = data["note"].as_str().unwrap_or("No changes to show.");
                     self.notice(Kind::Notice, "Diff", note);
                 } else {
-                    let title = data["branch"]
-                        .as_str()
-                        .map(|b| format!("diff · {}", b))
-                        .unwrap_or_else(|| "diff · working tree".into());
-                    self.overlay = Overlay::Diff {
-                        title,
-                        lines: text.lines().map(String::from).collect(),
-                        scroll: 0,
-                    };
+                    let title = data["branch"].as_str().map(|b| format!("diff · {}", b)).unwrap_or_else(|| "diff · working tree".into());
+                    self.overlay = Overlay::Diff { title, lines: text.lines().map(String::from).collect(), scroll: 0 };
                 }
             }
             Pending::Memory => {
@@ -654,20 +460,12 @@ impl App {
                         out.push_str("No matching notes.");
                     }
                     for n in m {
-                        out.push_str(&format!(
-                            "**{}**\n\n> {}\n\n",
-                            n["path"].as_str().unwrap_or("?"),
-                            n["excerpt"].as_str().unwrap_or("").replace('\n', " ")
-                        ));
+                        out.push_str(&format!("**{}**\n\n> {}\n\n", n["path"].as_str().unwrap_or("?"), n["excerpt"].as_str().unwrap_or("").replace('\n', " ")));
                     }
                 } else {
                     out = format!("Memory status: `{}`", data["status"]);
                 }
-                self.notice(
-                    Kind::Assistant,
-                    "Project memory (untrusted source data)",
-                    &out,
-                );
+                self.notice(Kind::Assistant, "Project memory (untrusted source data)", &out);
             }
             Pending::Control => {
                 self.note(&format!("interrupt queued for {}", data["nodes"]));
@@ -684,22 +482,11 @@ impl App {
                 let old = self.assignments.len();
                 let new: Vec<Value> = data.as_array().cloned().unwrap_or_default();
                 for a in &new {
-                    let prev = self
-                        .assignments
-                        .iter()
-                        .find(|p| p["task"] == a["task"] && p["node"] == a["node"]);
-                    if prev
-                        .map(|p| p["status"] != a["status"])
-                        .unwrap_or(old > 0 || a["status"] != "awaiting-user")
-                    {
+                    let prev = self.assignments.iter().find(|p| p["task"] == a["task"] && p["node"] == a["node"]);
+                    if prev.map(|p| p["status"] != a["status"]).unwrap_or(old > 0 || a["status"] != "awaiting-user") {
                         self.push_activity(format!(
                             "claude {}: {} → {}",
-                            a["task"]
-                                .as_str()
-                                .unwrap_or("")
-                                .chars()
-                                .take(8)
-                                .collect::<String>(),
+                            a["task"].as_str().unwrap_or("").chars().take(8).collect::<String>(),
                             a["node"].as_str().unwrap_or(""),
                             a["status"].as_str().unwrap_or("")
                         ));
@@ -712,16 +499,9 @@ impl App {
                 self.notice(Kind::Assistant, "Workspace", &text);
             }
             Pending::Publication => {
-                let mut text = format!(
-                    "status **{}**\n\n",
-                    data["status"].as_str().unwrap_or("recovered")
-                );
+                let mut text = format!("status **{}**\n\n", data["status"].as_str().unwrap_or("recovered"));
                 for r in data["repos"].as_array().cloned().unwrap_or_default() {
-                    text.push_str(&format!(
-                        "- `{}` {}\n",
-                        r["name"].as_str().unwrap_or("?"),
-                        r["state"].as_str().unwrap_or("?")
-                    ));
+                    text.push_str(&format!("- `{}` {}\n", r["name"].as_str().unwrap_or("?"), r["state"].as_str().unwrap_or("?")));
                 }
                 if data["status"] == "committing" || data["status"] == "needs-recovery" {
                     text.push_str("\n`/publication recover` finishes it; `/publication rollback` removes this task's branches.");
@@ -729,42 +509,19 @@ impl App {
                 self.notice(Kind::Assistant, "Publication journal", &text);
             }
             Pending::Logs => {
-                let verif = self
-                    .task
-                    .as_ref()
-                    .and_then(|t| t["verification"].as_array().cloned())
-                    .unwrap_or_default();
-                for (i, l) in data
-                    .as_array()
-                    .cloned()
-                    .unwrap_or_default()
-                    .iter()
-                    .enumerate()
-                {
+                let verif = self.task.as_ref().and_then(|t| t["verification"].as_array().cloned()).unwrap_or_default();
+                for (i, l) in data.as_array().cloned().unwrap_or_default().iter().enumerate() {
                     let (cmd, code) = verif
                         .get(i)
                         .map(|r| {
                             (
-                                r["argv"]
-                                    .as_array()
-                                    .map(|a| {
-                                        a.iter()
-                                            .filter_map(|x| x.as_str())
-                                            .collect::<Vec<_>>()
-                                            .join(" ")
-                                    })
-                                    .unwrap_or_default(),
+                                r["argv"].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(" ")).unwrap_or_default(),
                                 r["exit_code"].to_string(),
                             )
                         })
                         .unwrap_or_default();
-                    let title =
-                        format!("verification · $ {} · exit {} · Ctrl+O expands", cmd, code);
-                    self.messages.push(Message::new(
-                        Kind::Tool,
-                        &title,
-                        l["tail"].as_str().unwrap_or("").trim_end(),
-                    ));
+                    let title = format!("verification · $ {} · exit {} · Ctrl+O expands", cmd, code);
+                    self.messages.push(Message::new(Kind::Tool, &title, l["tail"].as_str().unwrap_or("").trim_end()));
                 }
             }
             Pending::Ask => self.on_ask(&data),
@@ -776,22 +533,17 @@ impl App {
         if let Some(name) = v["name"].as_str() {
             let st = v["status"].clone();
             let probing = st["connection"] == "probing";
-            let entry = self.providers.entry(name.to_string()).or_insert(Provider {
-                status: json!({}),
-                probing: true,
-                integration: String::new(),
-            });
+            let entry = self.providers.entry(name.to_string()).or_insert(Provider { status: json!({}), probing: true, integration: String::new() });
             entry.status = st.clone();
             entry.probing = probing;
             entry.integration = v["integration"].as_str().unwrap_or("").to_string();
-            if name == "openai"
-                && !probing
-                && self.limit_wait.is_some()
-                && st["connection"] == "connected"
-                && !is_limited(&st)
-            {
+            if name == "openai" && !probing && self.limit_wait.is_some() && st["connection"] == "connected" && !is_limited(&st) {
                 self.limit_wait = None;
-                self.notice(Kind::Notice, "Codex allowance available", "The reported window is no longer exhausted. `/resume` continues the checkpointed task; nothing was resumed automatically.");
+                self.notice(
+                    Kind::Notice,
+                    "Codex allowance available",
+                    "The reported window is no longer exhausted. `/resume` continues the checkpointed task; nothing was resumed automatically.",
+                );
             }
         }
     }
@@ -821,26 +573,13 @@ impl App {
         let text = v["text"].as_str().unwrap_or("").to_string();
         match kind {
             "files" => {
-                let paths: Vec<String> = v["paths"]
-                    .as_array()
-                    .map(|a| {
-                        a.iter()
-                            .filter_map(|x| x.as_str().map(String::from))
-                            .collect()
-                    })
-                    .unwrap_or_default();
+                let paths: Vec<String> = v["paths"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
                 self.push_activity(format!("{}: files {}", node, paths.join(", ")));
             }
             "assistant-text" | "reasoning-summary" | "tool-output" => {
                 let (mk, title) = match kind {
                     "assistant-text" => (Kind::Assistant, format!("{} · provider stream", node)),
-                    "reasoning-summary" => (
-                        Kind::Notice,
-                        format!(
-                            "Reasoning summary · {} (provider-supplied display text)",
-                            node
-                        ),
-                    ),
+                    "reasoning-summary" => (Kind::Notice, format!("Reasoning summary · {} (provider-supplied display text)", node)),
                     _ => (Kind::Tool, format!("tool output · {}", node)),
                 };
                 match self.streams.get(&key).copied() {
@@ -888,10 +627,7 @@ impl App {
         let line = match kind.as_str() {
             "created" => Some(format!("task {} created", short(&task["id"]))),
             "started" => Some("task started".to_string()),
-            "plan-ready" => Some(format!(
-                "plan ready · {} subtasks",
-                task["nodes"].as_object().map(|n| n.len()).unwrap_or(0)
-            )),
+            "plan-ready" => Some(format!("plan ready · {} subtasks", task["nodes"].as_object().map(|n| n.len()).unwrap_or(0))),
             "provider-reserved" => Some(format!(
                 "{} reserved for {} · {} / {}",
                 d["provider"].as_str().unwrap_or("?"),
@@ -901,16 +637,8 @@ impl App {
             )),
             "worker-started" => Some(format!("{} started", node)),
             "provider-event" => match d["kind"].as_str() {
-                Some("item/started") => Some(format!(
-                    "{}: {} started",
-                    node,
-                    d["item"].as_str().unwrap_or("item")
-                )),
-                Some("item/completed") => Some(format!(
-                    "{}: {} finished",
-                    node,
-                    d["item"].as_str().unwrap_or("item")
-                )),
+                Some("item/started") => Some(format!("{}: {} started", node, d["item"].as_str().unwrap_or("item"))),
+                Some("item/completed") => Some(format!("{}: {} finished", node, d["item"].as_str().unwrap_or("item"))),
                 Some("allowance") => Some("usage windows updated".into()),
                 _ => None,
             },
@@ -920,19 +648,9 @@ impl App {
             "integration-staged" => Some("integration staged".into()),
             "verification-started" => Some("independent verification running".into()),
             "verification-finished" => Some("independent verification finished".into()),
-            "branch-published" => Some(format!(
-                "verified branch {}",
-                d["branch"].as_str().unwrap_or("")
-            )),
-            "provider-failed" => Some(format!(
-                "{} failed: {}",
-                node,
-                d["error"].as_str().unwrap_or("")
-            )),
-            "finished" => Some(format!(
-                "finished · {}",
-                task["status"].as_str().unwrap_or("")
-            )),
+            "branch-published" => Some(format!("verified branch {}", d["branch"].as_str().unwrap_or(""))),
+            "provider-failed" => Some(format!("{} failed: {}", node, d["error"].as_str().unwrap_or(""))),
+            "finished" => Some(format!("finished · {}", task["status"].as_str().unwrap_or(""))),
             other => Some(other.replace('-', " ")),
         };
         if let Some(l) = line {
@@ -953,25 +671,12 @@ impl App {
         let mut s = String::new();
         let strat = t["strategy"].as_str().unwrap_or("?");
         let lead = t["lead"].as_str().unwrap_or("deterministic");
-        s.push_str(&format!(
-            "**Strategy** `{}` · lead `{}` · mode `{}`\n\n",
-            strat,
-            lead,
-            t["mode"].as_str().unwrap_or("?")
-        ));
+        s.push_str(&format!("**Strategy** `{}` · lead `{}` · mode `{}`\n\n", strat, lead, t["mode"].as_str().unwrap_or("?")));
         if let Some(r) = t["route"].as_object() {
             let why: Vec<String> = r
                 .iter()
                 .filter(|(k, _)| !matches!(k.as_str(), "providers" | "lead" | "tracked_files"))
-                .map(|(k, v)| {
-                    format!(
-                        "{} {}",
-                        k.replace('_', " "),
-                        v.as_str()
-                            .map(String::from)
-                            .unwrap_or_else(|| v.to_string())
-                    )
-                })
+                .map(|(k, v)| format!("{} {}", k.replace('_', " "), v.as_str().map(String::from).unwrap_or_else(|| v.to_string())))
                 .collect();
             if !why.is_empty() {
                 s.push_str(&format!("*Why:* {}\n\n", why.join(" · ")));
@@ -982,14 +687,7 @@ impl App {
                 let st = n["status"].as_str().unwrap_or("?");
                 let g = glyph(st);
                 let sum = n["summary"].as_str().or(n["error"].as_str()).unwrap_or("");
-                s.push_str(&format!(
-                    "{} **{}** `{}` {} {}  \n",
-                    g,
-                    name,
-                    n["provider"].as_str().unwrap_or("–"),
-                    st,
-                    sum
-                ));
+                s.push_str(&format!("{} **{}** `{}` {} {}  \n", g, name, n["provider"].as_str().unwrap_or("–"), st, sum));
             }
             s.push('\n');
         }
@@ -1001,32 +699,18 @@ impl App {
                     "{} [{}] verification `{}` exit {}\n\n",
                     if ok { "✓" } else { "✕" },
                     r["repository"].as_str().unwrap_or("main"),
-                    r["argv"]
-                        .as_array()
-                        .map(|a| a
-                            .iter()
-                            .filter_map(|x| x.as_str())
-                            .collect::<Vec<_>>()
-                            .join(" "))
-                        .unwrap_or_default(),
+                    r["argv"].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(" ")).unwrap_or_default(),
                     r["exit_code"]
                 ));
             }
         }
         if let Some(b) = t["branch"].as_str() {
-            s.push_str(&format!(
-                "Verified local branch `{}` — `/diff` to review.\n\n",
-                b.trim_start_matches("refs/heads/")
-            ));
+            s.push_str(&format!("Verified local branch `{}` — `/diff` to review.\n\n", b.trim_start_matches("refs/heads/")));
         }
         if let Some(e) = t["error"].as_str() {
             s.push_str(&format!("**Stopped:** {}\n", e));
         }
-        let title = format!(
-            "Fusion {} · {}",
-            short(&t["id"]),
-            t["status"].as_str().unwrap_or("")
-        );
+        let title = format!("Fusion {} · {}", short(&t["id"]), t["status"].as_str().unwrap_or(""));
         match self.live_msg {
             Some(i) if i < self.messages.len() => {
                 self.messages[i].text = s;
@@ -1047,34 +731,21 @@ impl App {
         self.run_started = None;
         self.live_msg = None;
         if let Some(text) = v["reply"]["text"].as_str() {
-            self.notice(
-                Kind::Assistant,
-                v["reply"]["title"].as_str().unwrap_or(""),
-                text,
-            );
+            self.notice(Kind::Assistant, v["reply"]["title"].as_str().unwrap_or(""), text);
         }
         if let Some(e) = v["error"].as_str() {
             let mut text = e.to_string();
             let low = e.to_lowercase();
             if e.contains("--dirty") {
-                text.push_str(
-                    "\n\n`/dirty snapshot` or `/dirty committed`, then send the objective again.",
-                );
+                text.push_str("\n\n`/dirty snapshot` or `/dirty committed`, then send the objective again.");
             }
-            if v["limited"].as_bool().unwrap_or(false)
-                || low.contains("rate limit")
-                || low.contains("rate-limit")
-                || low.contains("cooling")
-            {
+            if v["limited"].as_bool().unwrap_or(false) || low.contains("rate limit") || low.contains("rate-limit") || low.contains("cooling") {
                 text.push_str("\n\nThe provider reported a limit; AutoRouter will not bypass it. Task state is checkpointed.\n- Continue independent work with another provider: `/provider local`\n- Hand a subtask to your own Claude Code session: `/handoff NODE`\n- Resume when the allowance returns: `/resume`");
             } else if low.contains("no authorized") || low.contains("no authorized provider") {
-                text.push_str("\n\nNo provider can execute automatically. Check `/providers`; Qwen can be started with `/local start`. For Claude Code use `/handoff`.");
-            } else if self
-                .task
-                .as_ref()
-                .map(|t| t["status"] == "paused")
-                .unwrap_or(false)
-            {
+                text.push_str(
+                    "\n\nNo provider can execute automatically. Check `/providers`; Qwen can be started with `/local start`. For Claude Code use `/handoff`.",
+                );
+            } else if self.task.as_ref().map(|t| t["status"] == "paused").unwrap_or(false) {
                 text.push_str("\n\nThe task is paused and checkpointed — `/resume` continues it.");
             }
             if text.contains("limit") && v["limited"].as_bool().unwrap_or(false) {
@@ -1103,11 +774,7 @@ impl App {
             self.command(&t);
             return;
         }
-        let limit = self.settings.max_objective.unwrap_or_else(|| {
-            self.hello["limits"]["objective"]
-                .as_u64()
-                .unwrap_or(262_144)
-        }) as usize;
+        let limit = self.settings.max_objective.unwrap_or_else(|| self.hello["limits"]["objective"].as_u64().unwrap_or(262_144)) as usize;
         if text.len() > limit {
             self.notice(Kind::Error, "Prompt too large", &format!("{} bytes exceeds the objective limit of {} bytes. Your draft is kept in the composer; nothing was truncated or sent. Raise it with `/limits objective=N` (hard cap {}) or attach the document with `/spec PATH`.", text.len(), limit, self.hello["limits"]["objective_hard"].as_u64().unwrap_or(1_048_576)));
             return;
@@ -1132,11 +799,7 @@ impl App {
             self.messages.push(Message::new(Kind::User, "you", &prompt));
             self.unscheduled = Some(prompt);
             self.last_prompt = None;
-            let mut m = Message::new(
-                Kind::Assistant,
-                reply["title"].as_str().unwrap_or(""),
-                reply["text"].as_str().unwrap_or(""),
-            );
+            let mut m = Message::new(Kind::Assistant, reply["title"].as_str().unwrap_or(""), reply["text"].as_str().unwrap_or(""));
             m.expanded = true;
             self.messages.push(m);
             self.scroll_back = 0;
@@ -1165,8 +828,7 @@ impl App {
         if !prompt.is_empty() {
             self.messages.push(Message::new(Kind::User, "you", prompt));
         } else if let Some(r) = resume {
-            self.messages
-                .push(Message::new(Kind::User, "you", &format!("/resume {}", r)));
+            self.messages.push(Message::new(Kind::User, "you", &format!("/resume {}", r)));
         }
         self.scroll_back = 0;
         let mut req = json!({"prompt": prompt, "mode": s.mode, "files": s.files, "memory": s.memory, "plan_only": s.plan_only, "collaborate": s.collaborate});
@@ -1257,10 +919,7 @@ impl App {
         if let Some(t) = &self.task {
             if let Some(a) = t["attempts"].as_array() {
                 for at in a.iter().filter(|a| a["status"] == "active") {
-                    v.push((
-                        at["node"].as_str().unwrap_or("").to_string(),
-                        at["provider"].as_str().unwrap_or("").to_string(),
-                    ));
+                    v.push((at["node"].as_str().unwrap_or("").to_string(), at["provider"].as_str().unwrap_or("").to_string()));
                 }
             }
         }
@@ -1273,26 +932,10 @@ impl App {
             self.note("no active worker to interrupt");
             return;
         }
-        let mut items: Vec<PickItem> = act
-            .iter()
-            .map(|(n, p)| PickItem {
-                label: n.clone(),
-                detail: format!("interrupt {} worker on {}", p, n),
-                value: n.clone(),
-            })
-            .collect();
-        items.push(PickItem {
-            label: "all workers".into(),
-            detail: "interrupt every active worker; the harness stays open".into(),
-            value: "*".into(),
-        });
-        self.overlay = Overlay::Picker {
-            title: "Interrupt".into(),
-            items,
-            sel: 0,
-            action: PickAction::Interrupt,
-            filter: String::new(),
-        };
+        let mut items: Vec<PickItem> =
+            act.iter().map(|(n, p)| PickItem { label: n.clone(), detail: format!("interrupt {} worker on {}", p, n), value: n.clone() }).collect();
+        items.push(PickItem { label: "all workers".into(), detail: "interrupt every active worker; the harness stays open".into(), value: "*".into() });
+        self.overlay = Overlay::Picker { title: "Interrupt".into(), items, sel: 0, action: PickAction::Interrupt, filter: String::new() };
     }
 
     pub fn open_sessions(&mut self) {
@@ -1300,28 +943,13 @@ impl App {
             .history
             .iter()
             .map(|h| PickItem {
-                label: format!(
-                    "{} {:<9} {}",
-                    short(&h["id"]),
-                    h["status"].as_str().unwrap_or("?"),
-                    h["strategy"].as_str().unwrap_or("")
-                ),
-                detail: h["objective"]
-                    .as_str()
-                    .unwrap_or("")
-                    .replace('\n', " ")
-                    .chars()
-                    .take(80)
-                    .collect(),
+                label: format!("{} {:<9} {}", short(&h["id"]), h["status"].as_str().unwrap_or("?"), h["strategy"].as_str().unwrap_or("")),
+                detail: h["objective"].as_str().unwrap_or("").replace('\n', " ").chars().take(80).collect(),
                 value: h["id"].as_str().unwrap_or("").to_string(),
             })
             .collect();
         if items.is_empty() {
-            self.notice(
-                Kind::Notice,
-                "Sessions",
-                "No previous Fusion tasks in this repository.",
-            );
+            self.notice(Kind::Notice, "Sessions", "No previous Fusion tasks in this repository.");
             return;
         }
         self.overlay = Overlay::Picker {
@@ -1365,81 +993,37 @@ impl App {
     pub fn open_palette(&mut self) {
         let items = COMMANDS
             .iter()
-            .map(|(c, a, d)| PickItem {
-                label: format!("{} {}", c, a).trim().to_string(),
-                detail: d.to_string(),
-                value: c.to_string(),
-            })
+            .map(|(c, a, d)| PickItem { label: format!("{} {}", c, a).trim().to_string(), detail: d.to_string(), value: c.to_string() })
             .collect();
-        self.overlay = Overlay::Picker {
-            title: "Command palette".into(),
-            items,
-            sel: 0,
-            action: PickAction::Palette,
-            filter: String::new(),
-        };
+        self.overlay = Overlay::Picker { title: "Command palette".into(), items, sel: 0, action: PickAction::Palette, filter: String::new() };
     }
 
     pub fn open_model_picker(&mut self) {
-        let mut items = vec![PickItem {
-            label: "auto".into(),
-            detail: "router chooses per task and phase".into(),
-            value: "".into(),
-        }];
+        let mut items = vec![PickItem { label: "auto".into(), detail: "router chooses per task and phase".into(), value: "".into() }];
         for p in ["openai", "local"] {
-            if let Some(ms) = self
-                .providers
-                .get(p)
-                .and_then(|x| x.status["models"].as_array())
-            {
+            if let Some(ms) = self.providers.get(p).and_then(|x| x.status["models"].as_array()) {
                 for m in ms {
                     let name = m["model"].as_str().unwrap_or("").to_string();
                     let effs = m["supportedReasoningEfforts"]
                         .as_array()
-                        .map(|a| {
-                            a.iter()
-                                .filter_map(|e| e["reasoningEffort"].as_str())
-                                .collect::<Vec<_>>()
-                                .join("/")
-                        })
+                        .map(|a| a.iter().filter_map(|e| e["reasoningEffort"].as_str()).collect::<Vec<_>>().join("/"))
                         .unwrap_or_default();
                     items.push(PickItem {
                         label: name.clone(),
-                        detail: format!(
-                            "{}{}",
-                            p,
-                            if effs.is_empty() {
-                                String::new()
-                            } else {
-                                format!(" · efforts {}", effs)
-                            }
-                        ),
+                        detail: format!("{}{}", p, if effs.is_empty() { String::new() } else { format!(" · efforts {}", effs) }),
                         value: name,
                     });
                 }
             }
         }
-        self.overlay = Overlay::Picker {
-            title: "Model (applies to the lead provider)".into(),
-            items,
-            sel: 0,
-            action: PickAction::Model,
-            filter: String::new(),
-        };
+        self.overlay =
+            Overlay::Picker { title: "Model (applies to the lead provider)".into(), items, sel: 0, action: PickAction::Model, filter: String::new() };
     }
 
     pub fn open_effort_picker(&mut self) {
-        let mut items = vec![PickItem {
-            label: "auto".into(),
-            detail: "router chooses".into(),
-            value: "".into(),
-        }];
+        let mut items = vec![PickItem { label: "auto".into(), detail: "router chooses".into(), value: "".into() }];
         for e in ["none", "minimal", "low", "medium", "high", "xhigh", "max"] {
-            items.push(PickItem {
-                label: e.into(),
-                detail: "".into(),
-                value: e.into(),
-            });
+            items.push(PickItem { label: e.into(), detail: "".into(), value: e.into() });
         }
         self.overlay = Overlay::Picker {
             title: "Reasoning effort (must be advertised by the model)".into(),
@@ -1451,67 +1035,29 @@ impl App {
     }
 
     pub fn open_mode_picker(&mut self) {
-        let items = MODES
-            .iter()
-            .map(|(m, d)| PickItem {
-                label: m.to_string(),
-                detail: d.to_string(),
-                value: m.to_string(),
-            })
-            .collect();
-        let sel = MODES
-            .iter()
-            .position(|(m, _)| *m == self.settings.mode)
-            .unwrap_or(1);
-        self.overlay = Overlay::Picker {
-            title: "Execution mode".into(),
-            items,
-            sel,
-            action: PickAction::Mode,
-            filter: String::new(),
-        };
+        let items = MODES.iter().map(|(m, d)| PickItem { label: m.to_string(), detail: d.to_string(), value: m.to_string() }).collect();
+        let sel = MODES.iter().position(|(m, _)| *m == self.settings.mode).unwrap_or(1);
+        self.overlay = Overlay::Picker { title: "Execution mode".into(), items, sel, action: PickAction::Mode, filter: String::new() };
     }
 
     pub fn open_providers(&mut self) {
         let items = vec![
-            PickItem {
-                label: "re-check all providers".into(),
-                detail: "probe Codex, Claude Code and Qwen again".into(),
-                value: "probe".into(),
-            },
+            PickItem { label: "re-check all providers".into(), detail: "probe Codex, Claude Code and Qwen again".into(), value: "probe".into() },
             PickItem {
                 label: "start local Qwen worker".into(),
                 detail: "launch the configured llama.cpp server (loopback only)".into(),
                 value: "local-start".into(),
             },
-            PickItem {
-                label: "stop local Qwen worker".into(),
-                detail: "only stops a worker started by AutoRouter".into(),
-                value: "local-stop".into(),
-            },
-            PickItem {
-                label: "disconnect Qwen".into(),
-                detail: "remove the local endpoint from routing".into(),
-                value: "local-off".into(),
-            },
-            PickItem {
-                label: "Codex sign-in help".into(),
-                detail: "sign in with the official client: codex login".into(),
-                value: "codex-help".into(),
-            },
+            PickItem { label: "stop local Qwen worker".into(), detail: "only stops a worker started by AutoRouter".into(), value: "local-stop".into() },
+            PickItem { label: "disconnect Qwen".into(), detail: "remove the local endpoint from routing".into(), value: "local-off".into() },
+            PickItem { label: "Codex sign-in help".into(), detail: "sign in with the official client: codex login".into(), value: "codex-help".into() },
             PickItem {
                 label: "Claude Code setup help".into(),
                 detail: "native session + Fusion MCP (no tokens are shared)".into(),
                 value: "claude-help".into(),
             },
         ];
-        self.overlay = Overlay::Picker {
-            title: "Provider connections".into(),
-            items,
-            sel: 0,
-            action: PickAction::Providers,
-            filter: String::new(),
-        };
+        self.overlay = Overlay::Picker { title: "Provider connections".into(), items, sel: 0, action: PickAction::Providers, filter: String::new() };
     }
 
     fn apply_pick(&mut self, action: PickAction, value: String) {
@@ -1549,10 +1095,7 @@ impl App {
 
     pub fn command(&mut self, line: &str) {
         let line = line.trim();
-        let (cmd, arg) = line
-            .split_once(' ')
-            .map(|(a, b)| (a, b.trim()))
-            .unwrap_or((line, ""));
+        let (cmd, arg) = line.split_once(' ').map(|(a, b)| (a, b.trim())).unwrap_or((line, ""));
         match cmd {
             "/help" | "/?" => self.overlay = Overlay::Help { scroll: 0 },
             "/quit" | "/exit" | "/q" => self.quit = true,
@@ -1565,32 +1108,16 @@ impl App {
                 if arg.is_empty() {
                     self.open_model_picker()
                 } else {
-                    self.settings.model = if arg == "auto" {
-                        None
-                    } else {
-                        Some(arg.into())
-                    };
+                    self.settings.model = if arg == "auto" { None } else { Some(arg.into()) };
                 }
             }
             "/effort" => {
                 if arg.is_empty() {
                     self.open_effort_picker()
-                } else if [
-                    "auto", "none", "minimal", "low", "medium", "high", "xhigh", "max",
-                ]
-                .contains(&arg)
-                {
-                    self.settings.effort = if arg == "auto" {
-                        None
-                    } else {
-                        Some(arg.into())
-                    };
+                } else if ["auto", "none", "minimal", "low", "medium", "high", "xhigh", "max"].contains(&arg) {
+                    self.settings.effort = if arg == "auto" { None } else { Some(arg.into()) };
                 } else {
-                    self.notice(
-                        Kind::Error,
-                        "Effort",
-                        "Use none, minimal, low, medium, high, xhigh, max or auto",
-                    );
+                    self.notice(Kind::Error, "Effort", "Use none, minimal, low, medium, high, xhigh, max or auto");
                 }
             }
             "/mode" => {
@@ -1608,11 +1135,7 @@ impl App {
                 } else if ["openai", "anthropic", "local", "mock"].contains(&arg) {
                     self.settings.provider = Some(arg.into())
                 } else {
-                    self.notice(
-                        Kind::Error,
-                        "Provider",
-                        "Use openai, anthropic, local, mock or auto",
-                    )
+                    self.notice(Kind::Error, "Provider", "Use openai, anthropic, local, mock or auto")
                 }
             }
             "/providers" => self.open_providers(),
@@ -1623,17 +1146,8 @@ impl App {
                 self.req("memory", json!({"query": arg}), Pending::Memory);
             }
             "/diff" => {
-                if let Some(id) = if arg.is_empty() {
-                    self.last_task_id.clone()
-                } else {
-                    Some(arg.to_string())
-                } {
-                    let branch = self
-                        .task
-                        .as_ref()
-                        .and_then(|t| t["branch"].as_str())
-                        .is_some()
-                        || !arg.is_empty();
+                if let Some(id) = if arg.is_empty() { self.last_task_id.clone() } else { Some(arg.to_string()) } {
+                    let branch = self.task.as_ref().and_then(|t| t["branch"].as_str()).is_some() || !arg.is_empty();
                     if branch {
                         self.req("diff", json!({"task": id}), Pending::Diff);
                     } else {
@@ -1656,20 +1170,12 @@ impl App {
                 } else if self.running {
                     self.note("a task is running — /interrupt it first");
                 } else {
-                    self.settings.resume_as = Some(if cmd == "/restart" {
-                        "restart"
-                    } else {
-                        "migrate"
-                    });
+                    self.settings.resume_as = Some(if cmd == "/restart" { "restart" } else { "migrate" });
                     self.start_run("", Some(arg));
                 }
             }
             "/task" => {
-                let text = if arg.is_empty() {
-                    self.unscheduled.take()
-                } else {
-                    Some(arg.to_string())
-                };
+                let text = if arg.is_empty() { self.unscheduled.take() } else { Some(arg.to_string()) };
                 match text {
                     _ if self.running => self.note("a task is running — /interrupt it first"),
                     Some(t) => {
@@ -1687,13 +1193,7 @@ impl App {
                         "auto" => None,
                         _ => self.settings.diagnostic.clone(),
                     };
-                    self.note(&format!(
-                        "read-only diagnostic: {}",
-                        self.settings
-                            .diagnostic
-                            .clone()
-                            .unwrap_or_else(|| "auto".into())
-                    ));
+                    self.note(&format!("read-only diagnostic: {}", self.settings.diagnostic.clone().unwrap_or_else(|| "auto".into())));
                 } else {
                     self.notice(Kind::Error, "Diagnose", "Use auto, on or off");
                 }
@@ -1713,37 +1213,19 @@ impl App {
                 self.settings.files = arg.split_whitespace().map(String::from).collect();
                 self.note(&format!(
                     "workers may edit: {}",
-                    if self.settings.files.is_empty() {
-                        "nothing (read-only)".into()
-                    } else {
-                        self.settings.files.join(", ")
-                    }
+                    if self.settings.files.is_empty() { "nothing (read-only)".into() } else { self.settings.files.join(", ") }
                 ));
             }
             "/verify" => {
-                self.settings.verify = if arg.is_empty() {
-                    None
-                } else {
-                    Some(arg.into())
-                };
+                self.settings.verify = if arg.is_empty() { None } else { Some(arg.into()) };
             }
             "/plan" => {
                 self.settings.plan_only = !self.settings.plan_only;
-                self.note(&format!(
-                    "plan-only {}",
-                    if self.settings.plan_only { "on" } else { "off" }
-                ));
+                self.note(&format!("plan-only {}", if self.settings.plan_only { "on" } else { "off" }));
             }
             "/collab" => {
                 self.settings.collaborate = !self.settings.collaborate;
-                self.note(&format!(
-                    "collaboration {}",
-                    if self.settings.collaborate {
-                        "on"
-                    } else {
-                        "off"
-                    }
-                ));
+                self.note(&format!("collaboration {}", if self.settings.collaborate { "on" } else { "off" }));
             }
             "/memory-on" => {
                 self.settings.memory = !self.settings.memory;
@@ -1758,32 +1240,20 @@ impl App {
             }
             "/handoff" => {
                 let node = if arg.is_empty() {
-                    self.task
-                        .as_ref()
-                        .and_then(|t| t["nodes"].as_object())
-                        .and_then(|n| {
-                            n.iter()
-                                .find(|(_, v)| v["status"] != "done")
-                                .map(|(k, _)| k.clone())
-                        })
+                    self.task.as_ref().and_then(|t| t["nodes"].as_object()).and_then(|n| n.iter().find(|(_, v)| v["status"] != "done").map(|(k, _)| k.clone()))
                 } else {
                     Some(arg.to_string())
                 };
                 match (self.last_task_id.clone(), node) {
-                    (Some(id), Some(n)) => { self.req("assign", json!({"task": id, "node": n}), Pending::Assign); }
+                    (Some(id), Some(n)) => {
+                        self.req("assign", json!({"task": id, "node": n}), Pending::Assign);
+                    }
                     _ => self.notice(Kind::Error, "Handoff", "No unfinished subtask. Run a task with `/plan` first, then `/handoff NODE`."),
                 }
             }
             "/spec" => {
                 self.settings.specs = arg.split_whitespace().map(String::from).collect();
-                self.note(&format!(
-                    "specification files: {}",
-                    if self.settings.specs.is_empty() {
-                        "none".into()
-                    } else {
-                        self.settings.specs.join(", ")
-                    }
-                ));
+                self.note(&format!("specification files: {}", if self.settings.specs.is_empty() { "none".into() } else { self.settings.specs.join(", ") }));
             }
             "/limits" => {
                 for kv in arg.split_whitespace() {
@@ -1791,22 +1261,14 @@ impl App {
                         continue;
                     };
                     let Ok(n) = v.replace('_', "").parse::<u64>() else {
-                        self.notice(
-                            Kind::Error,
-                            "Limits",
-                            "Values are whole numbers of bytes/tokens",
-                        );
+                        self.notice(Kind::Error, "Limits", "Values are whole numbers of bytes/tokens");
                         continue;
                     };
                     match k {
                         "objective" => self.settings.max_objective = Some(n),
                         "context" => self.settings.context_bytes = Some(n),
                         "tokens" => self.settings.max_tokens = Some(n),
-                        _ => self.notice(
-                            Kind::Error,
-                            "Limits",
-                            "Use objective=, context= or tokens=",
-                        ),
+                        _ => self.notice(Kind::Error, "Limits", "Use objective=, context= or tokens="),
                     }
                 }
                 let l = &self.hello["limits"];
@@ -1834,24 +1296,12 @@ impl App {
                 let parts: Vec<&str> = arg.split_whitespace().collect();
                 match parts.as_slice() {
                     ["remove", name] => {
-                        self.req(
-                            "workspace",
-                            json!({"action": "remove-repo", "name": name}),
-                            Pending::Workspace,
-                        );
+                        self.req("workspace", json!({"action": "remove-repo", "name": name}), Pending::Workspace);
                     }
                     [name, path @ ..] if !path.is_empty() => {
-                        self.req(
-                            "workspace",
-                            json!({"action": "add-repo", "name": name, "values": [path.join(" ")]}),
-                            Pending::Workspace,
-                        );
+                        self.req("workspace", json!({"action": "add-repo", "name": name, "values": [path.join(" ")]}), Pending::Workspace);
                     }
-                    _ => self.notice(
-                        Kind::Error,
-                        "Repository",
-                        "Use /repo NAME PATH or /repo remove NAME",
-                    ),
+                    _ => self.notice(Kind::Error, "Repository", "Use /repo NAME PATH or /repo remove NAME"),
                 }
             }
             "/toolchain" => {
@@ -1861,51 +1311,24 @@ impl App {
                     return;
                 }
                 // A first word that is not a path, a profile list or rust is the repository name.
-                let name = if parts.len() > 1
-                    && !parts[0].contains('/')
-                    && !parts[0].starts_with("rust")
-                {
-                    parts.remove(0)
-                } else {
-                    "main"
-                };
+                let name = if parts.len() > 1 && !parts[0].contains('/') && !parts[0].starts_with("rust") { parts.remove(0) } else { "main" };
                 let values: Vec<&str> = if parts == ["clear"] { vec![] } else { parts };
-                self.req(
-                    "workspace",
-                    json!({"action": "toolchain", "name": name, "values": values}),
-                    Pending::Workspace,
-                );
+                self.req("workspace", json!({"action": "toolchain", "name": name, "values": values}), Pending::Workspace);
             }
             "/check" => {
                 let (name, command) = arg.split_once(' ').unwrap_or((arg, ""));
                 if name.is_empty() {
-                    self.notice(
-                        Kind::Error,
-                        "Check",
-                        "Use /check REPO COMMAND (REPO is main or a registered name)",
-                    );
+                    self.notice(Kind::Error, "Check", "Use /check REPO COMMAND (REPO is main or a registered name)");
                     return;
                 }
-                let values: Vec<&str> = if command.trim().is_empty() {
-                    vec![]
-                } else {
-                    vec![command.trim()]
-                };
-                self.req(
-                    "workspace",
-                    json!({"action": "verify", "name": name, "values": values}),
-                    Pending::Workspace,
-                );
+                let values: Vec<&str> = if command.trim().is_empty() { vec![] } else { vec![command.trim()] };
+                self.req("workspace", json!({"action": "verify", "name": name, "values": values}), Pending::Workspace);
             }
             "/dirty" => {
                 if arg.is_empty() {
                     self.req("workspace", json!({}), Pending::Workspace);
                 } else {
-                    self.req(
-                        "workspace",
-                        json!({"action": "dirty", "values": [arg]}),
-                        Pending::Workspace,
-                    );
+                    self.req("workspace", json!({"action": "dirty", "values": [arg]}), Pending::Workspace);
                 }
             }
             "/budget" => {
@@ -1923,17 +1346,7 @@ impl App {
             "/agentic" => {
                 let parts: Vec<&str> = arg.split_whitespace().collect();
                 match parts.as_slice() {
-                    ["claude", role]
-                        if [
-                            "architecture",
-                            "investigation",
-                            "implementation",
-                            "debugging",
-                            "security-review",
-                            "code-review",
-                        ]
-                        .contains(role) =>
-                    {
+                    ["claude", role] if ["architecture", "investigation", "implementation", "debugging", "security-review", "code-review"].contains(role) => {
                         if !self.settings.claude.iter().any(|r| r == role) {
                             self.settings.claude.push((*role).into());
                         }
@@ -1945,32 +1358,24 @@ impl App {
                     }
                     [] => {}
                     _ => {
-                        self.notice(Kind::Error, "Agentic", "Use claude ROLE (architecture, investigation, implementation, debugging, security-review, code-review), local-first or off");
+                        self.notice(
+                            Kind::Error,
+                            "Agentic",
+                            "Use claude ROLE (architecture, investigation, implementation, debugging, security-review, code-review), local-first or off",
+                        );
                         return;
                     }
                 }
                 self.note(&format!(
                     "Claude subtasks: {} · local-first (experimental): {}",
-                    if self.settings.claude.is_empty() {
-                        "none".into()
-                    } else {
-                        self.settings.claude.join(", ")
-                    },
-                    if self.settings.local_first {
-                        "on"
-                    } else {
-                        "off"
-                    }
+                    if self.settings.claude.is_empty() { "none".into() } else { self.settings.claude.join(", ") },
+                    if self.settings.local_first { "on" } else { "off" }
                 ));
             }
             "/publication" => match self.last_task_id.clone() {
                 Some(id) => {
                     let action = if arg.is_empty() { "show" } else { arg };
-                    self.req(
-                        "publication",
-                        json!({"task": id, "action": action}),
-                        Pending::Publication,
-                    );
+                    self.req("publication", json!({"task": id, "action": action}), Pending::Publication);
                 }
                 None => self.notice(Kind::Error, "Publication", "No task yet"),
             },
@@ -1982,11 +1387,7 @@ impl App {
                 self.exec = Some("classic".into());
                 self.quit = true;
             }
-            _ => self.notice(
-                Kind::Error,
-                "Unknown command",
-                &format!("`{}` — press F1 or Ctrl+P to list commands", cmd),
-            ),
+            _ => self.notice(Kind::Error, "Unknown command", &format!("`{}` — press F1 or Ctrl+P to list commands", cmd)),
         }
     }
 
@@ -1996,11 +1397,7 @@ impl App {
         if !t.starts_with('/') || t.contains(' ') || t.contains('\n') {
             return vec![];
         }
-        COMMANDS
-            .iter()
-            .filter(|(c, _, _)| c.starts_with(t.as_str()))
-            .cloned()
-            .collect()
+        COMMANDS.iter().filter(|(c, _, _)| c.starts_with(t.as_str())).cloned().collect()
     }
 
     pub fn on_key(&mut self, k: KeyEvent) {
@@ -2009,20 +1406,12 @@ impl App {
         // overlays capture input first
         match &mut self.overlay {
             Overlay::None => {}
-            Overlay::Picker {
-                items,
-                sel,
-                filter,
-                action,
-                ..
-            } => {
+            Overlay::Picker { items, sel, filter, action, .. } => {
                 let visible: Vec<usize> = items
                     .iter()
                     .enumerate()
                     .filter(|(_, i)| {
-                        filter.is_empty()
-                            || i.label.to_lowercase().contains(&filter.to_lowercase())
-                            || i.detail.to_lowercase().contains(&filter.to_lowercase())
+                        filter.is_empty() || i.label.to_lowercase().contains(&filter.to_lowercase()) || i.detail.to_lowercase().contains(&filter.to_lowercase())
                     })
                     .map(|(n, _)| n)
                     .collect();
@@ -2073,29 +1462,18 @@ impl App {
                 match k.code {
                     KeyCode::Esc | KeyCode::Char('q') => self.overlay = Overlay::None,
                     KeyCode::Up | KeyCode::Char('k') => *scroll = scroll.saturating_sub(1),
-                    KeyCode::Down | KeyCode::Char('j') => {
-                        *scroll = (*scroll + 1).min(lines.len().saturating_sub(1))
-                    }
+                    KeyCode::Down | KeyCode::Char('j') => *scroll = (*scroll + 1).min(lines.len().saturating_sub(1)),
                     KeyCode::PageUp => *scroll = scroll.saturating_sub(20),
-                    KeyCode::PageDown | KeyCode::Char(' ') => {
-                        *scroll = (*scroll + 20).min(lines.len().saturating_sub(1))
-                    }
+                    KeyCode::PageDown | KeyCode::Char(' ') => *scroll = (*scroll + 20).min(lines.len().saturating_sub(1)),
                     KeyCode::Home | KeyCode::Char('g') => *scroll = 0,
                     KeyCode::End | KeyCode::Char('G') => *scroll = lines.len().saturating_sub(1),
                     KeyCode::Char('n') => {
-                        if let Some(p) = lines
-                            .iter()
-                            .skip(*scroll + 1)
-                            .position(|l| l.starts_with("diff --git"))
-                        {
+                        if let Some(p) = lines.iter().skip(*scroll + 1).position(|l| l.starts_with("diff --git")) {
                             *scroll += p + 1;
                         }
                     }
                     KeyCode::Char('p') => {
-                        if let Some(p) = lines[..*scroll]
-                            .iter()
-                            .rposition(|l| l.starts_with("diff --git"))
-                        {
+                        if let Some(p) = lines[..*scroll].iter().rposition(|l| l.starts_with("diff --git")) {
                             *scroll = p;
                         }
                     }
@@ -2111,9 +1489,7 @@ impl App {
                     KeyCode::Char('3') => *focus = Some(2),
                     KeyCode::Char('0') | KeyCode::Char('a') => *focus = None,
                     KeyCode::Left => *focus = Some(focus.map(|f| (f + 2) % 3).unwrap_or(0)),
-                    KeyCode::Right | KeyCode::Tab => {
-                        *focus = Some(focus.map(|f| (f + 1) % 3).unwrap_or(0))
-                    }
+                    KeyCode::Right | KeyCode::Tab => *focus = Some(focus.map(|f| (f + 1) % 3).unwrap_or(0)),
                     _ => {}
                 }
                 return;
@@ -2135,21 +1511,13 @@ impl App {
                     if self.running {
                         self.interrupt(None);
                         self.note("interrupting active workers (press Ctrl+C again to force quit)");
-                        if self
-                            .ctrl_c
-                            .map(|t| t.elapsed() < Duration::from_secs(2))
-                            .unwrap_or(false)
-                        {
+                        if self.ctrl_c.map(|t| t.elapsed() < Duration::from_secs(2)).unwrap_or(false) {
                             self.quit = true;
                         }
                         self.ctrl_c = Some(Instant::now());
                     } else if !self.composer.is_empty() {
                         self.composer.clear();
-                    } else if self
-                        .ctrl_c
-                        .map(|t| t.elapsed() < Duration::from_secs(2))
-                        .unwrap_or(false)
-                    {
+                    } else if self.ctrl_c.map(|t| t.elapsed() < Duration::from_secs(2)).unwrap_or(false) {
                         self.quit = true;
                     } else {
                         self.ctrl_c = Some(Instant::now());
@@ -2206,12 +1574,7 @@ impl App {
                     return;
                 }
                 KeyCode::Char('o') => {
-                    if let Some(m) = self
-                        .messages
-                        .iter_mut()
-                        .rev()
-                        .find(|m| m.kind == Kind::Tool)
-                    {
+                    if let Some(m) = self.messages.iter_mut().rev().find(|m| m.kind == Kind::Tool) {
                         m.expanded = !m.expanded;
                     }
                     return;
@@ -2243,24 +1606,17 @@ impl App {
         match k.code {
             KeyCode::F(1) => self.overlay = Overlay::Help { scroll: 0 },
             KeyCode::BackTab => {
-                let i = MODES
-                    .iter()
-                    .position(|(m, _)| *m == self.settings.mode)
-                    .unwrap_or(1);
+                let i = MODES.iter().position(|(m, _)| *m == self.settings.mode).unwrap_or(1);
                 self.settings.mode = MODES[(i + 1) % MODES.len()].0.to_string();
             }
-            KeyCode::Enter if alt || k.modifiers.contains(KeyModifiers::SHIFT) => {
-                self.composer.insert('\n')
-            }
+            KeyCode::Enter if alt || k.modifiers.contains(KeyModifiers::SHIFT) => self.composer.insert('\n'),
             KeyCode::Enter => {
                 let m = self.slash_matches();
                 let t = self.composer.text();
                 if !m.is_empty() && !m.iter().any(|(c, _, _)| *c == t) {
                     let pick = m[self.slash_sel.min(m.len() - 1)].0;
                     self.composer.set(pick);
-                    if !t.contains(' ')
-                        && COMMANDS.iter().any(|(c, a, _)| *c == pick && a.is_empty())
-                    {
+                    if !t.contains(' ') && COMMANDS.iter().any(|(c, a, _)| *c == pick && a.is_empty()) {
                         self.submit();
                     } else {
                         self.composer.insert(' ');
@@ -2301,9 +1657,7 @@ impl App {
             KeyCode::Up => {
                 if !self.slash_matches().is_empty() {
                     self.slash_sel = self.slash_sel.saturating_sub(1);
-                } else if self.composer.is_empty()
-                    || (self.composer.on_first_line() && self.composer.cur == 0)
-                {
+                } else if self.composer.is_empty() || (self.composer.on_first_line() && self.composer.cur == 0) {
                     self.composer.history_prev();
                 } else {
                     self.composer.up();
@@ -2321,9 +1675,7 @@ impl App {
             }
             KeyCode::PageUp => self.scroll_back = self.scroll_back.saturating_add(10),
             KeyCode::PageDown => self.scroll_back = self.scroll_back.saturating_sub(10),
-            KeyCode::Char('?') if self.composer.is_empty() => {
-                self.overlay = Overlay::Help { scroll: 0 }
-            }
+            KeyCode::Char('?') if self.composer.is_empty() => self.overlay = Overlay::Help { scroll: 0 },
             KeyCode::Char(c) if !ctrl => {
                 self.composer.insert(c);
                 self.slash_sel = 0;
@@ -2363,10 +1715,7 @@ impl App {
     }
 
     pub fn tick(&mut self) {
-        if self.be.is_some()
-            && self.last_poll.elapsed() >= Duration::from_secs(2)
-            && self.assignments.iter().any(|a| a["status"] != "accepted")
-        {
+        if self.be.is_some() && self.last_poll.elapsed() >= Duration::from_secs(2) && self.assignments.iter().any(|a| a["status"] != "accepted") {
             self.last_poll = Instant::now();
             self.req("assignments", json!({}), Pending::Assignments);
         }
@@ -2394,20 +1743,7 @@ impl App {
 pub fn is_limited(st: &Value) -> bool {
     st["allowance"]
         .as_object()
-        .map(|o| {
-            o.values().any(|w| {
-                w.as_array()
-                    .map(|a| {
-                        a.iter().any(|x| {
-                            x["usedPercent"]
-                                .as_f64()
-                                .map(|u| u >= 100.0)
-                                .unwrap_or(false)
-                        })
-                    })
-                    .unwrap_or(false)
-            })
-        })
+        .map(|o| o.values().any(|w| w.as_array().map(|a| a.iter().any(|x| x["usedPercent"].as_f64().map(|u| u >= 100.0).unwrap_or(false))).unwrap_or(false)))
         .unwrap_or(false)
 }
 

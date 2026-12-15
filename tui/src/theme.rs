@@ -5,11 +5,7 @@ use std::sync::OnceLock;
 
 fn mono() -> bool {
     static M: OnceLock<bool> = OnceLock::new();
-    *M.get_or_init(|| {
-        std::env::var_os("NO_COLOR")
-            .map(|v| !v.is_empty())
-            .unwrap_or(false)
-    })
+    *M.get_or_init(|| std::env::var_os("NO_COLOR").map(|v| !v.is_empty()).unwrap_or(false))
 }
 
 fn fg(c: Color) -> Style {

@@ -8,7 +8,6 @@ Nothing here talks to a provider except through the existing Fusion adapters.
 from contextlib import closing
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import threading

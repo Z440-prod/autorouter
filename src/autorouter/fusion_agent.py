@@ -16,7 +16,6 @@ import tempfile
 
 from . import fusion_toolchain, integrity
 from .fusion_git import SENSITIVE, Project, git, path_name, protected, ref, verify
-from .fusion_workspace import uncommitted
 from .hosts import atomic
 from .memory import SECRET
 from .routing import schema

@@ -72,18 +72,10 @@ impl Composer {
         self.cur = (self.cur + 1).min(self.buf.len());
     }
     fn line_start(&self, at: usize) -> usize {
-        self.buf[..at]
-            .iter()
-            .rposition(|c| *c == '\n')
-            .map(|i| i + 1)
-            .unwrap_or(0)
+        self.buf[..at].iter().rposition(|c| *c == '\n').map(|i| i + 1).unwrap_or(0)
     }
     fn line_end(&self, at: usize) -> usize {
-        self.buf[at..]
-            .iter()
-            .position(|c| *c == '\n')
-            .map(|i| at + i)
-            .unwrap_or(self.buf.len())
+        self.buf[at..].iter().position(|c| *c == '\n').map(|i| at + i).unwrap_or(self.buf.len())
     }
     pub fn home(&mut self) {
         self.cur = self.line_start(self.cur);

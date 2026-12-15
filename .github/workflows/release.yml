@@ -1,0 +1,84 @@
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version tag, for example v6.0.0-rc.2
+        required: true
+      sha:
+        description: Full commit SHA on main whose CI succeeded
+        required: true
+      dry_run:
+        type: boolean
+        default: true
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Require a verified main commit and a matching version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          python3 scripts/ci/release_check.py "$GITHUB_REPOSITORY" "$SHA"
+          git checkout --quiet "$SHA"
+          python3 scripts/ci/version_check.py "$TAG"
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then echo "tag $TAG already exists" >&2; exit 1; fi
+      - name: Build the artifact and install it cleanly
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal
+          mkdir dist
+          git archive --format=tar.gz --prefix="autorouter-$TAG/" -o "dist/autorouter-$TAG.tar.gz" HEAD
+          (cd dist && sha256sum ./*.tar.gz > SHA256SUMS)
+          clean=$(mktemp -d)/clone
+          git clone --quiet . "$clean" && git -C "$clean" checkout --quiet "$(git rev-parse HEAD)"
+          RUSTUP_TOOLCHAIN=1.99.1 RUSTUP_HOME="$HOME/.rustup" CARGO_HOME="$HOME/.cargo" HOME="$(mktemp -d)" "$clean/install.sh"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: release
+          path: dist/
+          if-no-files-found: error
+  publish:
+    needs: verify
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: release
+          path: dist
+      - name: Check again and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          python3 scripts/ci/release_check.py "$GITHUB_REPOSITORY" "$SHA"
+          (cd dist && sha256sum -c SHA256SUMS)
+          flags=(); case $TAG in *-*) flags=(--prerelease) ;; esac
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --target "$SHA" "${flags[@]}" \
+            --title "AutoRouter Fusion ${TAG#v}" --notes "Built from verified main commit $SHA. See CHANGELOG.md."

@@ -6,12 +6,7 @@ use std::thread;
 use tokio::sync::mpsc::{channel, Receiver};
 
 pub enum Msg {
-    Reply {
-        id: u64,
-        ok: bool,
-        data: Value,
-        error: Option<String>,
-    },
+    Reply { id: u64, ok: bool, data: Value, error: Option<String> },
     Event(Value),
     Closed(String),
 }
@@ -27,11 +22,7 @@ impl Backend {
     pub fn spawn() -> Result<Self, String> {
         let argv: Vec<String> = match std::env::var("AUTOROUTER_BACKEND") {
             Ok(v) if !v.trim().is_empty() => v.split_whitespace().map(String::from).collect(),
-            _ => vec![
-                "python3".into(),
-                "-m".into(),
-                "autorouter.fusion_service".into(),
-            ],
+            _ => vec!["python3".into(), "-m".into(), "autorouter.fusion_service".into()],
         };
         let mut child = Command::new(&argv[0])
             .args(&argv[1..])
@@ -49,11 +40,7 @@ impl Backend {
             const MAX_FRAME: u64 = 8 * 1024 * 1024;
             loop {
                 line.clear();
-                match reader
-                    .by_ref()
-                    .take(MAX_FRAME + 1)
-                    .read_until(b'\n', &mut line)
-                {
+                match reader.by_ref().take(MAX_FRAME + 1).read_until(b'\n', &mut line) {
                     Ok(n) if n != 0 && n as u64 <= MAX_FRAME => (),
                     _ => break,
                 }
@@ -76,12 +63,7 @@ impl Backend {
             }
             let _ = tx.blocking_send(Msg::Closed("backend exited".into()));
         });
-        Ok(Backend {
-            child,
-            stdin,
-            next: 1,
-            rx,
-        })
+        Ok(Backend { child, stdin, next: 1, rx })
     }
 
     pub fn request(&mut self, op: &str, fields: Value) -> u64 {
@@ -94,10 +76,7 @@ impl Backend {
         obj.insert("id".into(), json!(id));
         obj.insert("op".into(), json!(op));
         let line = Value::Object(obj).to_string() + "\n";
-        let _ = self
-            .stdin
-            .write_all(line.as_bytes())
-            .and_then(|_| self.stdin.flush());
+        let _ = self.stdin.write_all(line.as_bytes()).and_then(|_| self.stdin.flush());
         id
     }
 }

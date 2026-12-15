@@ -62,8 +62,6 @@ class TuiPtyTests(unittest.TestCase):
         os.kill(pid, signal.SIGWINCH)
         raw = drain(fd, 0.8, screen)
         self.assertTrue(raw)                                  # redraws after resize
-        if screen:
-            text = "\n".join(screen[0].screen.display) if hasattr(screen[0], "screen") else ""
         os.write(fd, b"\x03")                                 # Ctrl+C clears the draft
         drain(fd, 0.4, screen)
         os.write(fd, b"\x04")                                 # Ctrl+D exits on an empty composer

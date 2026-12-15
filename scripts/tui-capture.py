@@ -4,7 +4,7 @@
 Used for visual validation of the Fusion TUI: it spawns the program at a given size, feeds keystrokes,
 bracketed pastes and resizes, and writes plain-text screen captures. Requires `pyte` (not a runtime dependency).
 """
-import fcntl, os, pty, select, signal, struct, sys, termios, time
+import fcntl, os, pty, select, signal, struct, termios, time
 import pyte
 
 class Term:

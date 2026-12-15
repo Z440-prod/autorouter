@@ -1,10 +1,8 @@
 """`autorouter claude ...` and `autorouter local ...` administrative commands."""
 import json
-import os
 from pathlib import Path
 import shutil
 import subprocess
-import sys
 
 from . import local_service
 

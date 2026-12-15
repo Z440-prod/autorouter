@@ -7,10 +7,7 @@ mod theme;
 mod ui;
 
 use futures_util::StreamExt;
-use ratatui::crossterm::event::{
-    DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture, Event,
-    EventStream, KeyEventKind,
-};
+use ratatui::crossterm::event::{DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture, Event, EventStream, KeyEventKind};
 use ratatui::crossterm::execute;
 use std::io;
 use std::io::stdout;
@@ -70,11 +67,7 @@ async fn wait_deadline(deadline: Option<Instant>) {
     }
 }
 
-async fn run(
-    terminal: &mut ratatui::DefaultTerminal,
-    app: &mut app::App,
-    mut events: mpsc::Receiver<io::Result<Event>>,
-) -> io::Result<()> {
+async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut app::App, mut events: mpsc::Receiver<io::Result<Event>>) -> io::Result<()> {
     let mut batch = Vec::with_capacity(INPUT_BATCH);
     while !app.quit {
         terminal.draw(|frame| ui::draw(frame, app))?;

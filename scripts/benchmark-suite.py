@@ -15,7 +15,6 @@ import os
 from pathlib import Path
 import re
 import runpy
-import shutil
 import statistics
 import subprocess
 import sys

@@ -53,7 +53,6 @@ def run(out, sizes):
         t.send(K["c_p"], 0.5); check(f"{tag} command palette", "Command palette" in t.text()); shot("03-palette", "command palette")
         t.send(b"diff", 0.4); check(f"{tag} palette filter", "/diff" in t.text() and "/model" not in t.text().split("filter")[1] if "filter" in t.text() else False); t.send(K["esc"], 0.4)
         t.send(b"/m", 0.4); check(f"{tag} slash completion", "/model" in t.text() and "/mode" in t.text()); shot("04-slash", "slash completion"); t.send(b"\x15", 0.2); t.send(K["esc"], 0.2)
-        before = t.text()
         t.send(K["shift_tab"], 0.4); check(f"{tag} shift+tab cycles mode", "mode TURBO" in t.text(), t.text().splitlines()[-3])
         t.send(b"/mode eco" + K["enter"], 0.5); check(f"{tag} /mode eco", "mode ECO" in t.text())
         t.send(K["c_k"], 0.5); shot("05-model-picker", "model picker"); t.send(K["esc"], 0.3)

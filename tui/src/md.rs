@@ -11,17 +11,8 @@ fn cw(c: char) -> usize {
 }
 
 /// Greedy word wrap of styled text. `first` and `rest` are prefixes for the first and later lines.
-pub fn wrap(
-    spans: &[Span<'static>],
-    width: usize,
-    first: Vec<Span<'static>>,
-    rest: Vec<Span<'static>>,
-) -> Vec<Line<'static>> {
-    let pw = |p: &[Span]| {
-        p.iter()
-            .map(|s| s.content.chars().map(cw).sum::<usize>())
-            .sum::<usize>()
-    };
+pub fn wrap(spans: &[Span<'static>], width: usize, first: Vec<Span<'static>>, rest: Vec<Span<'static>>) -> Vec<Line<'static>> {
+    let pw = |p: &[Span]| p.iter().map(|s| s.content.chars().map(cw).sum::<usize>()).sum::<usize>();
     let width = width.max(8);
     let mut chars: Vec<(char, Style)> = Vec::new();
     for s in spans {
@@ -34,10 +25,7 @@ pub fn wrap(
     let mut cur_w = 0usize;
     let mut prefix = first;
     let mut avail = width.saturating_sub(pw(&prefix)).max(4);
-    let flush = |cur: &mut Vec<(char, Style)>,
-                 prefix: &mut Vec<Span<'static>>,
-                 out: &mut Vec<Line<'static>>,
-                 rest: &Vec<Span<'static>>| {
+    let flush = |cur: &mut Vec<(char, Style)>, prefix: &mut Vec<Span<'static>>, out: &mut Vec<Line<'static>>, rest: &Vec<Span<'static>>| {
         let mut line: Vec<Span<'static>> = std::mem::take(prefix);
         let mut buf = String::new();
         let mut st: Option<Style> = None;
@@ -198,14 +186,8 @@ pub fn highlight(lang: &str, line: &str) -> Vec<Span<'static>> {
     if lang == "diff" || lang == "patch" {
         return vec![diff_span(line)];
     }
-    let hash_comment = matches!(
-        lang.as_str(),
-        "python" | "py" | "sh" | "bash" | "shell" | "toml" | "yaml" | "yml" | "zsh" | ""
-    );
-    let slash_comment = !matches!(
-        lang.as_str(),
-        "python" | "py" | "sh" | "bash" | "shell" | "toml" | "yaml" | "yml" | "zsh" | "json"
-    );
+    let hash_comment = matches!(lang.as_str(), "python" | "py" | "sh" | "bash" | "shell" | "toml" | "yaml" | "yml" | "zsh" | "");
+    let slash_comment = !matches!(lang.as_str(), "python" | "py" | "sh" | "bash" | "shell" | "toml" | "yaml" | "yml" | "zsh" | "json");
     let chars: Vec<char> = line.chars().collect();
     let mut out: Vec<Span<'static>> = Vec::new();
     let mut i = 0;
@@ -213,9 +195,7 @@ pub fn highlight(lang: &str, line: &str) -> Vec<Span<'static>> {
     let push = |out: &mut Vec<Span<'static>>, s: String, st: Style| out.push(Span::styled(s, st));
     while i < chars.len() {
         let c = chars[i];
-        if (slash_comment && c == '/' && chars.get(i + 1) == Some(&'/'))
-            || (hash_comment && c == '#' && !lang.is_empty())
-        {
+        if (slash_comment && c == '/' && chars.get(i + 1) == Some(&'/')) || (hash_comment && c == '#' && !lang.is_empty()) {
             push(&mut out, chars[i..].iter().collect(), theme::comment());
             break;
         }
@@ -241,9 +221,7 @@ pub fn highlight(lang: &str, line: &str) -> Vec<Span<'static>> {
         }
         if c.is_ascii_digit() {
             let mut j = i;
-            while j < chars.len()
-                && (chars[j].is_ascii_alphanumeric() || chars[j] == '.' || chars[j] == '_')
-            {
+            while j < chars.len() && (chars[j].is_ascii_alphanumeric() || chars[j] == '.' || chars[j] == '_') {
                 j += 1;
             }
             push(&mut out, chars[i..j].iter().collect(), theme::number());
@@ -258,13 +236,7 @@ pub fn highlight(lang: &str, line: &str) -> Vec<Span<'static>> {
             let word: String = chars[i..j].iter().collect();
             let st = if lang != "json" && KW.contains(&word.as_str()) {
                 theme::keyword()
-            } else if word
-                .chars()
-                .next()
-                .map(|c| c.is_uppercase())
-                .unwrap_or(false)
-                && lang != "json"
-            {
+            } else if word.chars().next().map(|c| c.is_uppercase()).unwrap_or(false) && lang != "json" {
                 theme::typename()
             } else if chars.get(j) == Some(&'(') {
                 theme::function()
@@ -276,9 +248,7 @@ pub fn highlight(lang: &str, line: &str) -> Vec<Span<'static>> {
             continue;
         }
         let mut j = i;
-        while j < chars.len()
-            && !(chars[j].is_alphanumeric() || chars[j] == '_' || "\"'`#/".contains(chars[j]))
-        {
+        while j < chars.len() && !(chars[j].is_alphanumeric() || chars[j] == '_' || "\"'`#/".contains(chars[j])) {
             j += 1;
         }
         if j == i {
@@ -291,11 +261,7 @@ pub fn highlight(lang: &str, line: &str) -> Vec<Span<'static>> {
 }
 
 pub fn diff_span(line: &str) -> Span<'static> {
-    let st = if line.starts_with("+++")
-        || line.starts_with("---")
-        || line.starts_with("diff ")
-        || line.starts_with("index ")
-    {
+    let st = if line.starts_with("+++") || line.starts_with("---") || line.starts_with("diff ") || line.starts_with("index ") {
         Style::default().add_modifier(Modifier::BOLD)
     } else if line.starts_with('+') {
         theme::added()
@@ -343,15 +309,8 @@ pub fn render(src: &str, width: usize) -> Vec<Line<'static>> {
                     let _ = w;
                     f
                 };
-                let extra = first
-                    .iter()
-                    .map(|s| s.content.chars().count())
-                    .sum::<usize>()
-                    - indent.chars().count();
-                let rest = vec![Span::styled(
-                    format!("{}{}", indent, " ".repeat(extra)),
-                    ind_style,
-                )];
+                let extra = first.iter().map(|s| s.content.chars().count()).sum::<usize>() - indent.chars().count();
+                let rest = vec![Span::styled(format!("{}{}", indent, " ".repeat(extra)), ind_style)];
                 out.extend(wrap(&spans, width, first, rest));
                 spans.clear();
             }
@@ -366,9 +325,7 @@ pub fn render(src: &str, width: usize) -> Vec<Line<'static>> {
                     stack.push(style);
                     heading = true;
                     style = match level {
-                        HeadingLevel::H1 => {
-                            accent().add_modifier(Modifier::BOLD | Modifier::UNDERLINED)
-                        }
+                        HeadingLevel::H1 => accent().add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
                         _ => accent().add_modifier(Modifier::BOLD),
                     };
                 }
@@ -411,9 +368,7 @@ pub fn render(src: &str, width: usize) -> Vec<Line<'static>> {
                 Tag::CodeBlock(kind) => {
                     flush_block!();
                     let lang = match kind {
-                        CodeBlockKind::Fenced(l) => {
-                            l.split_whitespace().next().unwrap_or("").to_string()
-                        }
+                        CodeBlockKind::Fenced(l) => l.split_whitespace().next().unwrap_or("").to_string(),
                         _ => String::new(),
                     };
                     code = Some((lang, Vec::new()));
@@ -484,41 +439,16 @@ pub fn render(src: &str, width: usize) -> Vec<Line<'static>> {
                 TagEnd::Table => {
                     in_table = false;
                     let cols = table_rows.iter().map(|r| r.len()).max().unwrap_or(0);
-                    let widths: Vec<usize> = (0..cols)
-                        .map(|c| {
-                            table_rows
-                                .iter()
-                                .map(|r| r.get(c).map(|s| s.chars().count()).unwrap_or(0))
-                                .max()
-                                .unwrap_or(0)
-                        })
-                        .collect();
+                    let widths: Vec<usize> =
+                        (0..cols).map(|c| table_rows.iter().map(|r| r.get(c).map(|s| s.chars().count()).unwrap_or(0)).max().unwrap_or(0)).collect();
                     for (n, r) in table_rows.iter().enumerate() {
-                        let text: Vec<String> = (0..cols)
-                            .map(|c| {
-                                format!(
-                                    "{:<w$}",
-                                    r.get(c).cloned().unwrap_or_default(),
-                                    w = widths[c]
-                                )
-                            })
-                            .collect();
-                        let st = if n == 0 {
-                            Style::default().add_modifier(Modifier::BOLD)
-                        } else {
-                            Style::default()
-                        };
+                        let text: Vec<String> = (0..cols).map(|c| format!("{:<w$}", r.get(c).cloned().unwrap_or_default(), w = widths[c])).collect();
+                        let st = if n == 0 { Style::default().add_modifier(Modifier::BOLD) } else { Style::default() };
                         let line = text.join(" │ ");
-                        out.push(Line::from(Span::styled(
-                            line.chars().take(width).collect::<String>(),
-                            st,
-                        )));
+                        out.push(Line::from(Span::styled(line.chars().take(width).collect::<String>(), st)));
                         if n == 0 {
                             let rule: Vec<String> = widths.iter().map(|w| "─".repeat(*w)).collect();
-                            out.push(Line::from(Span::styled(
-                                rule.join("─┼─").chars().take(width).collect::<String>(),
-                                dim(),
-                            )));
+                            out.push(Line::from(Span::styled(rule.join("─┼─").chars().take(width).collect::<String>(), dim())));
                         }
                     }
                     out.push(Line::default());
@@ -554,11 +484,7 @@ pub fn render(src: &str, width: usize) -> Vec<Line<'static>> {
     }
     flush_block!();
     let _ = heading;
-    while out
-        .last()
-        .map(|l| l.spans.is_empty() || l.width() == 0)
-        .unwrap_or(false)
-    {
+    while out.last().map(|l| l.spans.is_empty() || l.width() == 0).unwrap_or(false) {
         out.pop();
     }
     out
@@ -567,12 +493,7 @@ pub fn render(src: &str, width: usize) -> Vec<Line<'static>> {
 pub fn plain_wrap(text: &str, width: usize, style: Style) -> Vec<Line<'static>> {
     let mut out = Vec::new();
     for l in text.split('\n') {
-        out.extend(wrap(
-            &[Span::styled(l.to_string(), style)],
-            width,
-            vec![],
-            vec![],
-        ));
+        out.extend(wrap(&[Span::styled(l.to_string(), style)], width, vec![], vec![]));
     }
     out
 }
@@ -587,15 +508,7 @@ mod tests {
     use super::*;
 
     fn text(lines: &[Line]) -> Vec<String> {
-        lines
-            .iter()
-            .map(|l| {
-                l.spans
-                    .iter()
-                    .map(|s| s.content.as_ref())
-                    .collect::<String>()
-            })
-            .collect()
+        lines.iter().map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect::<String>()).collect()
     }
 
     #[test]
@@ -610,10 +523,7 @@ mod tests {
 
     #[test]
     fn markdown_blocks_render() {
-        let out = text(&render(
-            "# Title\n\nSome **bold** and `code`.\n\n- one\n- two\n\n```rust\nfn main() {}\n```\n",
-            40,
-        ));
+        let out = text(&render("# Title\n\nSome **bold** and `code`.\n\n- one\n- two\n\n```rust\nfn main() {}\n```\n", 40));
         assert!(out.iter().any(|l| l == "Title"));
         assert!(out.iter().any(|l| l.contains("bold") && l.contains("code")));
         assert!(out.iter().any(|l| l.starts_with("• one")));
@@ -631,11 +541,6 @@ mod tests {
     #[test]
     fn tiny_width_does_not_panic() {
         let _ = render("a very long paragraph without end", 1);
-        let _ = wrap(
-            &[Span::raw("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx")],
-            1,
-            vec![],
-            vec![],
-        );
+        let _ = wrap(&[Span::raw("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx")], 1, vec![], vec![]);
     }
 }

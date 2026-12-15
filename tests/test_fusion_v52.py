@@ -4,7 +4,7 @@ import subprocess
 import sys
 import unittest
 
-from test_fusion_v5 import Base, Lines
+from test_fusion_v5 import Base
 
 
 class NativeCollaboration(Base):
