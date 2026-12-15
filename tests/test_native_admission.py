@@ -157,8 +157,13 @@ class NativeAdmission(unittest.TestCase):
         self.assertEqual(set(backends), {expected})
         for record in (python, native):
             self.mask(record, volatile)
-        self.assertEqual(native, python)
+        self.assertEqual(self.unquoted(native), self.unquoted(python))
         return native
+
+    @staticmethod
+    def unquoted(record):
+        """Python releases differ in whether argparse quotes the valid choices."""
+        return json.loads(re.sub(r"choose from [^)]*\)", lambda m: m[0].replace("'", ""), json.dumps(record)))
 
     def mask(self, value, keys):
         for key, item in value.items() if isinstance(value, dict) else enumerate(value) if isinstance(value, list) else ():

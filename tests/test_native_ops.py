@@ -38,6 +38,8 @@ class NativeOperations(unittest.TestCase):
         for name, body in (("claude", CLAUDE), ("codex", CODEX), ("autorouter", "#!/bin/sh\n")):
             (tools / name).write_text(body)
             (tools / name).chmod(0o755)
+        # Both implementations must report the same interpreter, whatever /usr/bin holds.
+        (tools / "python3").symlink_to(sys.executable)
         env = {"HOME": str(base), "PATH": f"{tools}:/usr/bin:/bin", "AUTOROUTER_RELEASE": str(release),
                "AUTOROUTER_NATIVE_PROVIDERS": "1", "AUTOROUTER_OFFICIAL_CODEX": str(tools / "codex"),
                "AUTOROUTER_CONTEXT": "0",  # the compatibility implementation has no policy

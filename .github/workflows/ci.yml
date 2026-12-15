@@ -58,6 +58,11 @@ jobs:
           python -m pip install -r scripts/ci/requirements.txt
           sudo apt-get update -q && sudo apt-get install -qy bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      # Two tests drive the pinned engine and an index written by an earlier release.
+      - name: Pinned engine and previous release
+        run: |
+          scripts/stage-velocity-codex.sh
+          scripts/activate-fusion-release.sh --stage c2a6574
       - run: ./scripts/verify.sh static rust python install
         env:
           PYTHON: python

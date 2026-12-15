@@ -397,3 +397,21 @@ scripts/activate-fusion-release.sh --switch 849e58e
 ```
 
 Activation preserves the previous launchers. To restore them on the Z440, run `~/.local/lib/autorouter/releases/fusion-849e58e/rollback.sh`. Shutdown of Velocity's user service during rollback closes its active native jobs. Session history and credentials remain in their normal stores.
+
+## AUTO against plain Codex (2026-12-15)
+
+`scripts/benchmark-front.py`, rows in `benchmarks/front-6.2.1.jsonl`: six small tasks, 3 repetitions,
+hidden checks. Plain Codex ran as configured on the test machine (gpt-6.2-sol, xhigh, fast tier);
+AUTO chose gpt-6.1-sol, medium, default tier. Both passed 18 of 18.
+
+| | plain Codex | AutoRouter AUTO |
+|---|---|---|
+| median time | 23.0 s | 22.6 s |
+| output tokens | 16,306 | 9,471 |
+| input tokens, total | 1,865,876 | 1,287,143 |
+| input tokens, uncached | 150,634 | 143,848 |
+
+Output was 42% lower and total input 31% lower; uncached input and time were about the same. The
+two arms differ in model, effort, service tier and base prompt, so this does not show which of
+those caused it, and it makes no claim about cost, allowance or quality. The `commands` field in
+the recorded rows counts each command twice.
