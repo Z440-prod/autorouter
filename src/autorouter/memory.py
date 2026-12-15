@@ -253,7 +253,7 @@ class Memory:
             for x in self.db.execute(
                 """SELECT path,snippet(search,1,'','','…',40) AS excerpt,bm25(search,8,1) AS rank
                 FROM search WHERE search MATCH ? AND substr(path,1,length(?)) = ?
-                ORDER BY rank LIMIT ?""",
+                ORDER BY rank,path LIMIT ?""",
                 (q, folder, folder, limit),
             )
         ]
@@ -288,11 +288,13 @@ class Memory:
                 self.embedding_error = (
                     "Embedding retrieval failed; lexical retrieval remains available"
                 )
-        # Exact identifiers and paths rank ahead of broad lexical matches.
+        # Exact identifiers and paths rank ahead of broad lexical matches. Equal scores order by
+        # path, not by the order the folder happened to be read in.
         rows.sort(
             key=lambda x: (
                 not any(t.lower() in x["path"].lower() for t in tokens),
                 x["rank"],
+                x["path"],
             )
         )
         def fresh(row):

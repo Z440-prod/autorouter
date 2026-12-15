@@ -376,7 +376,7 @@ impl Memory {
             .prepare(
                 "SELECT path,snippet(search,1,'','','…',40),bm25(search,8,1) AS rank
                  FROM search WHERE search MATCH ?1 AND substr(path,1,length(?2)) = ?2
-                 ORDER BY rank LIMIT ?3",
+                 ORDER BY rank,path LIMIT ?3",
             )?
             .query_map(params![expression, prefix, limit as i64], |row| {
                 Ok((row.get(0)?, row.get(1)?, row.get(2)?))
@@ -387,7 +387,13 @@ impl Memory {
             tokens.iter().any(|t| path.contains(&t.to_lowercase()))
         };
         // Exact identifiers and paths rank ahead of broad lexical matches.
-        rows.sort_by(|a, b| (!named(&a.0)).cmp(&!named(&b.0)).then(a.2.total_cmp(&b.2)));
+        // Equal scores order by path, not by the order the folder happened to be read in.
+        rows.sort_by(|a, b| {
+            (!named(&a.0))
+                .cmp(&!named(&b.0))
+                .then(a.2.total_cmp(&b.2))
+                .then_with(|| a.0.cmp(&b.0))
+        });
         let mut found = Vec::new();
         for (path, excerpt, rank) in rows {
             let version: Option<String> = tx
