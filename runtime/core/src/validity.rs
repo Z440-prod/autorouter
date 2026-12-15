@@ -143,9 +143,10 @@ pub fn parse(frontmatter: &str) -> Record {
         let Some((key, value)) = line.split_once(':') else {
             continue;
         };
-        let key = key.trim_end();
+        // YAML allows a quoted key, and a comment after any whitespace.
+        let key = key.trim_end().trim_matches(['"', '\'']);
         let value = match key {
-            "project" | "git_revision" => value.split(" #").next().unwrap_or(value),
+            "project" | "git_revision" => value.split('#').next().unwrap_or(value),
             _ => value,
         };
         let value = value.trim().trim_matches(['"', '\'']);
@@ -154,7 +155,7 @@ pub fn parse(frontmatter: &str) -> Record {
             "class" => value.clone_into(&mut record.class),
             "project" => record.project = Some(value.to_owned()),
             "git_revision"
-                if (7..=64).contains(&value.len())
+                if (4..=64).contains(&value.len())
                     && value.bytes().all(|b| b.is_ascii_hexdigit()) =>
             {
                 record.revision = Some(value.to_owned())

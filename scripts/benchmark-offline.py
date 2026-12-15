@@ -61,7 +61,7 @@ def local(port):
             ok = False
             if r:
                 (work / name).write_text(r["content"])
-                try: ok = bs.oracle(task, work)
+                try: ok = bs.oracle(task, work)[0] == "passed"
                 except Exception: ok = False
         per[task["category"]][0] += ok; per[task["category"]][1] += 1
         out.append({"task": task["name"], "category": task["category"], "verified": ok, "latency_s": round(lat, 2), **usage})

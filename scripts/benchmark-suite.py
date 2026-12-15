@@ -76,8 +76,9 @@ def iterator_check(source, mir):
         return "evens indexes the slice"
     calls = re.findall(r"^\s*_[0-9]+ = <(.+) as (?:(?:std|core)::iter::)?Iterator>::(\w+)", mir, re.M)
     # A `for` loop is only an adapter refactor when the adapter does the selection.
-    selecting = r"(?:(?:std|core)::iter::)?(?:Filter|FilterMap|FlatMap)<"
-    if any(method == "next" and not re.match(selecting, receiver) for receiver, method in calls):
+    selecting = r"\b(?:Filter|FilterMap|FlatMap)<"
+    if any(method == "next" and ("Range" in receiver or not re.search(selecting, receiver))
+           for receiver, method in calls):
         return "evens walks its input with an explicit loop"
     non_adapters = {"next", "next_back", "nth", "nth_back", "size_hint", "collect"}
     if not any(method not in non_adapters for _, method in calls):
