@@ -1,0 +1,20 @@
+[Unit]
+Description=AutoRouter native App Server
+After=network.target
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=exec
+Environment=AUTOROUTER_VELOCITY_CODEX=%h/.local/lib/autorouter/runtime-codex-0.177.4/bin/codex
+ExecStart=%h/.local/bin/autorouter runtime-server
+RuntimeDirectory=autorouter-velocity
+RuntimeDirectoryMode=0700
+UMask=0077
+KillMode=control-group
+TimeoutStopSec=15s
+Restart=on-failure
+RestartSec=2s
+
+[Install]
+WantedBy=default.target

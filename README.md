@@ -6,9 +6,22 @@ AutoRouter gives coding agents a shared way to retrieve project decisions, inspe
 
 - Run a managed engineering task in one terminal with Codex, an authorized Claude API key, or a local model. Fusion stages proposals in Git worktrees and runs independent checks before publishing a local result branch.
 - Search approved Obsidian Markdown with SQLite FTS5, or query Graphify for source-backed code relationships.
-- Share task snapshots across authorized agents using local MCP and inspect progress with [AutoRouter Pulse](docs/performance.md).
+- Share task snapshots across authorized agents using local MCP and inspect verification receipts.
 - Discover approved skills and get routing recommendations using each host’s own catalog.
 - Use the optional native Codex build for Luna-first classification, reasoning selection, and real execution-stage model changes.
+
+## Velocity native runtime
+
+On x86_64 Linux, the Velocity release opens the Rust Codex terminal through a Rust launcher. It discovers models through Codex using your existing ChatGPT sign-in. Code Mode starts enabled. Fusion's managed multi-provider tasks and shared memory remain available.
+
+```sh
+autorouter models
+autorouter model auto
+autorouter
+autorouter fusion
+```
+
+See the [Velocity release report](docs/velocity.md) for user-service controls, measurements, and rollback.
 
 ## AutoRouter Fusion 5.4
 
@@ -42,7 +55,7 @@ namespaces Bubblewrap needs; verification then fails instead of running unisolat
 
 ```sh
 cd /path/to/your/project
-autorouter                      # full-screen interface
+autorouter fusion               # Fusion full-screen interface in Velocity
 autorouter run --budget turbo --toolchain .venv --verify "pytest -q -p no:cacheprovider" "Fix the failing importer"
 ```
 
@@ -190,5 +203,3 @@ flowchart LR
 - [Performance](docs/benchmarking.md), [contributing](CONTRIBUTING.md), [changelog](CHANGELOG.md)
 
 AutoRouter is independent software. The optional Rust adapter includes changes to OpenAI Codex under Apache-2.0. Graphify, Obsidian, Ponytail, Agent Skills, ECC, CLI-Anything and REA are independent integrations installed from their own sources. [License](LICENSE) · [Attribution](NOTICE)
-
-For local task progress, ETA, and host support, see [AutoRouter Pulse](docs/pulse.md).

@@ -10,6 +10,18 @@ SECRET = re.compile(
     r"^\s*(?:api[_-]?key|access[_-]?token|password|secret)\s*[:=]",
     re.M | re.I,
 )
+# One of these must occur (lower-cased) for SECRET to match ASCII text.
+SECRET_ANCHORS = ("private key", "sk-", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_", "akia", "asia", "eyj",
+                  "apikey", "api_key", "api-key", "accesstoken", "access_token", "access-token", "password", "secret")
+
+
+def has_secret(text):
+    """SECRET.search, skipping the regex for ASCII text that cannot match. Same verdict, much cheaper in bulk."""
+    if text.isascii():
+        lowered = text.lower()
+        if not any(anchor in lowered for anchor in SECRET_ANCHORS):
+            return False
+    return SECRET.search(text) is not None
 
 
 SNAPSHOT_SECONDS = 2
@@ -20,6 +32,12 @@ BLOCKED_NAMES = EXCLUDED | {"passwords", "id_rsa", "id_ed25519"}
 
 def version(stat):
     return json.dumps((stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns))
+
+
+def frontmatter(body):
+    """The block between a leading `---` line and the next `---` or `...` line."""
+    found = re.match(r"\ufeff*---[ \t]*\n(.*?)^(?:---|\.\.\.)[ \t]*$", body, re.S | re.M)
+    return found[1] if found else ""
 
 
 class Memory:
@@ -52,6 +70,11 @@ class Memory:
     def _current(self, max_age):
         row = self.db.execute("SELECT scope,updated FROM note_snapshot WHERE id=1").fetchone()
         return bool(row and row[0] == self.scope and 0 <= time.time() - row[1] < max_age)
+
+    def header(self, path):
+        """Parsed from the text on each read: an older binary sharing this index stores it its own way."""
+        row = self.db.execute("SELECT body FROM notes WHERE path=?", (path,)).fetchone()
+        return None if row is None else frontmatter(row[0])
 
     def watcher_heartbeat(self):
         with self.db:
@@ -142,9 +165,7 @@ class Memory:
                     continue
                 meta = {
                     "tags": re.findall(r"(?<!\w)#([\w/-]+)", body),
-                    "frontmatter": body.split("---", 2)[1]
-                    if body.startswith("---\n") and body.count("---") >= 2
-                    else "",
+                    "frontmatter": frontmatter(body),
                 }
                 self.db.execute(
                     "INSERT OR REPLACE INTO notes VALUES(?,?,?,?)",

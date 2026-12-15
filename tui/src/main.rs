@@ -6,12 +6,18 @@ mod md;
 mod theme;
 mod ui;
 
-use ratatui::crossterm::event::{self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture, Event, KeyEventKind};
+use futures_util::StreamExt;
+use ratatui::crossterm::event::{DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture, Event, EventStream, KeyEventKind};
 use ratatui::crossterm::execute;
+use std::io;
 use std::io::stdout;
-use std::time::Duration;
+use std::time::Instant;
+use tokio::sync::mpsc;
 
-fn main() {
+const INPUT_BATCH: usize = 256;
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() {
     if std::env::args().any(|a| a == "--version") {
         println!("autorouter-tui {}", env!("CARGO_PKG_VERSION"));
         return;
@@ -26,7 +32,18 @@ fn main() {
     let mut app = app::App::new(be);
     let mut terminal = ratatui::init();
     let _ = execute!(stdout(), EnableBracketedPaste, EnableMouseCapture);
-    let result = run(&mut terminal, &mut app);
+    let (sender, events) = mpsc::channel(INPUT_BATCH);
+    let input = tokio::spawn(async move {
+        let mut events = EventStream::new();
+        while let Some(event) = events.next().await {
+            if sender.send(event).await.is_err() {
+                break;
+            }
+        }
+    });
+    let result = run(&mut terminal, &mut app, events).await;
+    input.abort();
+    let _ = input.await;
     let _ = execute!(stdout(), DisableBracketedPaste, DisableMouseCapture);
     ratatui::restore();
     app.shutdown();
@@ -42,27 +59,39 @@ fn main() {
     }
 }
 
-fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut app::App) -> std::io::Result<()> {
-    loop {
-        app.pump();
-        app.tick();
-        terminal.draw(|f| ui::draw(f, app))?;
-        if app.quit {
-            return Ok(());
-        }
-        if event::poll(Duration::from_millis(60))? {
-            loop {
-                match event::read()? {
-                    Event::Key(k) if k.kind != KeyEventKind::Release => app.on_key(k),
-                    Event::Paste(s) => app.paste(&s),
-                    Event::Mouse(m) => app.on_mouse(m.kind),
-                    Event::Resize(_, _) => {}
-                    _ => {}
-                }
-                if app.quit || !event::poll(Duration::from_millis(0))? {
+async fn wait_deadline(deadline: Option<Instant>) {
+    if let Some(deadline) = deadline {
+        tokio::time::sleep_until(deadline.into()).await;
+    } else {
+        std::future::pending().await
+    }
+}
+
+async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut app::App, mut events: mpsc::Receiver<io::Result<Event>>) -> io::Result<()> {
+    let mut batch = Vec::with_capacity(INPUT_BATCH);
+    while !app.quit {
+        terminal.draw(|frame| ui::draw(frame, app))?;
+        let deadline = app.next_deadline();
+        tokio::select! {
+            count = events.recv_many(&mut batch, INPUT_BATCH) => {
+                if count == 0 {
                     break;
                 }
+                for event in batch.drain(..) {
+                    match event? {
+                        Event::Key(key) if key.kind != KeyEventKind::Release => app.on_key(key),
+                        Event::Paste(text) => app.paste(&text),
+                        Event::Mouse(mouse) => app.on_mouse(mouse.kind),
+                        _ => {}
+                    }
+                    if app.quit {
+                        break;
+                    }
+                }
             }
+            message = app.next_backend() => app.backend_message(message),
+            _ = wait_deadline(deadline) => app.tick(),
         }
     }
+    Ok(())
 }

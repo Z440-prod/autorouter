@@ -28,6 +28,8 @@ One-time: `autorouter claude install` (installs four skills into `~/.claude/skil
 3. Fusion applies the submission in an isolated worktree and runs independent Bubblewrap verification; the interface updates live (claimed → submitted → accepted/rejected).
 The previous manual export/import (`autorouter handoff anthropic TASK --node N --out packet.json`, then `--result result.json --continue`) still works.
 
+Run `autorouter handoff discover --all-workspaces` from a host terminal to list repository paths and counts of unclaimed Claude assignments in your AutoRouter state directory. `fusion_tasks` in a Claude Code session shows assignments for that session's repository. Start the session in the intended repository, or set `FUSION_PROJECT` in the MCP launch environment to select that repository explicitly.
+
 ## MCP server
 `autorouter fusion-mcp` (stdio only, no listening socket). Tools: `fusion_objectives`, `fusion_memory`, `fusion_tasks`, `fusion_task_spec`, `fusion_claim`, `fusion_repo`, `fusion_files`, `fusion_publish_finding`, `fusion_submit`, `fusion_request_verification`, `fusion_test_results`, `fusion_request_handoff`, `fusion_report_blocker`. Subtasks are invisible until explicitly assigned; every mutation needs the per-node claim token; reads are committed content at the task revision; submissions pass the same ownership/evidence/size/credential checks as the manual import; verification runs in the existing verifier. It stores assignments in the existing task SQLite and reads the operator-approved Obsidian vault; it exposes no credentials. Codex users can optionally register it: `codex mcp add fusion -- ~/.local/bin/autorouter fusion-mcp` (Fusion-managed Codex workers still run with no MCP servers).
 

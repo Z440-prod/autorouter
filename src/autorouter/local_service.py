@@ -13,7 +13,6 @@ import signal
 import subprocess
 import sys
 import time
-from urllib.request import urlopen
 
 from .hosts import atomic
 from .universal import state_root
@@ -134,6 +133,7 @@ def capabilities():
 
 def healthy(port, timeout=1.5):
     try:
+        from urllib.request import urlopen  # first use only; see providers.request
         with urlopen(f"http://127.0.0.1:{port}/health", timeout=timeout) as r:
             return r.status == 200
     except (OSError, ValueError):

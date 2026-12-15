@@ -62,7 +62,7 @@ def run(out, sizes):
         code = "Refactor this function and keep behaviour:\n```python\ndef add(a, b):\n    total = a + b  # sum\n    return total\n```\n" + "\n".join(f"- requirement {i}: keep the public API stable and add tests" for i in range(1, 9))
         t.paste(code, 0.6); txt = t.text(); check(f"{tag} multiline paste keeps all lines", "requirement 8" in txt or "requirement" in txt, "composer window")
         shot("08-multiline-paste", "multiline paste in composer")
-        check(f"{tag} paste did not submit", "working" not in txt)
+        check(f"{tag} paste did not submit", "Task running" not in txt)
         t.send(b"\x15" * 20, 0.3); t.send(K["c_c"], 0.3)
         # agents
         t.send(K["c_a"], 0.6); check(f"{tag} agents view", "Agents" in t.text() and "OpenAI Codex" in t.text() and "Local Qwen" in t.text()); shot("09-agents", "provider panels side by side")
@@ -73,20 +73,20 @@ def run(out, sizes):
         t.send(b"/verify python3 -m unittest -q" + K["enter"], 0.3)
         t.send(b"/mode turbo" + K["enter"], 0.3)
         t.send(b"Make a.py and b.py satisfy the tests" + K["enter"], 2.0)
-        txt = t.text(); check(f"{tag} task starts and shows live strip", "working" in txt and "elapsed" in txt)
+        txt = t.text(); check(f"{tag} task starts and shows live strip", "Task running" in txt)
         shot("11-running", "task running (live activity)")
         if cols >= 100:
             check(f"{tag} sidebar shows graph and activity", "Task graph" in txt and "Activity" in txt)
         t.send(K["c_t"], 0.5); check(f"{tag} expanded task graph", "Task graph and live activity" in t.text()); shot("12-task-graph", "expanded task graph"); t.send(K["esc"], 0.4)
         # resize during execution
         t.resize(max(60, cols - 20), max(20, rows - 6), 0.8); shot("13-resized-down", "resized during execution")
-        check(f"{tag} resize keeps working", "AutoRouter Fusion" in t.text() and "working" in t.text())
+        check(f"{tag} resize keeps working", "AutoRouter Fusion" in t.text() and "Task running" in t.text())
         t.resize(cols, rows, 0.8); shot("14-resized-back", "resized back during execution")
         # interrupt one worker
         t.send(K["c_x"], 1.5)
         check(f"{tag} interrupt keeps harness alive", t.alive())
         end = time.time() + 20
-        while time.time() < end and "working" in t.text():
+        while time.time() < end and "Task running" in t.text():
             t.pump(0.5)
         txt = t.text(); shot("15-after-interrupt", "after interrupting a worker")
         check(f"{tag} interrupted task is paused/stopped, harness open", "AutoRouter Fusion" in txt and ("paused" in txt or "Stopped" in txt or "cancel" in txt.lower() or "did not complete" in txt), "")
@@ -95,9 +95,9 @@ def run(out, sizes):
         os.environ["_"] = ""
         t.send(K["enter"], 1.5); shot("17-resuming", "resuming selected session")
         end = time.time() + 40
-        while time.time() < end and "working" in t.text() or time.time() < end and "verified" not in t.text():
+        while time.time() < end and ("Task running" in t.text() or "verified" not in t.text()):
             t.pump(0.5)
-            if "verified" in t.text() and "working" not in t.text(): break
+            if "verified" in t.text() and "Task running" not in t.text(): break
         txt = t.text(); shot("18-resumed-result", "session resumed to a verified result")
         check(f"{tag} resumed session verifies", "verified" in txt, "")
         check(f"{tag} live provider stream kept apart from task events", "Reasoning summary" in txt or "provider stream" in txt or "Set a.py to its expected" in txt, "")
@@ -110,7 +110,11 @@ def run(out, sizes):
         t.send(b"/usage" + K["enter"], 0.6); check(f"{tag} usage view says unknown", "unknown" in t.text() and "TOTAL" in t.text()); shot("21-usage", "usage"); t.send(K["esc"], 0.3)
         # error states
         t.send(b"/bogus" + K["enter"], 0.5); check(f"{tag} unknown command error", "Unknown command" in t.text()); shot("22-error-unknown", "error state")
-        t.send(b"x" * 6500, 0.3); txt = t.text(); check(f"{tag} 6500-byte draft accepted (old 6000 limit gone)", "6500 bytes" in txt and "Prompt too large" not in txt); shot("23-large-draft", "6500-byte draft in the composer, no fixed limit"); t.send(b"\x15" * 8, 0.2)
+        t.send(b"\x15" + b"x" * 6500, 0.3)
+        accepted = t.wait_for("6500 bytes", 3)
+        check(f"{tag} 6500-byte draft accepted", accepted and "Prompt too large" not in t.text())
+        shot("23-large-draft", "6500-byte draft in the composer, no fixed limit")
+        t.send(b"\x15" * 8, 0.2)
         t.send(b"/limits objective=100" + K["enter"], 0.5); check(f"{tag} /limits reports configurable limits", "objective" in t.text() and "truncates" in t.text()); shot("23b-limits", "/limits overlay"); t.send(K["esc"], 0.2)
         t.send(b"y" * 500, 0.3); t.send(K["enter"], 0.5); txt = t.text(); check(f"{tag} oversize prompt kept, not sent, with guidance", "Prompt too large" in txt and "/spec" in txt); shot("23c-error-large-prompt", "oversize prompt error names /limits and /spec"); t.send(b"\x15" * 8, 0.2)
         t.send(b"/limits objective=262144" + K["enter"], 0.4); t.send(K["esc"], 0.2)

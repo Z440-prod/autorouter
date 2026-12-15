@@ -88,8 +88,6 @@ class Service:
                 self.send({"event": "stream", "task": state["id"], "node": details.get("node"),
                            "stream": details["kind"], "text": details.get("text"), "paths": details.get("paths")})
                 return
-            if kind == "pulse":
-                kind = "tick"
             self.send({"event": "task", "kind": kind, "task": self.snapshot(state),
                        "details": json.loads(json.dumps(details, default=str))})
         return emit

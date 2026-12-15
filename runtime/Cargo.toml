@@ -1,0 +1,30 @@
+[package]
+name = "autorouter-runtime"
+version = "6.2.1"
+edition = "2024"
+rust-version = "1.89"
+license = "Apache-2.0"
+description = "Native AutoRouter control client for the Codex App Server"
+
+[dependencies]
+autorouter-core = { path = "core" }
+autorouter-providers = { path = "providers" }
+regex = "1.13.2"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+rustix = { version = "1", features = ["fs", "param", "process", "termios"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+signal-hook = "0.3"
+tempfile = "3"
+tokio = { version = "1", features = ["io-util", "macros", "net", "process", "rt", "time"] }
+tokio-tungstenite = { version = "0.28", default-features = false, features = ["handshake"] }
+tokio-util = { version = "0.7", features = ["codec"] }
+unicode-width = "0.2"
+
+[workspace]
+members = ["core", "providers"]
+
+[profile.release]
+lto = "thin"
+strip = true

@@ -13,8 +13,6 @@ Security model
 """
 import hashlib
 import json
-import contextlib
-import sqlite3
 import os
 from pathlib import Path
 import re
@@ -23,7 +21,6 @@ import sys
 import time
 
 from . import integrity
-from .universal import workspace_dir
 from .fusion_agent import open_workbench
 from .fusion_protocol import decode
 from .routing import schema
@@ -135,28 +132,9 @@ def page(text, offset, size):
     return out
 
 
-def waiting_elsewhere(root, provider):
-    """Workspaces other than this one with unclaimed assignments: paths and counts only."""
-    found = []
-    here = workspace_dir(root)
-    for database in here.parent.glob("*/fusion/tasks.sqlite"):
-        marker = database.parent / "root"
-        if database.parent.parent == here or not marker.is_file():
-            continue
-        try:
-            with contextlib.closing(sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True)) as db:
-                count = db.execute("SELECT count(*) FROM fusion_assignments WHERE provider=? AND status='awaiting-user'",
-                                   (provider,)).fetchone()[0]
-        except sqlite3.Error:
-            continue
-        if count:
-            found.append({"workspace": os.fsdecode(marker.read_bytes()), "awaiting": count})
-    return found
-
-
 class Server:
     def __init__(self, root=None, provider=PROVIDER):
-        self.root = root or Path(os.environ.get("FUSION_PROJECT") or repository())
+        self.root = Path(root or os.environ.get("FUSION_PROJECT") or repository()).resolve(strict=True)
         self.provider = provider
         self.session = secrets.token_hex(6)
         self.sent_specs = set()  # specification hashes already delivered to this client session
@@ -219,12 +197,7 @@ class Server:
             node = s["nodes"].get(r["node"], {})
             out.append({**{k: r[k] for k in ("task", "node", "status")}, "objective": compact(node.get("objective", ""), 300),
                         "owns": node.get("files", []), "depends_on": node.get("depends_on", [])})
-        result = {"assigned": out, "note": "Nothing is executing automatically. Claim a task to start."}
-        if not out and (elsewhere := waiting_elsewhere(self.root, self.provider)):
-            result["assigned_in_other_workspaces"] = elsewhere
-            result["note"] = (f"Nothing is assigned in {self.root}. Subtasks wait in other workspaces: ask the user to "
-                              "start the session in one of those folders (or set FUSION_PROJECT).")
-        return result
+        return {"assigned": out, "note": "Nothing is executing automatically. Claim a task to start."}
 
     def t_task_spec(self, a):
         self.assigned(a["task"], a["node"])

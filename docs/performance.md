@@ -1,8 +1,4 @@
-# AutoRouter Pulse and Adaptive Speed
-
-## Pulse
-
-Use `autorouter pulse --watch` for a live local view or `autorouter pulse --task TASK_ID --detail` to inspect a task. Codex displays native activity automatically and `/status` shows details. See [Pulse usage and host support](pulse.md) and [4.1 verification and benchmarks](4.1-verification.md).
+# Adaptive Speed
 
 ## Adaptive Speed
 

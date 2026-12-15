@@ -68,6 +68,21 @@ for tool in TOOLS:
     }
 
 
+def scoped_search(memory, query, limit=6, folder=""):
+    """Search, dropping notes that belong to a project other than the one this server runs in."""
+    from .fusion_git import project_notes
+
+    in_scope = project_notes(os.getcwd())
+    matches = []
+    for row in memory.search(query, limit=5000, folder=folder):
+        header = memory.header(row["path"])
+        if header is not None and in_scope(header):
+            matches.append(row)
+            if len(matches) == limit:
+                break
+    return matches
+
+
 def knowledge_search(memory, state, query, project="autorouter"):
     projects = graph.projects(state)
     if not isinstance(query, str) or not 1 <= len(query.strip()) <= 240:
@@ -75,7 +90,7 @@ def knowledge_search(memory, state, query, project="autorouter"):
     if not isinstance(project, str) or project not in projects:
         raise ValueError("Choose the autorouter or native graph")
     memory.ensure_current()
-    notes = memory.search(query, limit=3, folder="Architecture")
+    notes = scoped_search(memory, query, 3, "Architecture")
     return {
         "project": project,
         "graphify": graph.query(*projects[project], query.strip()),
@@ -123,7 +138,7 @@ def main():
                         raise ValueError("Expected one to ten search queries of at most 500 characters and an optional folder")
                     memory.ensure_current()
                     records = [
-                        {"query": query, "matches": memory.search(query, folder=folder)}
+                        {"query": query, "matches": scoped_search(memory, query, folder=folder)}
                         for query in dict.fromkeys(queries)
                     ]
                     data = records[0]["matches"] if name == "memory_search" else records

@@ -1,0 +1,365 @@
+[
+ {
+  "arm": "direct-astra",
+  "task": "lease-store",
+  "wall_seconds": 58.7,
+  "exit": 0,
+  "cpu_seconds": 8.6,
+  "used_percent_delta": 1.0,
+  "failed_commands": 2,
+  "provider_requests": 7,
+  "uncached_input": 8021,
+  "cached_input": 106368,
+  "output": 1807,
+  "turn_models": [
+   "gpt-6.3-astra:high"
+  ],
+  "switches": 0,
+  "thread": "01a2708f-e816-7021-94f6-502eccbb2f88",
+  "passed": true,
+  "repeat": 0
+ },
+ {
+  "arm": "auto-task",
+  "task": "lease-store",
+  "wall_seconds": 50.9,
+  "exit": 0,
+  "cpu_seconds": 8.4,
+  "used_percent_delta": 1.0,
+  "failed_commands": 1,
+  "provider_requests": 6,
+  "uncached_input": 6724,
+  "cached_input": 99584,
+  "output": 1765,
+  "turn_models": [
+   "gpt-6.2-sol:medium"
+  ],
+  "switches": 0,
+  "thread": "01a27090-e0cf-7560-852c-e81cd650a96f",
+  "passed": true,
+  "repeat": 0
+ },
+ {
+  "arm": "auto-midturn",
+  "task": "lease-store",
+  "wall_seconds": 43.0,
+  "exit": 0,
+  "cpu_seconds": 8.6,
+  "used_percent_delta": 0.0,
+  "failed_commands": 2,
+  "provider_requests": 6,
+  "uncached_input": 7821,
+  "cached_input": 95232,
+  "output": 1442,
+  "turn_models": [
+   "gpt-6.2-sol:medium"
+  ],
+  "switches": 0,
+  "thread": "01a27091-bb50-7092-95ac-fe963c60a997",
+  "passed": true,
+  "repeat": 0
+ },
+ {
+  "arm": "auto-midturn",
+  "task": "pool-ownership",
+  "wall_seconds": 34.0,
+  "exit": 0,
+  "cpu_seconds": 8.7,
+  "used_percent_delta": 1.0,
+  "failed_commands": 4,
+  "provider_requests": 6,
+  "uncached_input": 20720,
+  "cached_input": 90880,
+  "output": 900,
+  "turn_models": [
+   "gpt-6.2-sol:medium"
+  ],
+  "switches": 1,
+  "thread": "01a27092-729b-7a32-8466-6646b837bae2",
+  "passed": false,
+  "repeat": 0,
+  "invalid": "verifier required double-release protection the prompt never asked for"
+ },
+ {
+  "arm": "auto-task",
+  "task": "pool-ownership",
+  "wall_seconds": 41.1,
+  "exit": 0,
+  "cpu_seconds": 8.6,
+  "used_percent_delta": 1.0,
+  "failed_commands": 1,
+  "provider_requests": 7,
+  "uncached_input": 13216,
+  "cached_input": 107904,
+  "output": 1038,
+  "turn_models": [
+   "gpt-6.2-sol:medium"
+  ],
+  "switches": 0,
+  "thread": "01a27093-0446-7d21-ac3c-59e8f0354e5a",
+  "passed": false,
+  "repeat": 0,
+  "invalid": "verifier required double-release protection the prompt never asked for"
+ },
+ {
+  "arm": "direct-astra",
+  "task": "pool-ownership",
+  "wall_seconds": 30.2,
+  "exit": 0,
+  "cpu_seconds": 7.4,
+  "used_percent_delta": 0.0,
+  "failed_commands": 2,
+  "provider_requests": 5,
+  "uncached_input": 6034,
+  "cached_input": 69120,
+  "output": 660,
+  "turn_models": [
+   "gpt-6.3-astra:high"
+  ],
+  "switches": 0,
+  "thread": "01a27093-b0e2-7e73-ac4d-28877e9eca6d",
+  "passed": false,
+  "repeat": 0,
+  "invalid": "verifier required double-release protection the prompt never asked for"
+ },
+ {
+  "arm": "auto-task",
+  "task": "stale-totals",
+  "wall_seconds": 64.8,
+  "exit": 0,
+  "cpu_seconds": 8.5,
+  "used_percent_delta": 1.0,
+  "failed_commands": 1,
+  "provider_requests": 8,
+  "uncached_input": 11857,
+  "cached_input": 135168,
+  "output": 2471,
+  "turn_models": [
+   "gpt-6.2-sol:medium"
+  ],
+  "switches": 0,
+  "thread": "01a27094-34a3-7dd2-a33a-98f70b72f05a",
+  "passed": true,
+  "repeat": 0
+ },
+ {
+  "arm": "direct-astra",
+  "task": "stale-totals",
+  "wall_seconds": 69.1,
+  "exit": 0,
+  "cpu_seconds": 9.1,
+  "used_percent_delta": 2.0,
+  "failed_commands": 2,
+  "provider_requests": 10,
+  "uncached_input": 14283,
+  "cached_input": 154368,
+  "output": 2136,
+  "turn_models": [
+   "gpt-6.3-astra:high"
+  ],
+  "switches": 0,
+  "thread": "01a27095-4695-7cf1-b408-cb523660d353",
+  "passed": true,
+  "repeat": 0
+ },
+ {
+  "arm": "auto-midturn",
+  "task": "stale-totals",
+  "wall_seconds": 91.4,
+  "exit": 0,
+  "cpu_seconds": 9.7,
+  "used_percent_delta": 2.0,
+  "failed_commands": 4,
+  "provider_requests": 9,
+  "uncached_input": 39623,
+  "cached_input": 148736,
+  "output": 3296,
+  "turn_models": [
+   "gpt-6.2-sol:medium"
+  ],
+  "switches": 2,
+  "thread": "01a27096-62cb-7c53-b756-25d10b618239",
+  "passed": true,
+  "repeat": 0
+ },
+ {
+  "arm": "auto-task",
+  "task": "window-median",
+  "wall_seconds": 81.8,
+  "exit": 0,
+  "cpu_seconds": 10.8,
+  "used_percent_delta": 1.0,
+  "failed_commands": 3,
+  "provider_requests": 9,
+  "uncached_input": 13896,
+  "cached_input": 150400,
+  "output": 3223,
+  "turn_models": [
+   "gpt-6.2-sol:medium"
+  ],
+  "switches": 0,
+  "thread": "01a27097-d4c4-7112-9d76-2b43dd645ae4",
+  "passed": true,
+  "repeat": 0
+ },
+ {
+  "arm": "direct-astra",
+  "task": "window-median",
+  "wall_seconds": 107.1,
+  "exit": 0,
+  "cpu_seconds": 13.7,
+  "used_percent_delta": 1.0,
+  "failed_commands": 2,
+  "provider_requests": 11,
+  "uncached_input": 8178,
+  "cached_input": 180480,
+  "output": 3527,
+  "turn_models": [
+   "gpt-6.3-astra:high"
+  ],
+  "switches": 0,
+  "thread": "01a27099-21fa-70e3-a83d-cce3df286f59",
+  "passed": true,
+  "repeat": 0
+ },
+ {
+  "arm": "auto-midturn",
+  "task": "window-median",
+  "wall_seconds": 117.1,
+  "exit": 0,
+  "cpu_seconds": 17.9,
+  "used_percent_delta": 2.0,
+  "failed_commands": 4,
+  "provider_requests": 9,
+  "uncached_input": 22214,
+  "cached_input": 163072,
+  "output": 4204,
+  "turn_models": [
+   "gpt-6.2-sol:medium"
+  ],
+  "switches": 2,
+  "thread": "01a2709a-d909-7f21-9c29-b206dd57127f",
+  "passed": true,
+  "repeat": 0
+ },
+ {
+  "arm": "auto-midturn",
+  "task": "event-bus",
+  "wall_seconds": 38.8,
+  "exit": 0,
+  "cpu_seconds": 8.4,
+  "used_percent_delta": 1.0,
+  "failed_commands": 1,
+  "provider_requests": 6,
+  "uncached_input": 17525,
+  "cached_input": 81792,
+  "output": 1288,
+  "turn_models": [
+   "gpt-6.2-sol:medium"
+  ],
+  "switches": 0,
+  "thread": "01a2709c-ac40-70c3-be42-3c1660ef2e71",
+  "passed": true,
+  "repeat": 0
+ },
+ {
+  "arm": "auto-task",
+  "task": "event-bus",
+  "wall_seconds": 35.1,
+  "exit": 0,
+  "cpu_seconds": 8.2,
+  "used_percent_delta": 1.0,
+  "failed_commands": 1,
+  "provider_requests": 6,
+  "uncached_input": 11986,
+  "cached_input": 89600,
+  "output": 1094,
+  "turn_models": [
+   "gpt-6.2-sol:medium"
+  ],
+  "switches": 0,
+  "thread": "01a2709d-50f7-7440-99e2-c592ba9c8bc9",
+  "passed": true,
+  "repeat": 0
+ },
+ {
+  "arm": "direct-astra",
+  "task": "event-bus",
+  "wall_seconds": 41.9,
+  "exit": 0,
+  "cpu_seconds": 7.9,
+  "used_percent_delta": 0.0,
+  "failed_commands": 2,
+  "provider_requests": 6,
+  "uncached_input": 6791,
+  "cached_input": 85376,
+  "output": 1243,
+  "turn_models": [
+   "gpt-6.3-astra:high"
+  ],
+  "switches": 0,
+  "thread": "01a2709d-edc3-7523-9326-05a558c23a7a",
+  "passed": true,
+  "repeat": 0
+ },
+ {
+  "arm": "auto-task",
+  "task": "single-flight",
+  "wall_seconds": 48.3,
+  "exit": 0,
+  "cpu_seconds": 8.2,
+  "used_percent_delta": 1.0,
+  "failed_commands": 0,
+  "provider_requests": 6,
+  "uncached_input": 5869,
+  "cached_input": 96512,
+  "output": 1538,
+  "turn_models": [
+   "gpt-6.2-sol:medium"
+  ],
+  "switches": 0,
+  "thread": "01a2709e-9e8a-7430-bc84-109ef5640d4a",
+  "passed": true,
+  "repeat": 0
+ },
+ {
+  "arm": "direct-astra",
+  "task": "single-flight",
+  "wall_seconds": 61.6,
+  "exit": 0,
+  "cpu_seconds": 8.7,
+  "used_percent_delta": 1.0,
+  "failed_commands": 1,
+  "provider_requests": 7,
+  "uncached_input": 6199,
+  "cached_input": 101888,
+  "output": 1850,
+  "turn_models": [
+   "gpt-6.3-astra:high"
+  ],
+  "switches": 0,
+  "thread": "01a2709f-6d3c-75a1-adcd-f3fab501e95c",
+  "passed": true,
+  "repeat": 0
+ },
+ {
+  "arm": "auto-midturn",
+  "task": "single-flight",
+  "wall_seconds": 46.0,
+  "exit": 0,
+  "cpu_seconds": 8.6,
+  "used_percent_delta": 0.0,
+  "failed_commands": 2,
+  "provider_requests": 6,
+  "uncached_input": 23469,
+  "cached_input": 77312,
+  "output": 1601,
+  "turn_models": [
+   "gpt-6.2-sol:medium"
+  ],
+  "switches": 0,
+  "thread": "01a270a0-6f2b-7973-8da6-4203f0acd954",
+  "passed": true,
+  "repeat": 0
+ }
+]

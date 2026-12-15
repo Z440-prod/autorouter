@@ -247,6 +247,103 @@ class Publication(Base):
         self.assertEqual(branches(self.app), [])
 
 
+class Republication(Base):
+    """A task that published, stopped and resumed must advance its own branch and nothing else."""
+    branch = "refs/heads/autorouter/fusion/t"
+
+    def entry(self, text, owned=None):
+        head = ref(self.app)
+        store = self.work / "stage"
+        if not store.exists():
+            subprocess.run(["git", "clone", "-q", "--bare", str(self.app), str(store)], check=True)
+        blob = git(store, "hash-object", "-w", "--stdin", data=text.encode()).stdout.decode().strip()
+        listing = git(store, "ls-tree", head).stdout + f"100644 blob {blob}\tresult.txt\n".encode()
+        tree = git(store, "mktree", data=listing).stdout.decode().strip()
+        commit = git(store, "commit-tree", tree, "-p", head, "-m", text).stdout.decode().strip()
+        return [{"name": "main", "path": str(self.app), "staging": str(store), "commit": commit, "head": head,
+                 "owned": owned}]
+
+    def publish(self, text, owned=None, journal="j.json"):
+        return fusion_workspace.publish(self.work / journal, "t", self.entry(text, owned))[1]["main"]
+
+    def tip(self):
+        return ref(self.app, self.branch)
+
+    def descends(self, old):
+        return git(self.app, "merge-base", "--is-ancestor", old, self.tip(), check=False).returncode == 0
+
+    def user(self, *args):
+        subprocess.run(["git", "-C", str(self.app), "-c", "user.name=u", "-c", "user.email=u@localhost", *args],
+                       check=True, capture_output=True)
+
+    def test_every_later_round_is_added_on_top(self):
+        first = self.publish("one\n")
+        second = self.publish("two\n", first)
+        third = self.publish("three\n", second)
+        self.assertEqual(third, self.tip())
+        self.assertTrue(self.descends(first) and self.descends(second))
+        self.assertEqual(git(self.app, "show", self.branch + ":result.txt").stdout, b"three\n")
+        # Asking again with the same result changes nothing.
+        self.assertEqual(self.publish("three\n", third), third)
+        self.assertEqual(self.tip(), third)
+
+    def test_changes_by_anyone_else_are_a_conflict(self):
+        first = self.publish("one\n")
+        self.user("checkout", "-q", "autorouter/fusion/t")
+        self.user("commit", "-q", "--allow-empty", "-m", "review fix by the operator")
+        self.user("checkout", "-q", "-")
+        theirs = self.tip()
+        for _ in range(2):
+            with self.assertRaisesRegex(RuntimeError, "already has .* at another commit"):
+                self.publish("two\n", first)
+            self.assertEqual(self.tip(), theirs)
+
+    def test_a_checked_out_branch_is_not_moved(self):
+        first = self.publish("one\n")
+        self.user("worktree", "add", "-q", str(self.work / "review"), "autorouter/fusion/t")
+        with self.assertRaisesRegex(RuntimeError, "checked out"):
+            self.publish("two\n", first)
+        self.assertEqual(self.tip(), first)
+
+    def test_a_deleted_branch_is_created_again(self):
+        first = self.publish("one\n")
+        self.user("branch", "-qD", "autorouter/fusion/t")
+        second = self.publish("two\n", first)
+        self.assertEqual(self.tip(), second)
+
+    def test_a_kill_between_the_branch_and_the_checkpoint_is_recovered(self):
+        # The checkpoint never learned what was published; the journal did.
+        self.publish("one\n")
+        second = self.publish("two\n")
+        self.assertEqual(self.tip(), second)
+        third = self.publish("three\n")
+        self.assertTrue(self.descends(second))
+        # Killed after the journal was written and before the branch moved.
+        real = fusion_workspace.git
+
+        def crash(path, *args, **kwargs):
+            if "--stdin" in args and args[:1] == ("update-ref",):
+                raise KeyboardInterrupt
+            return real(path, *args, **kwargs)
+        with patch.object(fusion_workspace, "git", crash), self.assertRaises(KeyboardInterrupt):
+            self.publish("four\n")
+        self.assertEqual(self.tip(), third)
+        self.publish("five\n")
+        self.assertTrue(self.descends(third))
+
+    def test_a_failed_update_leaves_the_earlier_publication(self):
+        first = self.publish("one\n")
+        real = fusion_workspace.git
+
+        def failing(path, *args, **kwargs):
+            if "--stdin" in args and args[:1] == ("update-ref",):
+                raise RuntimeError("disk full")
+            return real(path, *args, **kwargs)
+        with patch.object(fusion_workspace, "git", failing), self.assertRaisesRegex(RuntimeError, "rolled back"):
+            self.publish("two\n", first)
+        self.assertEqual(self.tip(), first)
+
+
 class Budgets(Base):
     def test_profile_limits_and_research_authorization(self):
         data = fixture()

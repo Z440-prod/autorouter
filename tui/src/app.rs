@@ -183,7 +183,6 @@ pub struct App {
     pub history: Vec<Value>,
     pub assignments: Vec<Value>,
     pub last_task_id: Option<String>,
-    pub started: Instant,
     pub ctrl_c: Option<Instant>,
     pub last_poll: Instant,
     pub slash_sel: usize,
@@ -334,7 +333,6 @@ impl App {
             history: vec![],
             assignments: vec![],
             last_task_id: None,
-            started: Instant::now(),
             ctrl_c: None,
             last_poll: Instant::now(),
             slash_sel: 0,
@@ -380,31 +378,30 @@ impl App {
     }
 
     // ------------------------------------------------------------------ backend messages
-    pub fn pump(&mut self) {
-        let mut batch = vec![];
-        if let Some(be) = self.be.as_ref() {
-            while let Ok(m) = be.rx.try_recv() {
-                batch.push(m);
-                if batch.len() > 200 {
-                    break;
-                }
+    pub async fn next_backend(&mut self) -> Msg {
+        match &mut self.be {
+            Some(backend) => backend.rx.recv().await.unwrap_or_else(|| Msg::Closed("backend exited".into())),
+            None => std::future::pending().await,
+        }
+    }
+
+    pub fn backend_message(&mut self, message: Msg) {
+        match message {
+            Msg::Reply { id, ok, data, error } => self.on_reply(id, ok, data, error),
+            Msg::Event(event) => self.on_event(event),
+            Msg::Closed(why) => {
+                self.be = None;
+                self.running = false;
+                self.notice(Kind::Error, "Backend stopped", &why);
             }
         }
-        for m in batch {
-            match m {
-                Msg::Reply { id, ok, data, error } => self.on_reply(id, ok, data, error),
-                Msg::Event(v) => self.on_event(v),
-                Msg::Closed(why) => {
-                    self.be = None;
-                    self.running = false;
-                    self.notice(Kind::Error, "Backend stopped", &why);
-                }
-            }
-        }
-        if self.be.is_some() && self.last_poll.elapsed() > Duration::from_secs(2) && !self.assignments.is_empty() {
-            self.last_poll = Instant::now();
-            self.req("assignments", json!({}), Pending::Assignments);
-        }
+    }
+
+    pub fn next_deadline(&self) -> Option<Instant> {
+        let footer = self.footer_note.as_ref().map(|(time, _)| *time + Duration::from_secs(5));
+        let assignments = (self.be.is_some() && self.assignments.iter().any(|a| a["status"] != "accepted")).then(|| self.last_poll + Duration::from_secs(2));
+        let limit = self.limit_wait.filter(|_| self.be.is_some()).map(|time| time + Duration::from_secs(60));
+        [footer, assignments, limit].into_iter().flatten().min()
     }
 
     fn on_reply(&mut self, id: u64, ok: bool, data: Value, error: Option<String>) {
@@ -495,7 +492,7 @@ impl App {
                         ));
                     }
                 }
-                self.assignments = new.into_iter().filter(|a| a["status"] != "submitted" && a["status"] != "accepted" || true).collect();
+                self.assignments = new;
             }
             Pending::Workspace => {
                 let text = workspace_report(&data);
@@ -620,7 +617,7 @@ impl App {
         let kind = v["kind"].as_str().unwrap_or("").to_string();
         let task = v["task"].clone();
         let d = v["details"].clone();
-        if !self.running && kind != "tick" {
+        if !self.running {
             self.running = true;
         }
         if self.run_started.is_none() {
@@ -654,7 +651,6 @@ impl App {
             "branch-published" => Some(format!("verified branch {}", d["branch"].as_str().unwrap_or(""))),
             "provider-failed" => Some(format!("{} failed: {}", node, d["error"].as_str().unwrap_or(""))),
             "finished" => Some(format!("finished · {}", task["status"].as_str().unwrap_or(""))),
-            "tick" => None,
             other => Some(other.replace('-', " ")),
         };
         if let Some(l) = line {
@@ -795,7 +791,9 @@ impl App {
     }
 
     fn on_ask(&mut self, data: &Value) {
-        let Some(prompt) = self.held.take() else { return };
+        let Some(prompt) = self.held.take() else {
+            return;
+        };
         let reply = &data["reply"];
         if reply.is_object() {
             self.messages.push(Message::new(Kind::User, "you", &prompt));
@@ -902,7 +900,9 @@ impl App {
     }
 
     pub fn interrupt(&mut self, node: Option<&str>) {
-        let Some(id) = self.last_task_id.clone() else { return };
+        let Some(id) = self.last_task_id.clone() else {
+            return;
+        };
         if !self.running {
             self.note("nothing is running");
             return;
@@ -1257,7 +1257,9 @@ impl App {
             }
             "/limits" => {
                 for kv in arg.split_whitespace() {
-                    let Some((k, v)) = kv.split_once('=') else { continue };
+                    let Some((k, v)) = kv.split_once('=') else {
+                        continue;
+                    };
                     let Ok(n) = v.replace('_', "").parse::<u64>() else {
                         self.notice(Kind::Error, "Limits", "Values are whole numbers of bytes/tokens");
                         continue;
@@ -1713,14 +1715,18 @@ impl App {
     }
 
     pub fn tick(&mut self) {
+        if self.be.is_some() && self.last_poll.elapsed() >= Duration::from_secs(2) && self.assignments.iter().any(|a| a["status"] != "accepted") {
+            self.last_poll = Instant::now();
+            self.req("assignments", json!({}), Pending::Assignments);
+        }
         if let Some(t) = self.limit_wait {
-            if t.elapsed() > Duration::from_secs(60) && self.be.is_some() {
+            if t.elapsed() >= Duration::from_secs(60) && self.be.is_some() {
                 self.limit_wait = Some(Instant::now());
                 self.req("providers", json!({"names": ["openai"]}), Pending::Misc);
             }
         }
         if let Some((t, _)) = &self.footer_note {
-            if t.elapsed() > Duration::from_secs(5) {
+            if t.elapsed() >= Duration::from_secs(5) {
                 self.footer_note = None;
             }
         }

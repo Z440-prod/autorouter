@@ -33,6 +33,7 @@ MAX_OUTPUT = 8_000        # characters returned by one tool call
 NOTICE = re.compile(r"\[PARTIAL(?: line)?: \d+ of \d+ ")  # a truncation notice as it appears in tool output
 GIT_METADATA = re.compile(r"(?:^|/)\.(?:gitignore|gitattributes|gitleaksignore|github)(?:/|$)")
 MAX_TREE = 200_000_000    # bytes materialized for one command
+SMALL_REPO = 12_000       # characters: a repository this small is sent whole, saving list/read round trips
 
 STR = {"type": "string"}
 LIST = {"type": "array", "items": STR}
@@ -296,6 +297,27 @@ class Workbench:
             }
         return result
 
+    def small_sources(self):
+        """{repo: {path: text}} when every authorized file together is tiny, else None. All or nothing, so the
+        model can be told truthfully that it has the complete tracked content."""
+        out, total = {}, 0
+        for name, project in self.repos.items():
+            names = self.paths(name)
+            tracked = sum(mode in ("100644", "100755", "120000") for mode, _, _ in project.entries.values())
+            if len(names) > 40 or len(names) < tracked:  # many files, or some are withheld
+                return None
+            out[name] = {}
+            for path in names:
+                try:
+                    text = self.text(name, path)
+                except (ValueError, UnicodeError):
+                    return None
+                total += len(text) + len(path)
+                if total > SMALL_REPO:
+                    return None
+                out[name][path] = text
+        return out
+
     # ---- tools --------------------------------------------------------------------------------
     def t_list_files(self, repo=MAIN, prefix=""):
         names = self.paths(repo, prefix)
@@ -319,7 +341,11 @@ class Workbench:
                 if b"\0" in raw:
                     binary.append(path)
                     continue
-                for number, line in enumerate(raw.decode(errors="replace").splitlines(), 1):
+                text = raw.decode(errors="replace")
+                lowered = text.lower()
+                if not any(n in lowered for n in needles):
+                    continue  # a line can only match if the file does
+                for number, line in enumerate(text.splitlines(), 1):
                     if any(n in line.lower() for n in needles):
                         total += 1
                         if len(hits) < 80:
@@ -344,7 +370,8 @@ class Workbench:
     def t_find_symbol(self, name, repo=MAIN):
         from . import repo_index
         project = self.project(repo)
-        index = repo_index.load(project.root, project)["files"]
+        data = repo_index.load(project.root, project)
+        index = data["files"]
         needle = name.lower()
         found = [(path, symbol) for path, item in index.items() for symbol in item["symbols"]
                  if needle in symbol.lower() and safe(path)]
@@ -355,6 +382,8 @@ class Workbench:
         users = [path for path, item in index.items()
                  if any(imported.rsplit(".", 1)[-1] in stems for imported in item["imports"])]
         rows = [f"{path}: {symbol}" for path, symbol in found]
+        if data.get("omitted_files"):
+            rows.append(f"[index incomplete: {data['omitted_files']} files not indexed; use search]")
         if extra:
             rows.append(f"[truncated: {extra} more definitions; search for the exact name]")
         if users:

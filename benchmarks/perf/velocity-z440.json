@@ -1,0 +1,546 @@
+{
+  "date": "2026-12-13",
+  "baselineCommit": "6775788",
+  "runtimeCommit": "849e58e",
+  "launcher": {
+    "AutoRouter 6.0.0rc1": {
+      "version": {
+        "median_ms": 37.461,
+        "p95_ms": 49.273,
+        "samples": 31
+      },
+      "run --help": {
+        "median_ms": 123.656,
+        "p95_ms": 135.523,
+        "samples": 31
+      },
+      "models": {
+        "median_ms": 425.74,
+        "p95_ms": 966.873,
+        "samples": 9
+      }
+    },
+    "AutoRouter 6.2.0-rc.1": {
+      "version": {
+        "median_ms": 3.012,
+        "p95_ms": 4.01,
+        "samples": 31
+      },
+      "run --help": {
+        "median_ms": 103.618,
+        "p95_ms": 115.938,
+        "samples": 31
+      },
+      "models": {
+        "median_ms": 3.166,
+        "p95_ms": 5.015,
+        "samples": 9
+      }
+    }
+  },
+  "nativeFixture": {
+    "conventional": {
+      "provider_roundtrips": 4,
+      "wall": {
+        "median_ms": 383.099,
+        "p95_ms": 519.281,
+        "n": 5
+      },
+      "model": "gpt-6.3-astra",
+      "verified_side_effects": true,
+      "tokens": "scripted fixture counts, excluded from comparison"
+    },
+    "code_mode": {
+      "provider_roundtrips": 2,
+      "wall": {
+        "median_ms": 336.762,
+        "p95_ms": 362.94,
+        "n": 5
+      },
+      "model": "gpt-6.3-astra",
+      "verified_side_effects": true,
+      "tokens": "scripted fixture counts, excluded from comparison"
+    },
+    "persistent_server": {
+      "idle_rss_mib": 81.29,
+      "idle_cpu_percent": 0.667,
+      "session_rss_mib": {
+        "1": 118.81,
+        "5": 122.87,
+        "10": 125.65
+      },
+      "ipc": {
+        "median_ms": 0.3,
+        "p95_ms": 0.714,
+        "n": 31
+      },
+      "reattach": {
+        "median_ms": 8.169,
+        "p95_ms": 10.686,
+        "n": 21
+      },
+      "detached_stop": "pass",
+      "crash_recovery": "pass"
+    }
+  },
+  "liveAstra": {
+    "exactOutput": true,
+    "completed": true,
+    "itemTypes": [
+      "agent_message",
+      "command_execution",
+      "error"
+    ],
+    "usage": {
+      "input_tokens": 28335,
+      "cached_input_tokens": 23552,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 53,
+      "reasoning_output_tokens": 0
+    },
+    "wallSeconds": 11.073
+  },
+  "host": {
+    "cpu": "Intel(R) Xeon(R) CPU E5-1650 v3 @ 3.50GHz",
+    "threads": 12,
+    "kernel": "7.0.0-43-generic",
+    "python": "3.12.3"
+  },
+  "offlineHarness": {
+    "baseline": {
+      "python_baseline_ms": {
+        "median": 15.07,
+        "p95": 17.32,
+        "min": 14.08,
+        "max": 17.32,
+        "n": 9
+      },
+      "cli_import_ms": {
+        "median": 33.69,
+        "p95": 37.07,
+        "min": 29.71,
+        "max": 37.07,
+        "n": 9
+      },
+      "backend_import_ms": {
+        "median": 110.05,
+        "p95": 124.14,
+        "min": 106.21,
+        "max": 124.14,
+        "n": 9
+      },
+      "status_question_ms": {
+        "median": 123.56,
+        "p95": 146.97,
+        "min": 116.12,
+        "max": 146.97,
+        "n": 9
+      },
+      "backend_ready_ms": {
+        "median": 101.94,
+        "p95": 106.78,
+        "min": 93.72,
+        "max": 106.78,
+        "n": 9
+      },
+      "backend_pss_mb": {
+        "median": 15.07,
+        "p95": 15.1,
+        "min": 15.05,
+        "max": 15.1,
+        "n": 9
+      },
+      "backend_idle_cpu_ms_per_s": {
+        "median": 0.0,
+        "p95": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 1
+      },
+      "mcp_initialize_and_list_ms": {
+        "median": 116.87,
+        "p95": 120.28,
+        "min": 108.11,
+        "max": 120.28,
+        "n": 9
+      },
+      "tui_first_paint_ms": {
+        "median": 4.72,
+        "p95": 7.0,
+        "min": 4.43,
+        "max": 7.0,
+        "n": 9
+      },
+      "tui_first_keystroke_ms": {
+        "median": 5.18,
+        "p95": 7.85,
+        "min": 4.89,
+        "max": 7.85,
+        "n": 9
+      },
+      "tui_tree_pss_mb": {
+        "median": 19.68,
+        "p95": 19.91,
+        "min": 19.53,
+        "max": 19.91,
+        "n": 9
+      },
+      "index_cold_ms@200files": {
+        "median": 808.22,
+        "p95": 886.57,
+        "min": 725.28,
+        "max": 886.57,
+        "n": 9
+      },
+      "index_warm_ms@200files": {
+        "median": 4.08,
+        "p95": 6.79,
+        "min": 2.48,
+        "max": 6.79,
+        "n": 9
+      },
+      "rank_ms@200files": {
+        "median": 3.44,
+        "p95": 5.82,
+        "min": 2.21,
+        "max": 5.82,
+        "n": 9
+      },
+      "search_ms@200files": {
+        "median": 27.94,
+        "p95": 31.73,
+        "min": 18.18,
+        "max": 31.73,
+        "n": 9
+      },
+      "find_symbol_ms@200files": {
+        "median": 6.17,
+        "p95": 7.05,
+        "min": 3.27,
+        "max": 7.05,
+        "n": 9
+      },
+      "index_cold_ms@3000files": {
+        "median": 12765.99,
+        "p95": 13151.68,
+        "min": 12500.73,
+        "max": 13151.68,
+        "n": 3
+      },
+      "index_warm_ms@3000files": {
+        "median": 48.14,
+        "p95": 52.14,
+        "min": 45.87,
+        "max": 52.14,
+        "n": 3
+      },
+      "rank_ms@3000files": {
+        "median": 35.41,
+        "p95": 39.6,
+        "min": 35.26,
+        "max": 39.6,
+        "n": 3
+      },
+      "search_ms@3000files": {
+        "median": 265.31,
+        "p95": 268.52,
+        "min": 254.95,
+        "max": 268.52,
+        "n": 3
+      },
+      "find_symbol_ms@3000files": {
+        "median": 52.0,
+        "p95": 52.08,
+        "min": 51.49,
+        "max": 52.08,
+        "n": 3
+      }
+    },
+    "candidate": {
+      "python_baseline_ms": {
+        "median": 14.1,
+        "p95": 15.77,
+        "min": 12.11,
+        "max": 15.77,
+        "n": 9
+      },
+      "cli_import_ms": {
+        "median": 33.19,
+        "p95": 39.33,
+        "min": 27.92,
+        "max": 39.33,
+        "n": 9
+      },
+      "backend_import_ms": {
+        "median": 96.52,
+        "p95": 183.11,
+        "min": 87.93,
+        "max": 183.11,
+        "n": 9
+      },
+      "status_question_ms": {
+        "median": 106.54,
+        "p95": 130.54,
+        "min": 97.44,
+        "max": 130.54,
+        "n": 9
+      },
+      "backend_ready_ms": {
+        "median": 86.52,
+        "p95": 87.86,
+        "min": 82.75,
+        "max": 87.86,
+        "n": 9
+      },
+      "backend_pss_mb": {
+        "median": 12.65,
+        "p95": 12.67,
+        "min": 12.64,
+        "max": 12.67,
+        "n": 9
+      },
+      "backend_idle_cpu_ms_per_s": {
+        "median": 0.0,
+        "p95": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "n": 1
+      },
+      "mcp_initialize_and_list_ms": {
+        "median": 100.52,
+        "p95": 108.98,
+        "min": 99.37,
+        "max": 108.98,
+        "n": 9
+      },
+      "tui_first_paint_ms": {
+        "median": 4.4,
+        "p95": 4.79,
+        "min": 3.67,
+        "max": 4.79,
+        "n": 9
+      },
+      "tui_first_keystroke_ms": {
+        "median": 4.9,
+        "p95": 5.23,
+        "min": 3.97,
+        "max": 5.23,
+        "n": 9
+      },
+      "tui_tree_pss_mb": {
+        "median": 19.88,
+        "p95": 20.14,
+        "min": 19.82,
+        "max": 20.14,
+        "n": 9
+      },
+      "index_cold_ms@200files": {
+        "median": 54.08,
+        "p95": 67.71,
+        "min": 49.13,
+        "max": 67.71,
+        "n": 9
+      },
+      "index_warm_ms@200files": {
+        "median": 2.35,
+        "p95": 2.37,
+        "min": 2.22,
+        "max": 2.37,
+        "n": 9
+      },
+      "rank_ms@200files": {
+        "median": 2.27,
+        "p95": 2.39,
+        "min": 2.22,
+        "max": 2.39,
+        "n": 9
+      },
+      "search_ms@200files": {
+        "median": 15.79,
+        "p95": 17.7,
+        "min": 15.12,
+        "max": 17.7,
+        "n": 9
+      },
+      "find_symbol_ms@200files": {
+        "median": 0.55,
+        "p95": 0.7,
+        "min": 0.5,
+        "max": 0.7,
+        "n": 9
+      },
+      "index_cold_ms@3000files": {
+        "median": 806.01,
+        "p95": 811.14,
+        "min": 786.21,
+        "max": 811.14,
+        "n": 3
+      },
+      "index_warm_ms@3000files": {
+        "median": 45.04,
+        "p95": 47.59,
+        "min": 43.15,
+        "max": 47.59,
+        "n": 3
+      },
+      "rank_ms@3000files": {
+        "median": 33.75,
+        "p95": 34.46,
+        "min": 31.18,
+        "max": 34.46,
+        "n": 3
+      },
+      "search_ms@3000files": {
+        "median": 168.52,
+        "p95": 177.39,
+        "min": 165.15,
+        "max": 177.39,
+        "n": 3
+      },
+      "find_symbol_ms@3000files": {
+        "median": 11.84,
+        "p95": 14.59,
+        "min": 8.48,
+        "max": 14.59,
+        "n": 3
+      }
+    },
+    "candidate3000FileCommit": "dbeac0e"
+  },
+  "nativePty": {
+    "toIdleMs": 2670.6,
+    "cleanExit": true,
+    "pulseObserved": false,
+    "samples": 1
+  },
+  "fusionPty": {
+    "dimensions": "120x40",
+    "checksPassed": 31,
+    "checks": [
+      {
+        "check": "120x40 startup shows branding and three providers",
+        "passed": true
+      },
+      {
+        "check": "120x40 no provider is blocked on startup",
+        "passed": true
+      },
+      {
+        "check": "120x40 F1 help",
+        "passed": true
+      },
+      {
+        "check": "120x40 help scrolls to the last command",
+        "passed": true
+      },
+      {
+        "check": "120x40 command palette",
+        "passed": true
+      },
+      {
+        "check": "120x40 palette filter",
+        "passed": true
+      },
+      {
+        "check": "120x40 slash completion",
+        "passed": true
+      },
+      {
+        "check": "120x40 shift+tab cycles mode",
+        "passed": true
+      },
+      {
+        "check": "120x40 /mode eco",
+        "passed": true
+      },
+      {
+        "check": "120x40 effort picker",
+        "passed": true
+      },
+      {
+        "check": "120x40 provider manager",
+        "passed": true
+      },
+      {
+        "check": "120x40 multiline paste keeps all lines",
+        "passed": true
+      },
+      {
+        "check": "120x40 paste did not submit",
+        "passed": true
+      },
+      {
+        "check": "120x40 agents view",
+        "passed": true
+      },
+      {
+        "check": "120x40 task starts and shows live strip",
+        "passed": true
+      },
+      {
+        "check": "120x40 sidebar shows graph and activity",
+        "passed": true
+      },
+      {
+        "check": "120x40 expanded task graph",
+        "passed": true
+      },
+      {
+        "check": "120x40 resize keeps working",
+        "passed": true
+      },
+      {
+        "check": "120x40 interrupt keeps harness alive",
+        "passed": true
+      },
+      {
+        "check": "120x40 interrupted task is paused/stopped, harness open",
+        "passed": true
+      },
+      {
+        "check": "120x40 sessions picker",
+        "passed": true
+      },
+      {
+        "check": "120x40 resumed session verifies",
+        "passed": true
+      },
+      {
+        "check": "120x40 live provider stream kept apart from task events",
+        "passed": true
+      },
+      {
+        "check": "120x40 diff viewer",
+        "passed": true
+      },
+      {
+        "check": "120x40 usage view says unknown",
+        "passed": true
+      },
+      {
+        "check": "120x40 unknown command error",
+        "passed": true
+      },
+      {
+        "check": "120x40 6500-byte draft accepted",
+        "passed": true
+      },
+      {
+        "check": "120x40 /limits reports configurable limits",
+        "passed": true
+      },
+      {
+        "check": "120x40 oversize prompt kept, not sent, with guidance",
+        "passed": true
+      },
+      {
+        "check": "120x40 80KB paste stays responsive (5.5s)",
+        "passed": true
+      },
+      {
+        "check": "120x40 claude handoff awaiting user",
+        "passed": true
+      }
+    ]
+  }
+}

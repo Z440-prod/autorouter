@@ -1,9 +1,9 @@
 //! Child-process client for the Fusion backend (newline-delimited JSON over stdio, no sockets).
 use serde_json::{json, Value};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::mpsc::{channel, Receiver};
 use std::thread;
+use tokio::sync::mpsc::{channel, Receiver};
 
 pub enum Msg {
     Reply { id: u64, ok: bool, data: Value, error: Option<String> },
@@ -33,11 +33,20 @@ impl Backend {
             .map_err(|e| format!("cannot start backend `{}`: {e}", argv.join(" ")))?;
         let stdin = child.stdin.take().ok_or("backend stdin unavailable")?;
         let stdout = child.stdout.take().ok_or("backend stdout unavailable")?;
-        let (tx, rx) = channel();
+        let (tx, rx) = channel(128);
         thread::spawn(move || {
-            for line in BufReader::new(stdout).lines() {
-                let Ok(line) = line else { break };
-                let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
+            let mut reader = BufReader::new(stdout);
+            let mut line = Vec::new();
+            const MAX_FRAME: u64 = 8 * 1024 * 1024;
+            loop {
+                line.clear();
+                match reader.by_ref().take(MAX_FRAME + 1).read_until(b'\n', &mut line) {
+                    Ok(n) if n != 0 && n as u64 <= MAX_FRAME => (),
+                    _ => break,
+                }
+                let Ok(v) = serde_json::from_slice::<Value>(&line) else {
+                    continue;
+                };
                 let msg = if v.get("event").is_some() {
                     Msg::Event(v)
                 } else {
@@ -48,11 +57,11 @@ impl Backend {
                         error: v["error"].as_str().map(String::from),
                     }
                 };
-                if tx.send(msg).is_err() {
+                if tx.blocking_send(msg).is_err() {
                     return;
                 }
             }
-            let _ = tx.send(Msg::Closed("backend exited".into()));
+            let _ = tx.blocking_send(Msg::Closed("backend exited".into()));
         });
         Ok(Backend { child, stdin, next: 1, rx })
     }

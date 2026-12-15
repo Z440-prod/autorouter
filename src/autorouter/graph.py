@@ -17,14 +17,30 @@ RECEIPT_LIMIT = 16 * 1024
 
 
 def projects(state):
-    project = Path(__file__).resolve().parents[2]
-    return {
-        name: (root.resolve(), state / "graphs" / name)
-        for name, root in (
-            ("autorouter", project),
-            ("native", project.with_name("codex-autorouter")),
-        )
-    }
+    """Configured roots, else what each graph records, else the installed sources. Missing ones are left out."""
+    release = Path(__file__).resolve().parents[2]
+    config = Path(os.environ.get("AUTOROUTER_CONFIG", Path.home() / ".config/autorouter/config.json"))
+    try:
+        configured = json.loads(config.read_text()).get("graphs", {})
+    except (OSError, ValueError):
+        configured = {}
+    releases = Path.home() / ".local/lib/autorouter/releases"
+    found = {}
+    for name in ("autorouter", "native"):
+        directory = state / "graphs" / name
+        root = Path(configured[name]) if name in configured else None
+        if root is None:
+            try:
+                recorded = Path((directory / ".graphify_root").read_text().strip())
+                if recorded.is_dir() and not recorded.is_relative_to(releases):
+                    root = recorded
+            except OSError:
+                pass
+        if root is None and name == "autorouter":
+            root = release
+        if root is not None and root.is_dir():
+            found[name] = (root.resolve(), directory)
+    return found
 
 
 def graph_identity(directory):

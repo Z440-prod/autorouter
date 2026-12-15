@@ -4,12 +4,64 @@ import argparse
 import json
 import os
 from pathlib import Path
+import subprocess
 import time
+import uuid
 import pexpect
+
+from fixture_guard import guarded
+from native_pty import check_hooks, terminal
+
+
+def production_smoke(executable, log):
+    """Two small signed-in turns on the installed launcher and already-running daemon."""
+    executable = str(Path(executable).absolute())
+    socket = Path(os.environ["XDG_RUNTIME_DIR"]) / "autorouter-velocity/app-server.sock"
+    assert socket.is_socket(), "Start the production App Server before running this gate"
+    server_inode = socket.stat().st_ino
+    log = Path(log).absolute()
+    with guarded(".velocity-production-pty-") as work:
+        root = Path(work)
+        cwd = root / "repo"
+        cwd.mkdir()
+        subprocess.run(["git", "init", "-q", cwd], check=True)
+        env = {**os.environ, "PATH": "/usr/bin:/bin", "XDG_STATE_HOME": str(root / "state"),
+               "AUTOROUTER_HOME": str(root / "router")}
+        for override in ("AUTOROUTER_VELOCITY_CODEX", "AUTOROUTER_ENABLED"):
+            env.pop(override, None)
+        proof = f"PTY-{uuid.uuid4().hex[:12]}"
+        (cwd / "sample.txt").write_text(f"{proof}\n")
+        flags = ["--no-alt-screen"]
+        with terminal(executable, ["native", *flags], cwd, env, log) as tty:
+            tty.wait("state=idle:app=codex")
+            tty.submit("Use a shell command to read sample.txt here. Reply only with its contents.")
+            tty.wait("state=working:app=codex")
+            tty.wait(proof, timeout=90)
+            tty.wait("state=done:app=codex", timeout=60)
+            tty.submit("In this disposable workspace, use apply_patch to add check.c with only "
+                       "int main(void) { return 0; }. Run this exact command: "
+                       "TMPDIR=\"$PWD\" cc -o check check.c && ./check && printf passed > compiled.txt. "
+                       "Reply with the result in one line.")
+            tty.wait("state=working:app=codex")
+            tty.wait("state=done:app=codex", timeout=90)
+            assert (cwd / "compiled.txt").read_text() == "passed", "Compilation did not complete"
+            tty.exit()
+        with terminal(executable, ["resume", "--last", *flags], cwd, env,
+                      log.with_suffix(".resume.log")) as tty:
+            tty.wait("compiled.txt")
+            tty.wait(r"state=(idle|done):app=codex| · Ready", seen=True)
+            tty.exit()
+    assert server_inode == socket.stat().st_ino, "The App Server changed during the smoke test"
+    print(json.dumps({"scope": "installed launcher, existing App Server and production sandbox",
+                      "restricted_path": True, "live_turns": 2, "inspection_compile_resume": "pass",
+                      "log": str(log)}))
+
 
 p = argparse.ArgumentParser()
 p.add_argument('executable')
 p.add_argument('--prompt', action='append', default=[])
+p.add_argument('--production', action='store_true',
+               help='Run two small signed-in turns on the actual installed launcher and daemon')
 p.add_argument('--resume', action='store_true')
 p.add_argument('--sandbox')
 p.add_argument('--deny-approval', action='store_true')
@@ -23,6 +75,9 @@ p.add_argument('--cancel-after', type=float)
 p.add_argument('--cwd', default=str(Path(__file__).resolve().parents[1] / 'examples/ledger'))
 p.add_argument('--log', required=True)
 a = p.parse_args()
+if a.production:
+    production_smoke(a.executable, a.log)
+    raise SystemExit(0)
 runtime = Path(a.log).resolve().with_suffix('.runtime')
 args = ['--no-alt-screen', '-C', a.cwd, '-c', 'log_dir=' + json.dumps(str(runtime))]
 if a.bare:
@@ -113,5 +168,6 @@ with open(a.log, 'w') as log:
     print({'exitstatus': child.exitstatus, 'signalstatus': child.signalstatus, 'log': a.log})
     assert child.exitstatus == 0, 'Expected native Codex to exit normally'
 text = Path(a.log).read_text()
+check_hooks(text)
 assert 'AutoRouter >' not in text
 assert len(text) > 500, 'Expected a real terminal UI transcript'

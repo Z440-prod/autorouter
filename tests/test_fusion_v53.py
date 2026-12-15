@@ -169,6 +169,27 @@ class Continuation(Base):
         self.assertIn("no progress", state["stalled"])
         self.assertLess(sum(a["node"] == "implement" for a in state["attempts"]), 8)
 
+    def test_claiming_success_without_editing_gets_a_repair_round(self):
+        state = self.fusion(fixture(), "--verify", "false", "Continue")
+        self.assertEqual(state["status"], "failed", state.get("error"))
+        self.assertGreater(sum(a["node"] == "implement" for a in state["attempts"]), 1)
+
+    def test_no_edit_is_never_reported_as_verified(self):
+        state = self.fusion({**fixture(), "investigate": {"calls": [], "reply": {
+            "summary": "nothing to do", "plan": [], "needs_changes": False, "blockers": []}}},
+            "--verify", "true", "Continue")
+        self.assertEqual(state["status"], "reported", state.get("error"))
+        eco = self.fusion(fixture(), "--mode", "eco", "--verify", "true", "Continue the work")
+        self.assertEqual(eco["status"], "reported", eco.get("error"))
+        self.assertIn("No files were changed", eco["nodes"]["implement"]["handoff"]["summary"])
+
+    def test_a_paused_task_has_no_running_node(self):
+        data = fixture()
+        del data["implement"]  # the provider fails at the start of implementation
+        state = self.fusion(data, "--verify", self.VERIFY, "Continue")
+        self.assertIn(state["status"], {"paused", "failed"})
+        self.assertNotIn("running", [n["status"] for n in state["nodes"].values()])
+
     def test_failing_candidate_is_not_published(self):
         broken = call("write_file", path="ledger/money.py", content="def parse_amount(text):\n    return 0\n")
         state = self.fusion(fixture(broken), "--verify", self.VERIFY, "Continue")

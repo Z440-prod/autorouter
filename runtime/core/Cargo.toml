@@ -1,0 +1,16 @@
+[package]
+name = "autorouter-core"
+version = "6.2.1"
+edition = "2024"
+rust-version = "1.89"
+license = "Apache-2.0"
+
+[dependencies]
+md-5 = "0.10"
+regex = "1.13.2"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+rustix = { version = "1", features = ["event", "fs", "process"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
+sha2 = "0.10"
+tempfile = "3"

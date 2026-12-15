@@ -19,7 +19,8 @@ from .fusion_git import repository, ref, verification_argv
 from .hosts import atomic
 from .memory import SECRET
 from .providers import STREAM_KINDS
-from .providers import Anthropic, Codex, Local, Mock, ProviderError, codex_env, native_binary
+from . import fusion_native, providers_native
+from .providers import Codex, Mock, ProviderError, codex_env, native_binary
 from .fusion_policy import FusionStore, classify, load_policy
 from .universal import state_root, workspace_dir
 
@@ -194,17 +195,19 @@ def config():
 def availability(name, cfg, options=None):
     if name in cfg.get("disabled", []):
         raise ProviderError(f"{name} is disconnected in AutoRouter")
+    native = providers_native.helper()
     if name == "openai":
-        return Codex(transport=options.transport if options else "app-server",
+        build = providers_native.NativeCodex if native else Codex
+        return build(transport=options.transport if options else "app-server",
                      timeout=options.request_seconds if options else 20)
     if name == "local":
         if not cfg.get("local"):
             raise ProviderError("Configure a local endpoint with autorouter connect local --url")
-        return Local(cfg["local"])
+        return providers_native.local(cfg["local"])
     if name == "anthropic":
         if cfg.get("anthropic_api") is not True or (options and not options.allow_paid):
             raise ProviderError("Anthropic automation requires an authorized API key and explicit paid opt-in")
-        return Anthropic()
+        return providers_native.anthropic()
     if name == "mock" and options and options.mock:
         return Mock(options.mock)
     raise ProviderError("Select an offline provider fixture with --mock")
@@ -279,7 +282,7 @@ def connection(options, path, cfg):
                     subprocess.run([binary, "login"], env=codex_env(), check=True)
             elif name == "anthropic":
                 if options.api and options.allow_paid:
-                    Anthropic().status()
+                    providers_native.anthropic().status()
                     cfg["anthropic_api"] = True
                 elif options.api or options.allow_paid:
                     raise ValueError("Set --api and --allow-paid together for authorized paid usage")
@@ -290,7 +293,7 @@ def connection(options, path, cfg):
             else:
                 if not options.url:
                     raise ValueError("Set --url to an existing literal loopback /v1 endpoint")
-                adapter = Local(options.url)
+                adapter = providers_native.local(options.url)
                 if not adapter.status()["models"]:
                     raise ValueError("Local endpoint has no eligible models")
                 cfg["local"] = adapter.url
@@ -352,6 +355,18 @@ def printable(value):
     return "".join(ch if ch.isprintable() else " " for ch in str(value))
 
 
+def fit(text, width):
+    from unicodedata import combining, east_asian_width
+
+    text = printable(text)
+    columns = 0
+    for index, character in enumerate(text):
+        columns += 0 if combining(character) else 2 if east_asian_width(character) in "WF" else 1
+        if columns > width:
+            return text[:max(0, index - 1)] + "…"
+    return text
+
+
 def console(options):
     if getattr(options, "emit", None):
         return options.emit
@@ -361,8 +376,6 @@ def console(options):
     def emit(s, event, details):
         nonlocal screen_open
         if options.quiet:
-            return
-        if event == "pulse" and not split_screen:
             return
         if event == "provider-event" and (details["kind"] == "dispatch" or details["kind"] in STREAM_KINDS):
             return  # the conversation stream belongs to the structured frontend, not the checkpoint log
@@ -381,7 +394,6 @@ def console(options):
                     print("\x1b[?1049l", end="", file=sys.stderr, flush=True)
                     screen_open = False
                 return
-            from .pulse import fit
             try:
                 width, height = os.get_terminal_size(sys.stderr.fileno())
             except OSError:
@@ -390,7 +402,7 @@ def console(options):
             cells = []
             for name in ("openai", "anthropic"):
                 status = [f"{a['model']} / {a['node']}" for a in active if a["provider"] == name]
-                cells.append(fit(printable(" · ".join(status) or "Idle"), half).ljust(half))
+                cells.append(fit(" · ".join(status) or "Idle", half).ljust(half))
             rows = [
                 f"Fusion {s['id']}  {elapsed:.1f}s elapsed, remaining time not estimated  lead {printable(lead or 'deterministic')}",
                 printable(s["objective"]) or "Operator verification",
@@ -405,7 +417,7 @@ def console(options):
                 event,
             ]
             prefix = "" if screen_open else "\x1b[?1049h"
-            print(prefix + "\x1b[H\x1b[2J" + "\n".join(fit(printable(row), width) for row in rows[:height - 1]),
+            print(prefix + "\x1b[H\x1b[2J" + "\n".join(fit(row, width) for row in rows[:height - 1]),
                   end="", file=sys.stderr, flush=True)
             screen_open = True
             return
@@ -500,7 +512,7 @@ def discover(stack, names, options, cfg):
 def directory_store(root):
     directory = workspace_dir(root) / "fusion"
     directory.mkdir(parents=True, mode=0o700, exist_ok=True)
-    marker = directory / "root"  # lets a session in another folder be told where its handoffs wait
+    marker = directory / "root"  # used by the operator's handoff discovery command
     if not marker.is_file():
         atomic(marker, os.fsencode(str(root)))
     return FusionStore(directory / "tasks.sqlite")
@@ -743,6 +755,9 @@ def run_task(root, store, cfg, options):
             knowledge = source_context(root, adapters, state["objective"][:240], state["skills"],
                                        state["limits"]["context_bytes"] // 3, include_memory=state["memory"],
                                        revision=state["base"])
+        if not fusion_native.unsupported(state, options, adapters, knowledge):
+            fusion_native.execute(root, store, state, options, adapters, statuses, knowledge)
+            return report(store.get(state["id"]))
         Run(root, directory, store, state, adapters, statuses, console(options), knowledge).execute(options.plan_only)
         return report(state)
 
