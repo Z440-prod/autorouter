@@ -34,8 +34,9 @@ stage_rust() {
   cargo fmt --manifest-path runtime/Cargo.toml --all --check
   cargo clippy --locked --manifest-path runtime/Cargo.toml --workspace --all-targets -- -D warnings
   cargo test --locked --manifest-path runtime/Cargo.toml --workspace
-  # The Python tests drive the debug build of the runtime.
+  # The Python tests drive both builds of the runtime.
   cargo build --locked --manifest-path runtime/Cargo.toml
+  cargo build --release --locked --manifest-path runtime/Cargo.toml
 }
 
 stage_python() {
