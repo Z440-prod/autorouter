@@ -8,7 +8,6 @@ auto-midturn  AUTO through the terminal relay, which may switch inside the turn
 Every catalog model is Code Mode only, so all arms run with Code Mode.
 """
 import argparse
-import importlib.util
 import json
 import os
 from pathlib import Path

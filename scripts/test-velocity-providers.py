@@ -7,7 +7,6 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-import tempfile
 import threading
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))

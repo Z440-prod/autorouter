@@ -2,7 +2,6 @@
 
 from contextlib import contextmanager
 import io
-import os
 import re
 import time
 
