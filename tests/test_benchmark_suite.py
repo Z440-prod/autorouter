@@ -40,6 +40,7 @@ class SuiteTests(unittest.TestCase):
             "for &x in v { if x % 2 == 0 { o.push(x); } }",
         )]
         cases.append((sig + "for &x in v.iter().filter(|&&x| x % 2 == 0) { o.push(x); }\n    o\n}", "passed"))
+        cases.append((sig + "for x in v.iter().filter(|&&x| x % 2 == 0).copied() { o.push(x); }\n    o\n}", "passed"))
         with tempfile.TemporaryDirectory(dir=suite["SUITE"]) as scratch, ThreadPoolExecutor(2) as workers:
             repo = Path(scratch) / "fixture"
             suite["materialize"](task, repo)

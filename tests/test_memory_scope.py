@@ -45,6 +45,9 @@ class MemoryScope(unittest.TestCase):
             }
             foreign["spaced"] = f"--- \nproject : {ids['alpha']}\n...\n"
             foreign["comment"] = f"---\ngit_revision: {ids['alpha']} # pinned\n---\n"
+            foreign["quoted"] = f"---\n\"project\": {ids['alpha']}\n---\n"
+            foreign["tabbed"] = f"---\ngit_revision: {ids['alpha']}\t# pinned\n---\n"
+            foreign["six"] = f"---\ngit_revision: {ids['alpha'][:6]}\n---\n"
             # More foreign notes than the result limit, so filtering after the limit would hide the local one.
             for i in range(240):
                 foreign[f"crowd{i}"] = foreign["plain"]

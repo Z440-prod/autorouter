@@ -162,7 +162,7 @@ def main(out, gpu):
                 lat.append(t)
                 passed = False
                 if r and len(task["owned"]) == 1:
-                    (work / name).write_text(r["content"]); passed = bs.oracle(task, work)
+                    (work / name).write_text(r["content"]); passed = bs.oracle(task, work)[0] == "passed"
                 ok += passed; rows.append({"task": task["name"], "passed": passed, "multi_file": len(task["owned"]) > 1})
         res["roles"]["edit"] = {"n": len(rows), "deterministic": 0, "qwen": ok, "qwen_latency_s": round(sum(lat) / len(lat), 2), "tasks": rows}
     finally:
